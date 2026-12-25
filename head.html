@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: Bastogne</title>
+<meta name="claude:search" content="A 3D first-person World War II game about the siege of Bastogne in the Battle of the Bulge, December 1944. Part 1, The Foxhole Line: as a paratrooper of the 101st Airborne in the snowy Bois Jacques woods, fight back down a forest trail past a German machine gun, then run hole to hole along the foxhole line through a German artillery barrage, with shells bursting in the treetops, to bring ammunition to a machine gun, and hold the line as German infantry and a tank attack out of the fog. Part 2, The Supply Drop: on 23 December the sky clears; mark the drop zone with orange smoke under mortar fire, carry supply bundles from C-47 parachute drops back to a jeep under German fire, throw red smoke on German half-tracks for P-47 Thunderbolt fighter-bombers, and fetch the medical supplies from by the German line. Part 3, Christmas Day: German tanks and white-clad infantry attack a farm village before dawn; fight to the command post, take a bazooka and knock out the tanks from the side as they pass the woods; then on 26 December clear a German roadblock so Patton's 4th Armored Division Shermans can break the siege. M1 Garand and Thompson, grenades, touch and keyboard controls, checkpoints, timer and gold, silver and bronze medals, with a true history note.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+/*CSS*/
+/* ---------- Phone text layout: keep messages clear of the buttons and of each other ---------- */
+/* Landscape phones: the buttons fill the bottom right, so talk and tips go in the bottom left, the big prompt just under the crosshair */
+@media (orientation: landscape) {
+  body.touch.foot #callout{left:calc(14px + env(safe-area-inset-left));right:calc(272px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;bottom:calc(10px + env(safe-area-inset-bottom));text-align:left;font-size:15px;line-height:1.25;background:rgba(0,0,0,.35);border-radius:6px;padding:3px 8px;pointer-events:none}
+  body.touch.foot #hint{top:auto;bottom:calc(62px + env(safe-area-inset-bottom));left:calc(14px + env(safe-area-inset-left));right:calc(272px + env(safe-area-inset-right));text-align:left;font-size:13px;line-height:1.25;padding:0;pointer-events:none}
+  body.touch.foot #prompt{top:calc(50% + 16px);left:0;right:calc(272px + env(safe-area-inset-right));padding-left:calc(14px + env(safe-area-inset-left));font-size:clamp(20px,3.6vw,28px);pointer-events:none}
+  body.touch.foot #prompt small{font-size:14px}
+  body.touch.foot #msg{top:calc(138px + env(safe-area-inset-top));font-size:clamp(18px,3vw,24px)}
+  body.touch.foot #fbUse{right:calc(196px + env(safe-area-inset-right));bottom:calc(180px + env(safe-area-inset-bottom))}
+}
+/* Upright phones: the buttons fill the bottom, so talk sits above them */
+@media (orientation: portrait) {
+  body.touch.foot #callout{bottom:calc(300px + env(safe-area-inset-bottom));max-width:92vw;font-size:16px;pointer-events:none}
+  body.touch.foot #prompt{top:33%;font-size:clamp(22px,6vw,30px);pointer-events:none}
+}
+
+#fbSwap{right:calc(196px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom));display:none}
+#fbSwap.show{display:block}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="overlay"></canvas>
+<div id="vignette"></div>
+<div id="hurt"></div>
+<div id="blast"></div>
+
+<div id="hud" class="hide">
+  <div class="top">
+    <div class="tag"><span id="phaseName">Bastogne</span><br><b id="clock">7:40 AM</b></div>
+    <div class="right">
+      <button id="pauseBtn" aria-label="Pause">II</button>
+    </div>
+  </div>
+  <div id="msg"></div>
+  <div id="callout"></div>
+  <div id="prompt"><span id="promptText"></span><small id="promptSmall"></small><div id="cutBar"><i id="cutFill"></i></div></div>
+  <div id="hint"></div>
+  <div id="obj"></div>
+  <div id="ammo"><b id="ammoNum">8</b> / <span id="ammoSpare">48</span><br><span id="nades">Grenades 3</span><div class="bar"><i id="hpBar2"></i></div></div>
+</div>
+<div id="footBtns">
+  <button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button>
+  <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbSwap">SWAP</button>
+</div>
+<div id="fade"></div>
+
+<!-- Main menu / briefing -->
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>Bastogne</h1>
+    <p class="date">December 1944 · The Ardennes, Belgium</p>
+    <p>The Germans have broken through the American lines in the snowy Ardennes forest: the Battle of the Bulge. The 101st Airborne has been rushed to the crossroads town of Bastogne to hold it, and now the paratroopers are surrounded, short of ammunition and freezing in their foxholes.</p>
+    <p>You are a paratrooper of the 101st Airborne. <b>Part 1: The Foxhole Line.</b> Come back from a patrol down a trail through the pines (a German machine gun waits on it: work round it through the trees). At the line, German <b>artillery</b> starts. When you hear shells <b>whistling in</b>, get into a <b>foxhole</b> and crouch: shells bursting in the treetops throw splinters everywhere. In the quiet between salvos, run to the next hole and take a box of ammo to the machine gun at the far end. Then hold the line as the Germans attack out of the fog, with a tank.</p>
+    <p><b>Part 2: The Supply Drop.</b> 23 December: the sky clears at last. Run out and mark the drop zone with orange smoke under mortar fire. C-47s drop hundreds of parachutes (red ones are ammo): carry <b>bundles</b> back to the jeep. You can't shoot while carrying, and firing drops the bundle. When German half-tracks come for the supplies, get close and throw <b>red smoke</b> on them for the P-47 fighter-bombers. Then fetch the medical supplies (the white chute) from right by the German line.</p>
+    <p><b>Part 3: Christmas Day.</b> Before dawn, German tanks and infantry in white snow suits break into a farm village. Fight through the burning street to the command post and take a <b>bazooka</b> (Q / SWAP to switch). Then hide at the edge of the woods and <b>let the tanks pass</b>: hits on the front glance off, so hit them in the side or the back. On 26 December, clear the German roadblock on the southern road so Patton's tanks can break through.</p>
+    <p><b>Medals:</b> the clock runs from the start. Finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
+    <div class="keys">
+      <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
+      <b>Move</b><span>WASD · Shift run · C crouch. Touch: drag on the left side</span>
+      <b>Fight</b><span>Click (or Space) to fire; hold it with the Thompson · right-click aim · R reload · G grenade · E use</span>
+      <b>Weapons</b><span>Q switches between the M1 Garand rifle (accurate, 8 shots) and the Thompson submachine gun (fast, best up close). Touch: SWAP</span>
+      <b>Other</b><span>P or Esc = pause</span>
+    </div>
+    <div class="btns">
+      <button class="btn" id="startBtn">Part 1: The Foxhole Line</button>
+      <button class="btn" id="part2Btn">Part 2: The Supply Drop</button>
+      <button class="btn" id="part3Btn">Part 3: Christmas Day</button>
+    </div>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    
+    <p class="small" id="bestLine" style="margin-top:12px"></p>
+  </div>
+</div>
+<div id="pause" class="screen hide">
+  <div class="card">
+    <h2>Paused</h2>
+    <div class="btns">
+      <button class="btn" id="resumeBtn">Resume</button>
+      <button class="btn alt" id="restartBtn">Restart</button>
+      <button class="btn alt" id="menuBtn">Mission menu</button>
+      <button class="btn alt" id="qualityBtn2">Picture: Auto</button>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="screen hide">
+  <div class="card">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="stats" id="endStats"></div>
+    <p class="history" id="endHistory"></p>
+    <p class="small" id="endNext"></p>
+    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn hide" id="nextBtn">Part 2: The Supply Drop</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+/*JS*/
+}
+</script>
+</body>
+</html>

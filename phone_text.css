@@ -1,0 +1,15 @@
+/* ---------- Phone text layout: keep messages clear of the buttons and of each other ---------- */
+/* Landscape phones: the buttons fill the bottom right, so talk and tips go in the bottom left, the big prompt just under the crosshair */
+@media (orientation: landscape) {
+  body.touch.foot #callout{left:calc(14px + env(safe-area-inset-left));right:calc(272px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;bottom:calc(10px + env(safe-area-inset-bottom));text-align:left;font-size:15px;line-height:1.25;background:rgba(0,0,0,.35);border-radius:6px;padding:3px 8px;pointer-events:none}
+  body.touch.foot #hint{top:auto;bottom:calc(62px + env(safe-area-inset-bottom));left:calc(14px + env(safe-area-inset-left));right:calc(272px + env(safe-area-inset-right));text-align:left;font-size:13px;line-height:1.25;padding:0;pointer-events:none}
+  body.touch.foot #prompt{top:calc(50% + 16px);left:0;right:calc(272px + env(safe-area-inset-right));padding-left:calc(14px + env(safe-area-inset-left));font-size:clamp(20px,3.6vw,28px);pointer-events:none}
+  body.touch.foot #prompt small{font-size:14px}
+  body.touch.foot #msg{top:calc(138px + env(safe-area-inset-top));font-size:clamp(18px,3vw,24px)}
+  body.touch.foot #fbUse{right:calc(196px + env(safe-area-inset-right));bottom:calc(180px + env(safe-area-inset-bottom))}
+}
+/* Upright phones: the buttons fill the bottom, so talk sits above them */
+@media (orientation: portrait) {
+  body.touch.foot #callout{bottom:calc(300px + env(safe-area-inset-bottom));max-width:92vw;font-size:16px;pointer-events:none}
+  body.touch.foot #prompt{top:33%;font-size:clamp(22px,6vw,30px);pointer-events:none}
+}

@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: Pearl Harbor</title>
+<meta name="claude:search" content="A 3D World War II game set at Pearl Harbor on 7 December 1941. You man an anti-aircraft gun on the battleship USS Nevada and shoot down torpedo bombers, dive bombers, level bombers and fighters across two attack waves to protect Battleship Row. A chaotic first-person harbor battle with burning ships, black flak bursts, tracer fire from other gun crews, crew callouts and a ring sight you can zoom through, played with mouse, keyboard or touch. In Part 2 you fly a P-40 Warhawk fighter: take off from Haleiwa, dogfight Zero fighters and bombers over Oahu, and land at Wheeler Field to reload, with arcade flying and a throttle. A historical anti-aircraft gunner and flight combat shooter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--olive:#2c3622;--olive2:#3e4b2f;--line:#5b6a42;--paper:#eee8d5;--red:#c8102e;--ink:#f3efe3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:16px/1.5 "Special Elite",ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.tag{font-family:Oswald,sans-serif;font-weight:500;font-size:17px;background:rgba(18,22,14,.66);padding:6px 12px;border-radius:6px;text-shadow:0 1px 2px #000;line-height:1.25}
+.tag b{font-weight:700;font-size:22px}
+.right{display:flex;gap:8px;align-items:flex-start}
+#pauseBtn{pointer-events:auto;font:700 16px Oswald,sans-serif;color:var(--ink);background:rgba(18,22,14,.66);border:1px solid var(--line);border-radius:6px;min-width:44px;min-height:44px;cursor:pointer}
+#ships{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(18,22,14,.66);border-radius:6px;padding:8px 10px;font:500 13px Oswald,sans-serif;display:grid;grid-template-columns:auto 84px;gap:3px 10px;align-items:center}
+#ships .bar{height:7px;background:#20261a;border-radius:4px;overflow:hidden}
+#ships .bar i{display:block;height:100%;background:#9fc46a;transition:width .3s}
+#ships .sunk{color:#d77;text-decoration:line-through}
+#ships .you{color:#ffe27a}
+#heat{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:min(240px,40vw);text-align:center;font:500 13px Oswald,sans-serif;text-shadow:0 1px 2px #000}
+#heat .bar{height:9px;background:rgba(18,22,14,.7);border-radius:5px;overflow:hidden;margin-top:3px;border:1px solid #0006}
+#heat .bar i{display:block;height:100%;width:0;background:#e8b04a}
+#heat.over i{background:var(--red)}
+#msg{position:absolute;left:0;right:0;top:20%;text-align:center;font:700 clamp(20px,3.4vw,30px) Oswald,sans-serif;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .4s;padding:0 16px}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(10,8,5,.55))}
+#blast{position:fixed;inset:0;pointer-events:none;background:#ffe2b0;opacity:0;mix-blend-mode:screen}
+#pops{position:absolute;inset:0}
+.pop{position:absolute;transform:translateX(-50%);font:500 14px Oswald,sans-serif;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap;animation:pop 0.9s ease-out forwards}
+.pop.big{font:700 19px Oswald,sans-serif;color:#ffe27a;animation-duration:1.5s}
+@keyframes pop{from{opacity:1;translate:0 0}to{opacity:0;translate:0 -46px}}
+@media(prefers-reduced-motion:reduce){.pop{animation-duration:.01s}}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(200,16,46,.65));opacity:0}
+#fireBtn{position:fixed;right:calc(18px + env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom));width:96px;height:96px;border-radius:50%;background:rgba(200,16,46,.85);border:3px solid #f3efe3aa;color:#fff;font:700 20px Oswald,sans-serif;display:none;touch-action:none}
+body.touch #fireBtn{display:block}
+#sightBtn{position:fixed;right:calc(34px + env(safe-area-inset-right));bottom:calc(182px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:rgba(30,34,26,.8);border:2px solid #f3efe3aa;color:#fff;font:700 13px Oswald,sans-serif;display:none;touch-action:none}
+body.touch #sightBtn{display:block}
+body.pilot #ships,body.pilot #heat,body.pilot #sightBtn{display:none!important}
+#throttle{position:fixed;right:calc(140px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:54px;height:min(220px,40vh);border-radius:10px;background:rgba(20,22,16,.7);border:2px solid #f3efe388;display:none;touch-action:none}
+body.touch.pilot #throttle{display:block}
+#throttle i{position:absolute;left:4px;right:4px;height:30px;border-radius:6px;background:#e8b04a;bottom:0}
+#throttle span{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font:500 12px Oswald,sans-serif;color:#f3efe3;text-shadow:0 1px 2px #000}
+#sightBtn.on{background:#e8b04a;color:#1a1a1a}
+#callout{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom));width:max-content;max-width:min(560px,80vw);text-align:center;font:500 17px Oswald,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 8px #000;opacity:0;transition:opacity .3s}
+#callout b{color:#9fd3ff;font-weight:500}
+body.touch #ships{bottom:calc(12px + env(safe-area-inset-bottom))}
+.screen{position:fixed;inset:0;display:grid;place-items:center;background:rgba(12,15,9,.5);padding:16px;z-index:5}
+.card{background:var(--olive);border:2px solid var(--line);border-radius:10px;max-width:660px;width:100%;max-height:92vh;overflow:auto;padding:clamp(18px,4vw,32px);box-shadow:0 20px 60px #000a;touch-action:pan-y}
+.card h1{font:700 clamp(32px,6vw,50px)/1.05 Oswald,sans-serif;margin:0 0 6px}
+.card h2{font:700 clamp(24px,4vw,34px)/1.1 Oswald,sans-serif;margin:0 0 8px}
+.date{font:500 16px Oswald,sans-serif;color:#d9cf9f;margin:0 0 14px}
+.card p{margin:0 0 12px;max-width:66ch}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px;background:#232b1b;border-radius:8px;padding:12px 14px;margin:6px 0 16px}
+.keys b{font:500 15px Oswald,sans-serif;color:#ffe27a}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.btn{font:700 18px Oswald,sans-serif;background:var(--red);color:#fff;border:0;border-radius:6px;padding:10px 22px;min-height:48px;cursor:pointer}
+.btn.alt{background:transparent;border:2px solid var(--paper);color:var(--paper)}
+.btn:focus-visible,#pauseBtn:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:6px 0 14px}
+.stats div{background:#232b1b;border-radius:8px;padding:8px 12px}
+.stats b{display:block;font:700 28px/1.1 Oswald,sans-serif;color:#ffe27a}
+.stats span{font-size:13px}
+.history{border-left:3px solid var(--red);padding-left:12px;font-size:15px}
+.small{font-size:13px;color:#cfc8ae}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="overlay"></canvas>
+<div id="vignette"></div>
+<div id="hurt"></div>
+<div id="blast"></div>
+
+<div id="hud" class="hide">
+  <div class="top">
+    <div class="tag"><span id="waveName">First wave</span><br><b id="clock">7:55 AM</b></div>
+    <div class="right">
+      <div class="tag" style="text-align:right">Score<br><b id="score">0</b></div>
+      <button id="pauseBtn" aria-label="Pause">II</button>
+    </div>
+  </div>
+  <div id="msg"></div>
+  <div id="pops"></div>
+  <div id="callout"></div>
+  <div id="ships"></div>
+  <div id="heat">Barrel heat<div class="bar"><i id="heatBar"></i></div></div>
+</div>
+<button id="fireBtn" class="hide">FIRE</button>
+<button id="sightBtn" class="hide" aria-label="Look through the gun sight">SIGHT</button>
+<div id="throttle" aria-label="Throttle"><i id="throttleKnob"></i><span>THROTTLE</span></div>
+
+<!-- Main menu / briefing -->
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>Pearl Harbor</h1>
+    <p class="date">Sunday, 7 December 1941 · Oahu, Hawaii</p>
+    <p>At 7:55 in the morning, the first wave of Japanese carrier aircraft, 183 planes, strikes the US Pacific Fleet at anchor. Torpedo bombers skim in low across the harbor at the battleships moored along Ford Island. Dive bombers and high-level bombers follow, while fighters strafe the decks.</p>
+    <p>You are an anti-aircraft gunner aboard <b>USS Nevada</b>, at the north end of Battleship Row. Shoot the attackers down <b>before</b> they drop their torpedoes and bombs. A second wave arrives about an hour later.</p>
+    <div class="keys">
+      <b>Aim</b><span>Move the mouse (push to the screen edge to turn), arrow keys / WASD, or drag a finger</span>
+      <b>Fire</b><span>Hold the mouse button, hold Space, or hold the FIRE button</span>
+      <b>Zoom</b><span>Hold the right mouse button, Z or Shift, or tap SIGHT, to look through the gun's ring sight</span>
+      <b>Pause</b><span>P or Esc</span>
+      <b>Tips</b><span>Arrows at the screen edge point to planes. Red ones are carrying a torpedo or bomb toward the battleships; grey ones are raiding the airfield or have already dropped. Aim a little ahead of fast planes. Short bursts stop the barrel overheating.</span>
+    </div>
+    <div class="btns">
+      <button class="btn" id="startBtn">Part 1: Gunner</button>
+      <button class="btn" id="pilotMenuBtn">Part 2: Fighter pilot</button>
+      <button class="btn alt hide" id="continueBtn">Continue</button>
+    </div>
+    <p class="small" id="bestLine" style="margin-top:12px"></p>
+  </div>
+</div>
+
+<!-- Part 2 briefing -->
+<div id="pilotMenu" class="screen hide">
+  <div class="card">
+    <h1>Fighter pilot</h1>
+    <p class="date">Haleiwa Field, north shore of Oahu · about 8:15 AM</p>
+    <p>The Japanese planes never found the little airfield at Haleiwa. Two young pilots who heard the attack raced there by car, climbed into their P-40 Warhawk fighters and took off into the fight.</p>
+    <p>You fly one of those P-40s. Take off, head south toward the smoke over Pearl Harbor, and shoot down bombers and Zero fighters. When your ammo runs low, land at <b>Wheeler Field</b> to reload, then get back up.</p>
+    <div class="keys">
+      <b>Steer</b><span>Mouse (like a joystick: further from the centre = harder), or arrow keys. A / D also bank. Touch: drag on the left side</span>
+      <b>Throttle</b><span>W or Shift = faster, S = slower, or the mouse wheel. Touch: slide the throttle bar</span>
+      <b>Fire</b><span>Hold the mouse button or Space, or hold FIRE</span>
+      <b>Take off</b><span>Full throttle, and pull up once you pass about 115 mph</span>
+      <b>Land</b><span>Line up with a runway, slow down (under 190 mph), touch down gently, then throttle to zero to stop</span>
+    </div>
+    <div class="btns">
+      <button class="btn" id="pilotBtn">Take off</button>
+      <button class="btn alt" id="pilotBackBtn">Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- Between waves -->
+<div id="between" class="screen hide">
+  <div class="card">
+    <h2>8:40 AM: the first wave turns for home</h2>
+    <div class="stats" id="betweenStats"></div>
+    <p>Damage-control parties fight the fires and patch Nevada up as best they can.</p>
+    <p>Around 8:54 AM the second wave arrives: about 170 planes, dive bombers and high-level bombers with fighter cover. There are no torpedo planes this time. Smoke from the burning ships now hangs over the harbor, so the bombers will be hard to spot.</p>
+    <div class="btns"><button class="btn" id="wave2Btn">Second wave</button></div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="screen hide">
+  <div class="card" style="max-width:420px">
+    <h2>Paused</h2>
+    <div class="btns">
+      <button class="btn" id="resumeBtn">Resume</button>
+      <button class="btn alt" id="restartBtn">Restart mission</button>
+      <button class="btn alt" id="pauseMenuBtn">Mission menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- End -->
+<div id="end" class="screen hide">
+  <div class="card">
+    <h2 id="endTitle">Nevada survives</h2>
+    <p id="endText"></p>
+    <div class="stats" id="endStats"></div>
+    <p class="history" id="endHistory">In the real attack, 2,403 Americans were killed. Arizona was destroyed and Oklahoma capsized; every other battleship was later raised or repaired and returned to service. Nevada was the only battleship to get underway, and her crew beached her at Hospital Point so she would not sink and block the harbor entrance. Japan lost 29 aircraft. The next day, the United States declared war on Japan.</p>
+    <p class="small" id="endNext">Next: Part 2, where you fly as a fighter pilot.</p>
+    <div class="btns"><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+/* =====================================================================
+   GAME SETTINGS: change these numbers to tweak how the game plays
+   ===================================================================== */
+const CONFIG = {
+  gun: {
+    fireRate: 11,          // shots per second while the trigger is held
+    bulletSpeed: 760,      // metres per second (higher = less need to aim ahead)
+    spread: 0.005,         // random wobble on each shot (0 = perfectly straight)
+    damage: 1,             // damage per bullet that hits
+    heatPerShot: 0.028,    // barrel heat per shot (heat 1 = overheated)
+    coolPerSecond: 0.3,    // how fast the barrel cools down
+    resumeAtHeat: 0.35,    // after overheating, the gun works again below this heat
+  },
+  controls: {
+    mouseEdge: 0.72,       // how close to the screen edge the mouse must be to turn (0-1)
+    turnSpeed: 1.5,        // turning speed at the screen edge or with arrow keys
+    touchSensitivity: 1.0, // how far a finger drag turns the view
+  },
+  hitRadius: 8,            // how close (metres) a bullet must pass a plane to hit it
+  planes: {                // hp = hits needed, speed in metres per second
+    torpedo: { label: 'Torpedo bomber', hp: 7, speed: 72,  points: 250, turn: 1.2 },
+    dive:    { label: 'Dive bomber',    hp: 6, speed: 85,  points: 200, turn: 1.4 },
+    level:   { label: 'Level bomber',   hp: 7, speed: 80,  points: 200, turn: 0.8 },
+    fighter: { label: 'Fighter',        hp: 4, speed: 105, points: 150, turn: 2.0 },
+    hunter:  { label: 'Zero fighter',   hp: 5, speed: 112, points: 250, turn: 1.5 }, // part 2: Zeros that dogfight you
+  },
+  damage: { torpedo: 34, diveBomb: 22, levelBomb: 40, strafeHit: 0.45 }, // ship damage
+  diveHitChance: 0.6,      // chance a dive bomb hits its ship
+  levelHitChance: 0.4,     // chance a high-level bomb hits its ship
+  nevadaTargetChance: 0.15, // chance a bomber picks YOUR ship as its target
+  shipHealth: 100,
+  repairBetweenWaves: 35,  // health Nevada's damage-control crews patch back between the two waves
+  scoring: { hitPoints: 10, shipAfloatBonus: 500, nevadaAfloatBonus: 1000 }, // hitPoints = points per bullet that hits
+  waves: [
+    { name: 'First wave', clock: 7*60+55, fogNear: 900, fogFar: 5200,
+      // t = seconds after the wave starts, count = planes in the group, gap = seconds between them
+      groups: [
+        { t: 4,   type: 'torpedo', count: 4, gap: 3 },
+        { t: 22,  type: 'level',   count: 3, gap: 4 },
+        { t: 32,  type: 'fighter', count: 3, gap: 4 },
+        { t: 48,  type: 'torpedo', count: 4, gap: 3 },
+        { t: 64,  type: 'dive',    count: 4, gap: 4 },
+        { t: 84,  type: 'fighter', count: 3, gap: 4 },
+        { t: 98,  type: 'dive',    count: 4, gap: 3 },
+        { t: 114, type: 'level',   count: 3, gap: 4 },
+      ] },
+    { name: 'Second wave', clock: 8*60+54, fogNear: 250, fogFar: 2600,
+      groups: [
+        { t: 4,   type: 'dive',    count: 5, gap: 3 },
+        { t: 24,  type: 'fighter', count: 4, gap: 3 },
+        { t: 38,  type: 'level',   count: 4, gap: 4 },
+        { t: 56,  type: 'dive',    count: 6, gap: 3 },
+        { t: 78,  type: 'fighter', count: 4, gap: 3 },
+        { t: 92,  type: 'dive',    count: 6, gap: 2.5 },
+        { t: 110, type: 'level',   count: 3, gap: 4 },
+      ] },
+  ],
+  clockMinutesPerSecond: 0.3, // how fast the on-screen clock runs
+
+  // ---- Detail and chaos ----
+  // Detail level: 'auto' picks 0.7 on phones/tablets and 1 on computers.
+  // Lower it (e.g. 0.5) if the game stutters; raise it (up to 1.5) for even more chaos.
+  detail: 'auto',
+  chaos: {
+    friendlyGuns: 12,        // other gunners on nearby ships and Ford Island firing tracers
+    friendlyKillEvery: 22,   // seconds between planes shot down by other gunners (0 = never)
+    flakPerSecond: 3,        // black anti-aircraft shell bursts in the sky per second
+    lowPassEvery: 13,        // seconds between planes roaring low over your head
+    airfieldRaidEvery: 9,    // seconds between bombing/strafing runs on Ford Island (scenery)
+    arizonaExplodesAt: 37,   // seconds into the first wave (about 8:06 AM, as it really happened)
+    shawExplodesAt: 108,     // seconds into the second wave: destroyer Shaw's magazine explodes in dry dock
+    smokeDarkening: 0.75,    // how much the smoke darkens the sky as the battle goes on (0-1)
+  },
+
+  // ---- Part 2: fighter pilot (arcade flying with a throttle) ----
+  pilot: {
+    minSpeed: 45,          // flying speed with the throttle at zero (metres per second)
+    maxSpeed: 150,         // top speed at full throttle (150 m/s is about 335 mph)
+    stallSpeed: 48,        // slower than this and the nose drops ("STALL" warning)
+    takeoffSpeed: 52,      // speed needed to lift off the runway
+    landingSpeed: 85,      // touch down slower than this on a runway to land safely
+    throttleRate: 0.45,    // how fast the throttle moves while you hold the key
+    acceleration: 0.35,    // how quickly your speed follows the throttle
+    pitchRate: 1.1,        // how fast the nose goes up and down
+    rollRate: 2.6,         // how fast the plane banks left and right
+    maxBank: 1.3,          // steepest bank (1.3 is about 75 degrees)
+    turnRate: 0.9,         // how fast a bank turns the plane
+    invertPitch: false,    // true = up arrow / pushing up points the nose DOWN, like a real plane
+    ammo: 700,             // rounds for your wing guns
+    fireRate: 16,          // shots per second
+    bulletSpeed: 880,
+    convergence: 320,      // metres ahead where the bullets from both wings meet
+    health: 100,
+    enemyBulletDamage: 2.5,
+    rearmBonus: 300,       // points for landing at Wheeler Field to reload
+    hunterTime: 75,        // seconds an enemy fighter chases you before heading home
+    clock: 8*60+15,        // the mission starts at 8:15 AM
+    fogNear: 2500, fogFar: 16000,
+    // t = seconds after takeoff starts, count = planes in the group, gap = seconds between them
+    groups: [
+      { t: 40,  type: 'dive',    count: 4, gap: 4 },
+      { t: 50,  type: 'hunter',  count: 2, gap: 6 },
+      { t: 70,  type: 'level',   count: 3, gap: 5 },
+      { t: 85,  type: 'torpedo', count: 3, gap: 4 },
+      { t: 100, type: 'hunter',  count: 3, gap: 6 },
+      { t: 120, type: 'dive',    count: 5, gap: 4 },
+      { t: 145, type: 'hunter',  count: 3, gap: 5 },
+      { t: 165, type: 'dive',    count: 4, gap: 4 },
+      { t: 185, type: 'level',   count: 3, gap: 5 },
+      { t: 205, type: 'hunter',  count: 4, gap: 5 },
+      { t: 225, type: 'torpedo', count: 3, gap: 4 },
+    ],
+  },
+};
+/* ===================================================================== */
+
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(); // reusable temp vectors (keeps the loop light)
+const DETAIL = CONFIG.detail === 'auto' ? (matchMedia('(pointer:coarse)').matches ? 0.7 : 1) : clamp(+CONFIG.detail || 1, 0.3, 1.5);
+
+/* ---------- Renderer, scene, camera ---------- */
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const scene = new THREE.Scene();
+const HORIZON = new THREE.Color('#d3e2ea');
+scene.fog = new THREE.Fog(HORIZON.clone(), 900, 5200);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 30000);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+// Soft round texture used for smoke, fire, flashes and splashes
+function softTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const SOFT = softTexture();
+
+/* ---------- World: sky, sun, water, Ford Island, hills ---------- */
+const skyMat = (() => {
+  const c = document.createElement('canvas'); c.width = 2; c.height = 256;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#3f7fb8'); gr.addColorStop(0.42, '#9cc3dd'); gr.addColorStop(0.5, '#d3e2ea'); gr.addColorStop(1, '#d3e2ea');
+  g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.BackSide, fog: false, depthWrite: false });
+})();
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(7000, 24, 16), skyMat); scene.add(skyDome); // follows the camera
+
+const SUN_DIR = V(0.75, 0.22, 0.62).normalize(); // low morning sun in the east
+const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#fff3c8', blending: THREE.AdditiveBlending, fog: false, depthWrite: false, transparent: true }));
+sun.position.copy(SUN_DIR).multiplyScalar(6000); sun.scale.set(900, 900, 1); scene.add(sun);
+for (let i = 0; i < 14; i++) { // a few high clouds
+  const cl = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#ffffff', opacity: 0.5, transparent: true, fog: false, depthWrite: false }));
+  const a = rand(0, Math.PI * 2), r = rand(2500, 5000);
+  cl.position.set(Math.cos(a) * r, rand(700, 1300), Math.sin(a) * r); cl.scale.set(rand(900, 1700), rand(250, 420), 1);
+  scene.add(cl);
+}
+const hemi = new THREE.HemisphereLight('#e2f0ff', '#3c4a36', 0.8); scene.add(hemi);
+const sunLight = new THREE.DirectionalLight('#fff1d6', 0.95); sunLight.position.copy(SUN_DIR).multiplyScalar(100); scene.add(sunLight);
+
+const water = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000),
+  new THREE.MeshPhongMaterial({ color: '#3a6a76', specular: '#9fc0cc', shininess: 40 }));
+water.rotation.x = -Math.PI / 2; scene.add(water);
+
+const lambert = c => new THREE.MeshLambertMaterial({ color: c });
+const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+// Ford Island sits behind Battleship Row (negative z)
+const island = box(2400, 3, 1150, lambert('#7d8c58')); island.position.set(-250, 1.5, -600); scene.add(island);
+const runway = box(1500, 0.4, 70, lambert('#b8b29a')); runway.position.set(-300, 3.2, -520); scene.add(runway);
+const hangars = []; // Ford Island hangars: scenery targets for the airfield raids
+for (let i = 0; i < 6; i++) { const h = box(60, 16, 40, lambert('#9a9a8c')); h.position.set(-700 + i * 110, 11, -150); scene.add(h); hangars.push(h.position); }
+for (let i = 0; i < 10; i++) { const p = box(9, 2, 7, lambert('#6d6a55')); p.position.set(-800 + i * 70 + rand(-10, 10), 4, -470 + rand(-20, 20)); scene.add(p); } // parked planes
+// Navy Yard across the harbor, with dry docks and cranes
+const yard = box(1500, 3, 500, lambert('#8a8a7e')); yard.position.set(-250, 1.5, 1350); scene.add(yard);
+for (let i = 0; i < 7; i++) { const b = box(rand(40, 90), rand(12, 30), rand(30, 60), lambert('#a39d8c')); b.position.set(-850 + i * 190, 10, 1250 + rand(0, 120)); scene.add(b); }
+for (let i = 0; i < 5; i++) {
+  const c = box(3, 45, 3, lambert('#5a5f5a')); c.position.set(-600 + i * 230, 24, 1130); scene.add(c);
+  const arm = box(34, 2.5, 2.5, lambert('#5a5f5a')); arm.position.set(-590 + i * 230, 46, 1130); scene.add(arm);
+}
+for (let i = 0; i < 9; i++) { const t = box(14, 10, 14, lambert('#c9c2ad')); t.position.set(-900 + i * 160, 8, -330); scene.add(t); }
+// Mountains around the harbor
+const hillMat = new THREE.MeshLambertMaterial({ color: '#4d6a4b', flatShading: true });
+const hills = new THREE.Group(); scene.add(hills); // simple backdrop hills for part 1 (part 2 uses the real island terrain)
+for (let i = 0; i < 18; i++) {
+  const a = (i / 18) * Math.PI * 2 + rand(-0.1, 0.1), r = rand(3000, 4300);
+  const h = new THREE.Mesh(new THREE.ConeGeometry(rand(600, 1100), rand(250, 700), 7), hillMat);
+  h.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); h.scale.z = rand(0.6, 1.4); hills.add(h);
+}
+
+/* ---------- Oahu terrain and airfields for the fighter mission (hidden in part 1) ---------- */
+// The map is squeezed: Haleiwa really is about 30 km from Pearl Harbor, here it is about 7.5 km.
+const HALEIWA = { x: -1500, z: -7400, name: 'Haleiwa Field' };
+const WHEELER = { x: -900, z: -3700, name: 'Wheeler Field' };
+const FIELD_H = 24, RUNWAY_HALF_LEN = 600, RUNWAY_HALF_W = 24;
+function ridge(x, z, x1, z1, x2, z2, height, width) { // height of a mountain ridge running along a line
+  const dx = x2 - x1, dz = z2 - z1, t = clamp(((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz), 0, 1);
+  const d = Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
+  return height * Math.exp(-((d / width) ** 2));
+}
+// Ground height anywhere on the map (used for the terrain mesh and for crash checks)
+function terrainHeight(x, z) {
+  const ex = (x + 1000) / 9000, ez = (z + 3000) / 5600;
+  const land = 1 - ex * ex - ez * ez;                 // above 0 means on the island
+  if (land < 0) return -25 + land * 40;               // sea floor
+  const bumps = Math.sin(x * 0.0021) * Math.cos(z * 0.0017) * 0.5 + Math.sin(x * 0.0063 + z * 0.0041) * 0.3;
+  let h = 6 + Math.min(land, 0.5) * 70 + bumps * 14 * Math.min(1, land * 3);
+  h += ridge(x, z, 5200, -9000, 4300, 1800, 720, 950) * (0.85 + bumps * 0.3);   // Ko'olau range (east)
+  h += ridge(x, z, -7200, -7500, -6200, 900, 900, 1000) * (0.85 + bumps * 0.3); // Waianae range (west)
+  h *= Math.min(1, land * 6);                         // slopes down to the beaches
+  const hx = (x + 250) / 2000, hz = (z + 250) / 1750, e = Math.sqrt(hx * hx + hz * hz);
+  if (e < 1 || (z > 0 && Math.abs(x + 300) < 260)) return -8; // Pearl Harbor and its entrance channel
+  h *= clamp((e - 1) / 0.35, 0, 1);
+  for (const f of [HALEIWA, WHEELER]) { // flatten the airfields
+    const fd = Math.max(Math.abs(x - f.x) / 260, Math.abs(z - f.z) / (RUNWAY_HALF_LEN + 250));
+    if (fd < 1.6) h = FIELD_H + (h - FIELD_H) * clamp((fd - 1) / 0.6, 0, 1);
+  }
+  return h;
+}
+function runwayAt(x, z) { // which runway (if any) this spot is on
+  for (const f of [HALEIWA, WHEELER]) if (Math.abs(x - f.x) < RUNWAY_HALF_W && Math.abs(z - f.z) < RUNWAY_HALF_LEN) return f;
+  return null;
+}
+const oahu = new THREE.Group(); oahu.visible = false; scene.add(oahu);
+{
+  const geo = new THREE.PlaneGeometry(22000, 16000, 150, 110); geo.rotateX(-Math.PI / 2); geo.translate(-1000, 0, -3000);
+  const pos = geo.attributes.position, colors = [], c = new THREE.Color();
+  const sand = new THREE.Color('#c9b98a'), grass = new THREE.Color('#5f8a45'), forest = new THREE.Color('#3b5f33'),
+    peak = new THREE.Color('#566147'), dirt = new THREE.Color('#8f6844'), mud = new THREE.Color('#3d5a55');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), h = terrainHeight(x, z);
+    pos.setY(i, h);
+    if (h < 0) c.copy(mud);
+    else if (h < 4) c.copy(sand);
+    else if (h < 120) { // farm fields (red dirt and cane) on the central plain
+      const field = Math.sin(x * 0.004) * Math.sin(z * 0.0035) > 0.45;
+      c.copy(field ? dirt : grass).lerp(forest, Math.random() * 0.15);
+    } else c.copy(forest).lerp(peak, clamp((h - 300) / 500, 0, 1));
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  oahu.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  // trees: one instanced mesh (a single draw call) scattered over the land
+  const N = Math.round(900 * DETAIL), trees = new THREE.InstancedMesh(new THREE.ConeGeometry(7, 22, 5), lambert('#2f4f2a'), N);
+  const m = new THREE.Matrix4();
+  for (let i = 0, tries = 0; i < N && tries < N * 20; tries++) {
+    const x = rand(-9500, 7500), z = rand(-8600, 2200), h = terrainHeight(x, z);
+    if (h < 8 || h > 650 || Math.abs(x - HALEIWA.x) < 400 && Math.abs(z - HALEIWA.z) < 900 || Math.abs(x - WHEELER.x) < 400 && Math.abs(z - WHEELER.z) < 900) continue;
+    const s = rand(0.7, 1.6); m.makeScale(s, s, s); m.setPosition(x, h + 9 * s, z); trees.setMatrixAt(i++, m);
+  }
+  oahu.add(trees);
+  // the two airfields: runway, hangars and parked fighters
+  const runMat = lambert('#9d9785'), hangarMat = lambert('#a8a291'), p40Mat = lambert('#5b5f3a');
+  for (const f of [HALEIWA, WHEELER]) {
+    const r = box(RUNWAY_HALF_W * 2, 0.4, RUNWAY_HALF_LEN * 2, runMat); r.position.set(f.x, FIELD_H + 0.2, f.z); oahu.add(r);
+    const big = f === WHEELER;
+    for (let i = 0; i < (big ? 6 : 2); i++) { const h = box(50, 15, 40, hangarMat); h.position.set(f.x + 110, FIELD_H + 7.5, f.z - 300 + i * 90); oahu.add(h); }
+    for (let i = 0; i < (big ? 14 : 4); i++) { const p = box(11, 2.4, 9, p40Mat); p.position.set(f.x + 60, FIELD_H + 1.2, f.z - 400 + i * 45); oahu.add(p); }
+  }
+}
+
+/* ---------- Battleships ---------- */
+const shipGrey = lambert('#6f7a82'), deckWood = lambert('#9c8a6a'), darkGrey = lambert('#4c555c');
+function makeShip(x, z = 0, sx = 1, sy = 1, sz = 1) { // the s-values stretch the model into smaller ship types
+  const g = new THREE.Group(), L = 150, B = 24;
+  g.scale.set(sx, sy, sz); g.position.z = z;
+  const s = new THREE.Shape(); // hull outline seen from above: square stern, pointed bow (+x)
+  s.moveTo(-L / 2, -B * 0.42); s.lineTo(L * 0.25, -B / 2); s.quadraticCurveTo(L * 0.45, -B / 2, L / 2, 0);
+  s.quadraticCurveTo(L * 0.45, B / 2, L * 0.25, B / 2); s.lineTo(-L / 2, B * 0.42); s.lineTo(-L / 2, -B * 0.42);
+  const hg = new THREE.ExtrudeGeometry(s, { depth: 11, bevelEnabled: false });
+  hg.rotateX(-Math.PI / 2);
+  const hull = new THREE.Mesh(hg, [deckWood, shipGrey]); hull.position.y = -3; g.add(hull);
+  const add = (m, px, py, pz) => { m.position.set(px, py, pz); g.add(m); return m; };
+  add(box(34, 9, 15, shipGrey), 22, 12.5, 0);     // forward superstructure
+  add(box(14, 6, 10, shipGrey), 24, 20, 0);       // bridge
+  add(box(18, 6, 12, shipGrey), -18, 11, 0);      // aft superstructure
+  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 14, 10), darkGrey); add(funnel, 2, 20, 0);
+  for (const mx of [30, -20]) { // tripod masts with fighting tops
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, 30, 6), shipGrey); add(m, mx, 25, 0);
+    add(box(7, 3.5, 7, shipGrey), mx, 40, 0);
+  }
+  for (const [tx, ty, dir] of [[52, 9.5, 1], [38, 12, 1], [-36, 11, -1], [-52, 9.5, -1]]) { // main gun turrets
+    add(box(11, 4, 10, shipGrey), tx, ty, 0);
+    for (const bz of [-2.4, 0, 2.4]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 15, 6), darkGrey);
+      b.rotation.z = Math.PI / 2; add(b, tx + dir * 12, ty + 0.6, bz);
+    }
+  }
+  g.position.x = x; scene.add(g);
+  return g;
+}
+// South to north along Ford Island. Nevada (yours) is last.
+const SHIP_DEFS = [['California', -760], ['Oklahoma', -570], ['West Virginia', -380], ['Tennessee', -190], ['Arizona', 0], ['Nevada', 260]];
+const ships = SHIP_DEFS.map(([name, x]) => ({ name, x, group: makeShip(x), hp: CONFIG.shipHealth, sunk: false, sinkT: 0, emitters: [], capsize: name === 'Oklahoma' }));
+const nevada = ships[ships.length - 1];
+const arizona = ships.find(s => s.name === 'Arizona');
+// Scenery ships (not targets): repair ship Vestal tied up beside Arizona, destroyers near the Navy Yard, Shaw in dry dock
+const extraShips = [['Vestal', 0, 34, 0.8, 0.85, 0.7], ['Shaw', -150, 1070, 0.6, 0.8, 0.42],
+  ['Destroyer', -700, 960, 0.6, 0.8, 0.42], ['Destroyer', -560, 975, 0.6, 0.8, 0.42], ['Destroyer', 320, 990, 0.6, 0.8, 0.42], ['Destroyer', 470, 975, 0.6, 0.8, 0.42]]
+  .map(([name, x, z, a, b, c]) => ({ name, x, group: makeShip(x, z, a, b, c), emitters: [], sunk: false, sinkT: 0 }));
+const shaw = extraShips[1];
+// Small harbor boats crossing the water, leaving wakes
+const boats = [];
+for (let i = 0; i < 4; i++) {
+  const b = new THREE.Group();
+  const hull = box(10, 2.2, 3.2, lambert('#5d666b')); hull.position.y = 0.8; b.add(hull);
+  const cab = box(3.5, 2, 2.4, lambert('#c9c5b5')); cab.position.set(-1, 2.6, 0); b.add(cab);
+  scene.add(b);
+  boats.push({ g: b, x: rand(-900, 500), z: rand(150, 800), dir: Math.random() < 0.5 ? 1 : -1, speed: rand(6, 11), wakeT: 0 });
+}
+const PLAYER = V(nevada.x - 62, 15, 0); // gun position near Nevada's stern, facing down the row
+
+/* ---------- The player's twin machine gun (fixed to the camera) ---------- */
+const gun = new THREE.Group(); gun.position.set(0, -0.62, -0.9); gun.scale.setScalar(0.75); camera.add(gun);
+const gunMetal = new THREE.MeshLambertMaterial({ color: '#3a3f3a' });
+const receiver = box(0.55, 0.32, 0.6, gunMetal); receiver.position.z = 0.1; gun.add(receiver);
+const barrels = [], muzzles = [];
+for (const bx of [-0.14, 0.14]) {
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.5, 8), gunMetal);
+  b.rotation.x = Math.PI / 2; b.position.set(bx, 0.05, 1.0); gun.add(b); barrels.push(b);
+  const m = new THREE.Object3D(); m.position.set(bx, 0.05, 1.78); gun.add(m); muzzles.push(m);
+}
+const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#ffcf70', blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
+flash.scale.set(0.35, 0.35, 1); flash.visible = false; gun.add(flash);
+const jacketMat = new THREE.MeshLambertMaterial({ color: '#23262a' }), brass = new THREE.MeshLambertMaterial({ color: '#b8913f' });
+for (const bx of [-0.14, 0.14]) { // cooling jackets and spade grips
+  const j = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.75, 10), jacketMat); j.rotation.x = Math.PI / 2; j.position.set(bx, 0.05, 0.62); gun.add(j);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 6), jacketMat); grip.position.set(bx * 1.3, -0.08, -0.28); grip.rotation.x = 0.5; gun.add(grip);
+}
+// Big ring sight (look through it with the zoom) and its support post
+const SIGHT_Y = 0.36, SIGHT_Z = 1.0;
+const sight = new THREE.Group(); sight.position.set(0, SIGHT_Y, SIGHT_Z); gun.add(sight);
+sight.add(new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.012, 6, 40), jacketMat));
+sight.add(new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.006, 6, 32), jacketMat));
+sight.add(box(0.6, 0.006, 0.006, jacketMat), box(0.006, 0.6, 0.006, jacketMat));
+const sightDot = new THREE.Mesh(new THREE.CircleGeometry(0.012, 12), new THREE.MeshBasicMaterial({ color: '#e8402a', side: THREE.DoubleSide }));
+sightDot.position.z = 0.002; sight.add(sightDot);
+for (const side of [-1, 1]) { // elevation and traverse handwheels
+  const w = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.014, 6, 20), jacketMat); w.rotation.y = Math.PI / 2; w.position.set(side * 0.36, -0.05, -0.05); gun.add(w);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 8), jacketMat); hub.rotation.z = Math.PI / 2; hub.position.set(side * 0.31, -0.05, -0.05); gun.add(hub);
+}
+// Ammo belts hanging from each side of the gun
+const belts = [];
+for (const side of [-1, 1]) {
+  const belt = new THREE.Group(); gun.add(belt); belts.push(belt);
+  const round = new THREE.BoxGeometry(0.022, 0.022, 0.12);
+  for (let i = 0; i < 16; i++) {
+    const r = new THREE.Mesh(round, brass);
+    r.position.set(side * (0.3 + i * 0.03), 0.02 - Math.pow(i * 0.028, 1.4), 0.12 + i * 0.006);
+    r.rotation.z = side * i * 0.06; belt.add(r);
+  }
+}
+// Spent shell casings thrown out while firing (kept in a small pool)
+const casings = [];
+for (let i = 0; i < 24; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 5), brass); c.visible = false; gun.add(c); casings.push({ m: c, v: V(), life: 0 }); }
+let casingNext = 0;
+function ejectCasing(bx) {
+  const c = casings[casingNext]; casingNext = (casingNext + 1) % casings.length;
+  c.m.position.set(bx, -0.08, 0.15); c.v.set(Math.sign(bx) * rand(0.8, 1.6), rand(0.3, 1.2), rand(-0.6, 0.2)); c.life = 0.7; c.m.visible = true;
+}
+function updateCasings(dt) {
+  for (const c of casings) {
+    if (c.life <= 0) continue;
+    c.life -= dt; c.v.y -= 6 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += dt * 20; c.m.rotation.z += dt * 13;
+    if (c.life <= 0) c.m.visible = false;
+  }
+}
+
+/* ---------- P-40 cockpit for part 2 (fixed to the camera, hidden in part 1) ---------- */
+const cockpit = new THREE.Group(); cockpit.visible = false; camera.add(cockpit);
+const p40Olive = lambert('#5b5f3a'), p40Dark = lambert('#2a2b22'), p40Under = lambert('#8f948a');
+{
+  const add = (m, x, y, z) => { m.position.set(x, y, z); cockpit.add(m); return m; };
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.78, 4.4, 14).rotateX(Math.PI / 2), p40Olive), 0, -0.98, -3.3); // engine cowling
+  add(new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 12).rotateX(-Math.PI / 2), p40Dark), 0, -0.98, -5.8);        // propeller spinner
+  for (const side of [-1, 1]) {
+    const wing = add(box(5.4, 0.14, 1.9, p40Olive), side * 3.5, -1.3, -0.9); wing.rotation.z = side * 0.07;
+    add(box(5.4, 0.02, 1.9, p40Under), side * 3.5, -1.38, -0.9).rotation.z = side * 0.07;
+    // US star insignia on the wing: blue disc with a white star
+    const disc = add(new THREE.Mesh(new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2), lambert('#1d3a78')), side * 4.6, -1.12 + side * 0.08, -0.9);
+    const st = new THREE.Shape();
+    for (let k = 0; k < 10; k++) { const r = k % 2 ? 0.18 : 0.44, a = k * Math.PI / 5 - Math.PI / 2; k ? st.lineTo(Math.cos(a) * r, Math.sin(a) * r) : st.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    const star = new THREE.Mesh(new THREE.ShapeGeometry(st).rotateX(-Math.PI / 2), lambert('#f2f2ea')); star.position.y = 0.005; disc.add(star);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6).rotateX(Math.PI / 2), p40Dark), side * 2.6, -1.24, -2.2); // wing guns
+    add(box(0.022, 1.1, 0.022, p40Dark), side * 0.78, 0.08, -1.0).rotation.z = side * 0.42; // windscreen frame posts
+  }
+  add(box(1.5, 0.55, 0.12, lambert('#23231d')), 0, -0.66, -0.74); // dashboard
+  add(box(1.6, 0.07, 0.34, p40Olive), 0, -0.37, -0.82);          // coaming over the dashboard
+  add(box(0.06, 0.05, 0.1, p40Dark), 0, -0.35, -0.8);            // gunsight body
+  const glass = add(new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.08), new THREE.MeshBasicMaterial({ color: '#bfe3ff', transparent: true, opacity: 0.08, depthWrite: false })), 0, -0.28, -0.8);
+  glass.rotation.x = -0.35;
+}
+const propBlur = new THREE.Mesh(new THREE.CircleGeometry(1.75, 32), new THREE.MeshBasicMaterial({ color: '#1c1c1c', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+propBlur.position.set(0, -0.98, -5.6); cockpit.add(propBlur);
+const wingFlashes = [-1, 1].map(side => {
+  const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#ffcf70', blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
+  f.position.set(side * 2.6, -1.24, -2.8); f.scale.set(0.9, 0.9, 1); f.visible = false; cockpit.add(f); return f;
+});
+
+/* ---------- Particles (smoke, fire, splashes) from fixed pools ---------- */
+function makePool(n, additive) {
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, transparent: true, depthWrite: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: !additive }));
+    sp.visible = false; scene.add(sp);
+    list.push({ sp, vel: V(), life: 0, max: 1, s0: 1, s1: 1, op: 1, grav: 0 });
+  }
+  return { list, next: 0 };
+}
+const smokePool = makePool(Math.round(460 * DETAIL), false), glowPool = makePool(Math.round(240 * DETAIL), true);
+// Debris chunks thrown out of explosions (a fixed pool of small boxes)
+const debrisGeo = new THREE.BoxGeometry(1, 1, 1), debrisMat = lambert('#2b2a27');
+const debris = [];
+for (let i = 0; i < Math.round(60 * DETAIL); i++) {
+  const m = new THREE.Mesh(debrisGeo, debrisMat); m.visible = false; scene.add(m);
+  debris.push({ m, v: V(), spin: V(), life: 0 });
+}
+let debrisNext = 0;
+function throwDebris(pos, n, size) {
+  for (let i = 0; i < n; i++) {
+    const d = debris[debrisNext]; debrisNext = (debrisNext + 1) % debris.length;
+    d.m.position.copy(pos); const s = rand(0.3, 1) * Math.min(3, size * 0.12); d.m.scale.set(s, s * rand(0.3, 1), s * rand(0.5, 1.5));
+    d.v.set(rand(-1, 1) * size * 1.6, rand(1, 2.5) * size * 1.4, rand(-1, 1) * size * 1.6);
+    d.spin.set(rand(-8, 8), rand(-8, 8), rand(-8, 8)); d.life = 6; d.m.visible = true;
+  }
+}
+function updateDebris(dt) {
+  for (const d of debris) {
+    if (d.life <= 0) continue;
+    d.life -= dt; d.v.y -= 22 * dt; d.m.position.addScaledVector(d.v, dt);
+    d.m.rotation.x += d.spin.x * dt; d.m.rotation.y += d.spin.y * dt; d.m.rotation.z += d.spin.z * dt;
+    if (d.m.position.y < 0) { if (Math.random() < 0.3) puff(smokePool, d.m.position, { life: 0.8, s0: 1, s1: 3, color: '#eef3f3', vy: 4 }); d.life = 0; }
+    if (d.life <= 0) d.m.visible = false;
+  }
+}
+// Adds one particle; the oldest one is reused when the pool is full
+function puff(pool, pos, o) {
+  const p = pool.list[pool.next]; pool.next = (pool.next + 1) % pool.list.length;
+  p.sp.position.copy(pos); p.vel.set(o.vx || 0, o.vy || 0, o.vz || 0);
+  p.life = p.max = o.life; p.s0 = o.s0; p.s1 = o.s1; p.op = o.op ?? 1; p.grav = o.grav || 0;
+  p.sp.material.color.set(o.color || '#ffffff'); p.sp.visible = true; p.sp.scale.set(o.s0, o.s0, 1);
+}
+function updatePool(pool, dt) {
+  for (const p of pool.list) {
+    if (p.life <= 0) continue;
+    p.life -= dt;
+    if (p.life <= 0) { p.sp.visible = false; continue; }
+    const k = 1 - p.life / p.max;
+    p.vel.y -= p.grav * dt;
+    p.sp.position.addScaledVector(p.vel, dt);
+    const s = p.s0 + (p.s1 - p.s0) * k; p.sp.scale.set(s, s, 1);
+    p.sp.material.opacity = p.op * Math.min(1, k * 8) * (1 - k);
+  }
+}
+function clearPools() {
+  for (const pool of [smokePool, glowPool]) for (const p of pool.list) { p.life = 0; p.sp.visible = false; }
+  for (const d of debris) { d.life = 0; d.m.visible = false; }
+}
+
+function explosion(pos, size) {
+  puff(glowPool, pos, { life: 0.5, s0: size, s1: size * 2.6, color: '#ffb347' });
+  for (let i = 0; i < 6; i++) puff(glowPool, T4.copy(pos).add(T3.set(rand(-1, 1), rand(0, 1), rand(-1, 1)).multiplyScalar(size * 0.4)),
+    { life: rand(0.5, 1.1), s0: size * 0.5, s1: size * 1.2, color: '#ff7a1a', vy: size * 0.5 });
+  for (let i = 0; i < 5; i++) puff(smokePool, pos, { life: rand(3, 6), s0: size * 0.6, s1: size * 3, color: '#2a2724', op: 0.8,
+    vx: rand(-3, 3), vy: rand(4, 9), vz: rand(-3, 3) });
+  for (let i = 0; i < Math.round(12 * DETAIL); i++) // sparks
+    puff(glowPool, pos, { life: rand(0.6, 1.4), s0: Math.max(0.8, size * 0.12), s1: 0.3, color: '#ffd27a',
+      vx: rand(-1, 1) * size * 2.2, vy: rand(0.5, 2) * size * 1.6, vz: rand(-1, 1) * size * 2.2, grav: 30 });
+  throwDebris(pos, Math.round((size > 15 ? 8 : 3) * DETAIL), size);
+  const d = camera.position.distanceTo(pos);
+  sndBoom(clamp(1 - d / 1600, 0.06, 1), size > 15);
+  if (d < 600) shake = Math.max(shake, (1 - d / 600) * (size > 15 ? 1.8 : 0.8));
+  if (d < 300 && size >= 8) { muffle(1 - d / 300); screenFlash = Math.max(screenFlash, (1 - d / 300) * 0.7); }
+}
+function splash(pos, size) {
+  for (let i = 0; i < 7; i++) puff(smokePool, pos, { life: rand(1, 1.8), s0: size * 0.4, s1: size, color: '#e9f1f2', op: 0.9,
+    vx: rand(-2, 2) * size * 0.1, vy: rand(1.5, 3) * size, vz: rand(-2, 2) * size * 0.1, grav: 9.8 * size * 0.18 });
+}
+function waterColumn(pos, height) { // tall spout of water from a torpedo or a near-miss bomb
+  for (let k = 0; k < Math.round(12 * DETAIL); k++) puff(smokePool, pos, { life: rand(1.6, 2.8), s0: height * 0.15, s1: height * 0.45,
+    color: '#eef4f4', vx: rand(-2, 2), vy: rand(0.5, 1) * height, vz: rand(-2, 2), grav: height * 0.4 });
+}
+
+/* ---------- Tracers (player and enemy bullets) ---------- */
+const tracerGeo = new THREE.CylinderGeometry(0.32, 0.32, 1, 5);
+const tracerMatP = new THREE.MeshBasicMaterial({ color: '#ffd27a', fog: false });
+const tracerMatE = new THREE.MeshBasicMaterial({ color: '#ff6a4a', fog: false });
+const tracerMatF = new THREE.MeshBasicMaterial({ color: '#fff3c4', fog: false }); // other American gunners
+const bullets = [];
+const UP = V(0, 1, 0);
+const tracerPool = [];
+function getTracer(mat) {
+  let m = tracerPool.pop();
+  if (!m) { m = new THREE.Mesh(tracerGeo, mat); scene.add(m); }
+  m.material = mat; m.visible = true; return m;
+}
+// friendly = tracers from other American gunners: just for show, they don't hit anything
+function fireBullet(from, dir, speed, enemy, friendly = false) {
+  const mesh = getTracer(friendly ? tracerMatF : enemy ? tracerMatE : tracerMatP);
+  mesh.scale.set(friendly ? 1.6 : 1, enemy ? 10 : friendly ? 22 : 16, friendly ? 1.6 : 1);
+  mesh.quaternion.setFromUnitVectors(UP, dir);
+  bullets.push({ pos: from.clone(), prev: from.clone(), vel: dir.clone().multiplyScalar(speed), life: friendly ? 2.6 : 1.7, enemy, friendly, mesh });
+}
+function removeBullet(i) { const b = bullets[i]; b.mesh.visible = false; tracerPool.push(b.mesh); bullets.splice(i, 1); }
+
+/* ---------- Enemy planes ---------- */
+const planeMats = {
+  fighter: lambert('#c9c5aa'), dive: lambert('#b4b39a'), torpedo: lambert('#5e6e45'), level: lambert('#6c7350'),
+  dark: lambert('#262626'), red: new THREE.MeshBasicMaterial({ color: '#c8102e', side: THREE.DoubleSide }), glass: lambert('#8fb0c0'),
+  prop: new THREE.MeshBasicMaterial({ color: '#222', transparent: true, opacity: 0.3, side: THREE.DoubleSide }),
+};
+const geoCache = {};
+const G = (key, make) => geoCache[key] || (geoCache[key] = make());
+// Builds a simple plane model; nose points to +z
+function makePlaneMesh(type) {
+  const g = new THREE.Group(), body = planeMats[type];
+  const big = type === 'torpedo' || type === 'level';
+  const span = type === 'fighter' ? 11 : big ? 15 : 13, len = big ? 10 : 9;
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  add(G('fus' + len, () => new THREE.CylinderGeometry(0.55, 0.85, len, 8).rotateX(Math.PI / 2)), body, 0, 0, 0);
+  add(G('cowl', () => new THREE.CylinderGeometry(0.95, 0.95, 1.2, 10).rotateX(Math.PI / 2)), planeMats.dark, 0, 0, len / 2 + 0.3);
+  add(G('wing' + span, () => new THREE.BoxGeometry(span, 0.25, 2.3)), body, 0, -0.3, 0.9);
+  add(G('tailp', () => new THREE.BoxGeometry(4.4, 0.2, 1.3)), body, 0, 0.1, -len / 2 + 0.4);
+  add(G('fin', () => new THREE.BoxGeometry(0.2, 1.9, 1.5)), body, 0, 1, -len / 2 + 0.4);
+  add(G('canopy' + big, () => new THREE.BoxGeometry(0.9, 0.7, big ? 4.6 : 2.6)), planeMats.glass, 0, 0.7, big ? -0.3 : 0.6);
+  const disc = G('disc', () => new THREE.CircleGeometry(0.8, 16).rotateX(-Math.PI / 2));
+  for (const sx of [-1, 1]) { add(disc, planeMats.red, sx * span * 0.33, -0.16, 0.9); }
+  add(G('prop', () => new THREE.CircleGeometry(1.7, 16)), planeMats.prop, 0, 0, len / 2 + 1);
+  if (type === 'dive') for (const sx of [-1, 1]) add(G('spat', () => new THREE.BoxGeometry(0.45, 1.3, 1.3)), body, sx * 1.7, -1.1, 1.2);
+  if (type === 'torpedo') add(G('torp', () => new THREE.CylinderGeometry(0.28, 0.28, 5, 6).rotateX(Math.PI / 2)), planeMats.dark, 0, -1, 0.5);
+  scene.add(g);
+  return g;
+}
+const planes = [], ordnance = [];
+function aliveShips() { return ships.filter(s => !s.sunk); }
+function pickTarget() {
+  const others = aliveShips().filter(s => s !== nevada);
+  if (!nevada.sunk && (Math.random() < CONFIG.nevadaTargetChance || !others.length)) return nevada;
+  return others[Math.floor(Math.random() * others.length)] || nevada;
+}
+// Each plane flies along a list of waypoints; some waypoints trigger an action.
+// opts.ground: attack a spot on Ford Island instead of a ship (scenery raid)
+// opts.flyby: no bombs, just a low, loud pass right over your gun
+function spawnPlane(type, opts = {}) {
+  const cfg = CONFIG.planes[type];
+  const target = opts.ground || (type === 'fighter' ? nevada : pickTarget());
+  const tx = target.x + rand(-40, 40), tz = target.z || 0;
+  let start, wps;
+  if (type === 'hunter') { // part 2: a Zero that comes after you
+    const a = rand(0, Math.PI * 2);
+    start = V(PLAYER.x + Math.cos(a) * 2200, Math.max(PLAYER.y + rand(100, 300), 450), PLAYER.z + Math.sin(a) * 2200);
+    wps = [{ p: PLAYER.clone() }];
+  } else if (opts.flyby) {
+    const a = rand(0, Math.PI * 2), c = Math.cos(a), s = Math.sin(a), P = PLAYER, h = rand(22, 38);
+    start = V(P.x + c * 1500, 160, P.z + s * 1500);
+    wps = [{ p: V(P.x + c * 400, h, P.z + s * 400) }, { p: V(P.x + rand(-15, 15), h, P.z + rand(-15, 15)) },
+      { p: V(P.x - c * 1800, 300, P.z - s * 1800), a: 'exit' }];
+  } else if (type === 'torpedo') { // low run across the harbor at the ship's side
+    start = V(tx + rand(-400, 400), 90, 1800);
+    wps = [{ p: V(tx + rand(-50, 50), 18, 650) }, { p: V(tx, 14, 270), a: 'torpedo' },
+      { p: V(tx, 45, -60) }, { p: V(tx + rand(-500, 500), 180, -1800), a: 'exit' }];
+  } else if (type === 'dive') { // high approach, steep dive, release, pull out
+    const a = opts.ground ? rand(0, Math.PI * 2) : rand(0.25, Math.PI - 0.25), c = Math.cos(a), s = Math.sin(a);
+    start = V(tx + c * 1900, 430, tz + s * 1900);
+    wps = [{ p: V(tx + c * 330, 420, tz + s * 330) }, { p: V(tx + c * 110, 120, tz + s * 110), a: 'diveBomb' },
+      { p: V(tx - c * 260, 55, tz - s * 260) }, { p: V(tx - c * 1900, 260, tz - s * 1900), a: 'exit' }];
+  } else if (type === 'level') { // straight and level, high up
+    const a = rand(0.3, Math.PI - 0.3), c = Math.cos(a), s = Math.sin(a);
+    start = V(tx + c * 2100, 340, s * 2100);
+    wps = [{ p: V(tx + c * 170, 340, s * 170), a: 'levelBomb' }, { p: V(tx - c * 2100, 340, -s * 2100), a: 'exit' }];
+  } else { // fighter strafing run on Nevada's deck (or on the airfield)
+    const a = rand(0, Math.PI * 2), c = Math.cos(a), s = Math.sin(a), P = opts.ground ? V(tx, 5, tz) : PLAYER;
+    start = V(P.x + c * 1700, 260, P.z + s * 1700);
+    wps = [{ p: V(P.x + c * 520, 45, P.z + s * 520), a: 'strafeOn' }, { p: V(P.x - c * 60, 28, P.z - s * 60), a: 'strafeOff' },
+      { p: V(P.x - c * 800, 220, P.z - s * 800) }, { p: V(P.x - c * 2000, 400, P.z - s * 2000), a: 'exit' }];
+  }
+  const p = { type, cfg, target, ground: !!opts.ground, mesh: makePlaneMesh(type === 'hunter' ? 'fighter' : type), pos: start, dir: T1.subVectors(wps[0].p, start).normalize().clone(),
+    wps, wi: 0, hp: cfg.hp, state: 'fly', bank: 0, roll: 0, spin: rand(-4, 4), armed: type !== 'fighter' && !opts.flyby,
+    strafing: false, strafeAt: opts.ground ? V(tx, 4, tz) : PLAYER, gunT: 0, smokeT: 0, roared: false,
+    hunt: type === 'hunter', huntT: CONFIG.pilot.hunterTime, breakT: 0, breakDir: V(), rearT: 0 };
+  planes.push(p);
+}
+function removePlane(i) { scene.remove(planes[i].mesh); planes.splice(i, 1); }
+
+function planeAction(p, a) {
+  if (a === 'torpedo' && p.armed) {
+    p.armed = false; p.mesh.children[p.mesh.children.length - 1].visible = false; // hide the torpedo under the plane
+    const m = new THREE.Mesh(G('torp', () => null), planeMats.dark); scene.add(m);
+    ordnance.push({ kind: 'torpedo', mesh: m, pos: V(p.pos.x, 0.4, p.pos.z), ship: p.target, aimX: p.target.x + rand(-45, 45), wakeT: 0 });
+    splash(T4.set(p.pos.x, 0, p.pos.z), 6);
+  } else if ((a === 'diveBomb' || a === 'levelBomb') && p.armed) {
+    p.armed = false;
+    const dive = a === 'diveBomb', hit = Math.random() < (dive ? CONFIG.diveHitChance : CONFIG.levelHitChance);
+    const s = p.target, to = p.ground ? V(s.x + rand(-25, 25), 4, s.z + rand(-25, 25))
+      : hit ? V(s.x + rand(-50, 50), 9, rand(-7, 7))
+      : V(s.x + rand(-80, 80), 0, (Math.random() < 0.5 ? -1 : 1) * rand(18, 50));
+    const m = new THREE.Mesh(G('bomb', () => new THREE.CylinderGeometry(0.3, 0.3, 1.8, 6)), planeMats.dark); scene.add(m);
+    ordnance.push({ kind: 'bomb', mesh: m, from: p.pos.clone(), to, t: 0, dur: dive ? 2.6 : 7.5, ship: s, hit, ground: p.ground,
+      dmg: dive ? CONFIG.damage.diveBomb : CONFIG.damage.levelBomb });
+  } else if (a === 'strafeOn') p.strafing = true;
+  else if (a === 'strafeOff') p.strafing = false;
+}
+
+function updatePlane(p, i, dt) {
+  if (p.state === 'fall') { // shot down: nose drops, spins, trails smoke
+    p.dir.y -= 0.55 * dt; p.dir.normalize();
+    p.pos.addScaledVector(p.dir, p.cfg.speed * dt);
+    p.roll += p.spin * dt;
+    p.smokeT -= dt;
+    if (p.smokeT <= 0) {
+      p.smokeT = 0.05;
+      puff(smokePool, p.pos, { life: 3.5, s0: 4, s1: 18, color: '#1f1f1f', op: 0.85, vy: 2 });
+      puff(glowPool, p.pos, { life: 0.45, s0: 7, s1: 3, color: '#ff8a2a' });
+      puff(glowPool, p.pos, { life: 0.25, s0: 4, s1: 2, color: '#ffd27a' });
+    }
+    if (p.pos.y <= 1) { T4.set(p.pos.x, 0, p.pos.z); splash(T4, 14); explosion(T4, 10); removePlane(i); return; }
+  } else if (p.hunt) {
+    if (updateHunter(p, dt)) { removePlane(i); return; }
+  } else {
+    const wp = p.wps[p.wi];
+    T1.subVectors(wp.p, p.pos); const d = T1.length() || 1; T1.divideScalar(d);
+    T2.copy(p.dir);
+    p.dir.lerp(T1, Math.min(1, p.cfg.turn * dt)).normalize();
+    const crossY = T2.z * p.dir.x - T2.x * p.dir.z; // which way the plane is turning
+    p.bank += (clamp(crossY / Math.max(dt, 0.001) * 1.2, -1.1, 1.1) - p.bank) * Math.min(1, 3 * dt);
+    const speed = p.cfg.speed * (p.dir.y < -0.35 ? 1.4 : 1); // faster in a dive
+    p.pos.addScaledVector(p.dir, speed * dt);
+    if (d < 30 || (d < 160 && T1.dot(p.dir) < -0.2)) {
+      if (wp.a === 'exit') { removePlane(i); return; }
+      if (wp.a) planeAction(p, wp.a);
+      p.wi++;
+    }
+    if (mission === 2 && p.type !== 'fighter' && (p.rearT -= dt) <= 0) { // rear gunner fires back if you're behind
+      p.rearT = rand(0.18, 0.35);
+      T3.subVectors(PLAYER, p.pos); const d = T3.length();
+      if (d < 380 && !jet.dead && T3.dot(p.dir) < 0) {
+        T3.add(T4.set(rand(-9, 9), rand(-9, 9), rand(-9, 9))).normalize();
+        fireBullet(p.pos, T3, 620, true);
+      }
+    }
+    if (p.hp <= p.cfg.hp * 0.5 && (p.smokeT -= dt) <= 0) { // badly hit: trailing smoke and flames
+      p.smokeT = 0.08;
+      puff(smokePool, p.pos, { life: 2.5, s0: 2.5, s1: 11, color: '#4a4744', op: 0.7, vy: 1 });
+      if (Math.random() < 0.5) puff(glowPool, p.pos, { life: 0.25, s0: 3, s1: 1.5, color: '#ff8a2a' });
+    }
+    if (!p.roared && p.pos.distanceTo(PLAYER) < 160) { p.roared = true; sndRoar(); shake = Math.max(shake, 0.35); if (p.pos.y < 60) callout(pick(['Get down!', 'Right over us!', 'Low one, coming over!'])); }
+    if (p.strafing) { // fighter guns
+      p.gunT -= dt;
+      const at = p.strafeAt;
+      if (p.gunT <= 0 && p.pos.distanceTo(at) > 70) {
+        p.gunT = 0.09;
+        T3.set(at.x + rand(-7, 7), at.y + rand(-4, 3), at.z + rand(-7, 7)).sub(p.pos).normalize();
+        fireBullet(p.pos, T3, 620, true);
+      }
+    }
+  }
+  p.mesh.position.copy(p.pos);
+  p.mesh.lookAt(T3.copy(p.pos).add(p.dir));
+  p.mesh.rotateZ(p.bank + p.roll);
+}
+
+function updateOrdnance(dt) {
+  for (let i = ordnance.length - 1; i >= 0; i--) {
+    const o = ordnance[i];
+    if (o.kind === 'torpedo') {
+      T1.set(o.aimX - o.pos.x, 0, 12 - o.pos.z).normalize();
+      o.pos.addScaledVector(T1, 24 * dt);
+      o.mesh.position.copy(o.pos); o.mesh.lookAt(T3.copy(o.pos).add(T1));
+      o.wakeT -= dt;
+      if (o.wakeT <= 0) { o.wakeT = 0.1; puff(smokePool, T4.set(o.pos.x, 0.3, o.pos.z), { life: 2.5, s0: 2, s1: 6, color: '#f2f7f7', op: 0.8 }); }
+      if (o.pos.z <= 13) { // hits the ship's side: tall water column
+        T4.set(o.pos.x, 2, 12);
+        waterColumn(T4, 45);
+        explosion(T4, 12);
+        damageShip(o.ship, CONFIG.damage.torpedo, T4);
+        scene.remove(o.mesh); ordnance.splice(i, 1);
+      }
+    } else {
+      o.t += dt; const k = Math.min(1, o.t / o.dur);
+      o.mesh.position.set(o.from.x + (o.to.x - o.from.x) * k, o.from.y + (o.to.y - o.from.y) * k * k, o.from.z + (o.to.z - o.from.z) * k);
+      if (k >= 1) {
+        if (o.ground) { explosion(o.to, 14); addGroundFire(o.to); }
+        else if (o.hit && !o.ship.sunk) { explosion(o.to, o.dmg > 30 ? 22 : 15); damageShip(o.ship, o.dmg, o.to); }
+        else { waterColumn(o.to, 40); splash(o.to, 16); explosion(o.to, 6); }
+        scene.remove(o.mesh); ordnance.splice(i, 1);
+      }
+    }
+  }
+}
+
+/* ---------- Ship damage, fires and sinking ---------- */
+function damageShip(s, dmg, where) {
+  if (s.sunk) return;
+  s.hp = Math.max(0, s.hp - dmg);
+  if (s.emitters.length < 4) { // a new fire where it was hit
+    const local = s.group.worldToLocal(where.clone()); local.y = Math.max(local.y, 8);
+    s.emitters.push({ p: local, t: 0 });
+  }
+  if (s === nevada && mission === 1) hurt = Math.min(1, hurt + 0.5);
+  if (mission === 1) callout(s === nevada ? pick(["We're hit! Stay on the gun!", "We took one! Keep firing!"]) : `${s.name} took a hit!`);
+  if (s.hp <= 0) {
+    s.sunk = true;
+    msg(s === nevada ? 'Nevada is going down!' : `USS ${s.name} is sinking!`, 3);
+    if (s === nevada && mission === 1) endTimer = 3.5;
+  }
+  refreshShips();
+}
+function updateShips(dt) {
+  for (const s of ships) {
+    if (s.sunk) {
+      s.sinkT += dt; const k = Math.min(1, s.sinkT / 14);
+      s.group.position.y = -6.5 * k;
+      s.group.rotation.x = (s.capsize ? 2.5 : 0.12) * Math.min(1, s.sinkT / (s.capsize ? 18 : 10));
+    }
+    if (!s.oil && s !== nevada && (s.sunk || s.hp < 55)) makeOil(s, s === arizona ? 60 : 38); // no slick under your own gun: it would hide the view
+    shipFires(s, dt);
+  }
+  for (const s of extraShips) shipFires(s, dt);
+}
+// Smoke and flames from each fire on a ship ("big" fires are the huge magazine blazes)
+function shipFires(s, dt) {
+  for (const e of s.emitters) {
+    e.t -= dt;
+    if (e.t > 0) continue;
+    e.t = (e.big ? 0.18 : 0.35) / DETAIL;
+    s.group.localToWorld(T4.copy(e.p));
+    const b = e.big ? 2.2 : 1;
+    puff(smokePool, T4, { life: rand(6, 9) * (e.big ? 1.4 : 1), s0: 10 * b, s1: 55 * b, color: '#1e1c1a', op: 0.78, vx: rand(2, 5), vy: rand(7, 12) * b, vz: rand(-1, 1) });
+    if (Math.random() < 0.7) puff(glowPool, T4, { life: 0.7, s0: 9 * b, s1: 4 * b, color: '#ff7a1a', vy: 6 * b });
+  }
+}
+function resetShips() {
+  for (const s of ships) {
+    s.hp = CONFIG.shipHealth; s.sunk = false; s.sinkT = 0; s.emitters = []; s.oil = false;
+    s.group.position.y = 0; s.group.rotation.x = 0;
+  }
+  for (const s of extraShips) s.emitters = [];
+  for (const o of oils) scene.remove(o.m); oils.length = 0;
+  groundFires.length = 0; arizonaDone = shawDone = false; smokeLevel = 0;
+}
+
+/* ---------- Burning oil on the water and fires on Ford Island ---------- */
+const oilMat = new THREE.MeshBasicMaterial({ color: '#15130f', transparent: true, opacity: 0.5, depthWrite: false });
+const oilGeo = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2);
+const oils = [], groundFires = [];
+function makeOil(s, size) {
+  s.oil = true;
+  // a few overlapping blobs so the slick has a ragged shape
+  const m = new THREE.Group(); m.position.set(s.x, 0.15, 34 + size * 0.3); scene.add(m);
+  for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(oilGeo, oilMat); b.position.set(rand(-0.6, 0.6), i * 0.01, rand(-0.4, 0.4)); b.scale.setScalar(rand(0.4, 0.75)); m.add(b); }
+  oils.push({ m, size, r: 4, t: 0 });
+}
+function addGroundFire(pos, y = 6) {
+  if (groundFires.length >= 10) groundFires.shift();
+  groundFires.push({ p: V(pos.x, y, pos.z), t: 0 });
+}
+function updateFires(dt) {
+  for (const o of oils) {
+    o.r = Math.min(o.size, o.r + dt * 2.5);
+    o.m.scale.set(o.r * 1.9, 1, o.r);
+    o.t -= dt;
+    if (o.t > 0) continue;
+    o.t = 0.22 / DETAIL;
+    const a = rand(0, Math.PI * 2), d = Math.sqrt(Math.random()) * 0.85;
+    T4.set(o.m.position.x + Math.cos(a) * d * o.r * 1.9, 2, o.m.position.z + Math.sin(a) * d * o.r);
+    puff(glowPool, T4, { life: rand(0.6, 1.1), s0: rand(6, 12), s1: 3, color: Math.random() < 0.5 ? '#ff6a1a' : '#ffa53a', vy: rand(4, 9) });
+    if (Math.random() < 0.45) puff(smokePool, T4, { life: rand(6, 9), s0: 12, s1: 60, color: '#141210', op: 0.8, vx: rand(2, 5), vy: rand(8, 14) });
+  }
+  for (const g of groundFires) {
+    g.t -= dt;
+    if (g.t > 0) continue;
+    g.t = 0.4 / DETAIL;
+    puff(smokePool, g.p, { life: rand(6, 9), s0: 10, s1: 50, color: '#24211d', op: 0.75, vx: rand(2, 5), vy: rand(7, 11) });
+    puff(glowPool, g.p, { life: 0.7, s0: 9, s1: 4, color: '#ff7a1a', vy: 5 });
+  }
+}
+
+/* ---------- Huge magazine explosions (Arizona, Shaw) ---------- */
+let arizonaDone = false, shawDone = false;
+function megaExplosion(pos, scale) {
+  for (let i = 0; i < Math.round(16 * DETAIL); i++) // fireball
+    puff(glowPool, T4.copy(pos).add(T3.set(rand(-1, 1) * 25, rand(0, 50), rand(-1, 1) * 25).multiplyScalar(scale)),
+      { life: rand(1.2, 2.4), s0: 40 * scale, s1: 120 * scale, color: i % 2 ? '#ff7a1a' : '#ffc35a', vy: rand(20, 45) * scale });
+  for (let i = 0; i < Math.round(26 * DETAIL); i++) // rising cloud of black smoke
+    puff(smokePool, pos, { life: rand(9, 15), s0: 30 * scale, s1: 170 * scale, color: '#181614', op: 0.92,
+      vx: rand(-10, 10), vy: rand(25, 75) * scale, vz: rand(-10, 10) });
+  for (let i = 0; i < Math.round(40 * DETAIL); i++) // sparks
+    puff(glowPool, pos, { life: rand(1, 2.5), s0: 2.5, s1: 0.5, color: '#ffd27a', vx: rand(-1, 1) * 90, vy: rand(40, 120), vz: rand(-1, 1) * 90, grav: 40 });
+  throwDebris(pos, Math.round(30 * DETAIL), 25 * scale);
+  sndBoom(1, true); sndBoom(0.8, true);
+  shake = 2.6; screenFlash = 1; muffle(scale > 1 ? 1 : 0.6);
+}
+function blowUpArizona(quiet) {
+  arizonaDone = true;
+  if (!quiet) {
+    megaExplosion(T5.set(arizona.x + 35, 14, 0), 1.35);
+    msg('A bomb has set off Arizona\'s ammunition magazine!', 4);
+    callout("My God... Arizona's gone up!", true);
+  }
+  arizona.hp = 0;
+  if (!arizona.sunk) { arizona.sunk = true; if (quiet) arizona.sinkT = 30; }
+  arizona.emitters = [{ p: V(35, 12, 0), t: 0, big: true }, { p: V(5, 14, 0), t: 0.1, big: true }, { p: V(-30, 10, 0), t: 0.2 }];
+  if (!arizona.oil) makeOil(arizona, 60);
+  refreshShips();
+}
+function blowUpShaw() {
+  shawDone = true;
+  shaw.group.localToWorld(T5.set(35, 10, 0));
+  megaExplosion(T5, 1);
+  shaw.emitters = [{ p: V(35, 12, 0), t: 0, big: true }, { p: V(0, 12, 0), t: 0.2 }];
+  msg('Destroyer Shaw explodes in dry dock!', 3.5);
+}
+
+/* ---------- Flak bursts, other gun crews, background raids ---------- */
+let flakT = 0, friendlyKillT = 0, lowPassT = 0, raidT = 0;
+function flakBurst() {
+  const near = planes.length && Math.random() < 0.7 ? planes[Math.floor(Math.random() * planes.length)] : null;
+  if (near) T5.copy(near.pos).add(T4.set(rand(-1, 1), rand(-0.5, 1), rand(-1, 1)).multiplyScalar(rand(40, 130)));
+  else T5.set(rand(-1200, 900), rand(150, 550), rand(-600, 1300));
+  if (T5.y < 60) T5.y = 60;
+  puff(glowPool, T5, { life: 0.18, s0: 6, s1: 16, color: '#ffcc66' });
+  puff(smokePool, T5, { life: rand(4, 7), s0: 8, s1: 28, color: '#111111', op: 0.9, vx: 2 });
+  puff(smokePool, T5, { life: rand(4, 7), s0: 6, s1: 22, color: '#1b1b1b', op: 0.8, vx: 2.5, vy: 1 });
+  const d = camera.position.distanceTo(T5);
+  if (d < 900) noise(0.25, 'lowpass', 500, 0.25 * (1 - d / 900));
+}
+// Other American gunners: on the other battleships, Ford Island and the Navy Yard
+const friendlyGuns = [];
+{
+  const n = Math.round(CONFIG.chaos.friendlyGuns * DETAIL);
+  for (let i = 0; i < n; i++) {
+    let pos, ship = null;
+    const r = i % 3;
+    if (r === 0 || r === 1) { const others = ships.filter(s => s !== nevada); ship = others[i % others.length]; pos = V(ship.x + rand(-40, 40), 14, rand(-8, 8)); }
+    else if (i % 2) pos = V(rand(-900, 300), 6, rand(-60, -300));
+    else pos = V(rand(-800, 500), 6, 1110);
+    friendlyGuns.push({ pos, ship, burstT: rand(0, 3), shots: 0, shotT: 0, dir: V() });
+  }
+}
+function updateFriendlyGuns(dt) {
+  for (const g of friendlyGuns) {
+    if (g.ship && g.ship.sunk) continue;
+    if (g.shots > 0) {
+      g.shotT -= dt;
+      if (g.shotT > 0) continue;
+      g.shotT = 0.1; g.shots--;
+      T3.copy(g.dir).add(T4.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.03)).normalize();
+      fireBullet(g.pos, T3, 700, false, true);
+      if (Math.random() < 0.3) { const d = camera.position.distanceTo(g.pos); if (d < 1200) noise(0.05, 'bandpass', 700, 0.06 * (1 - d / 1200)); }
+      continue;
+    }
+    g.burstT -= dt;
+    if (g.burstT > 0) continue;
+    g.burstT = rand(1, 3.5); g.shots = Math.floor(rand(6, 15));
+    const t = planes.length ? planes[Math.floor(Math.random() * planes.length)] : null;
+    if (t && t.state === 'fly' && t.pos.distanceTo(g.pos) < 1600) // a rough lead, so they often miss
+      g.dir.copy(t.pos).addScaledVector(t.dir, t.cfg.speed * rand(0.2, 1.4)).sub(g.pos).normalize();
+    else g.dir.set(rand(-1, 1), rand(0.4, 1), rand(-1, 1)).normalize();
+  }
+}
+function updateChaos(dt) {
+  const c = CONFIG.chaos;
+  flakT -= dt;
+  while (flakT < 0) { flakT += 1 / Math.max(0.1, c.flakPerSecond * DETAIL); flakBurst(); }
+  updateFriendlyGuns(dt);
+  if (c.friendlyKillEvery > 0 && (friendlyKillT -= dt) < 0) {
+    friendlyKillT = c.friendlyKillEvery * rand(0.7, 1.3);
+    const p = planes.find(p => p.state === 'fly' && p.pos.distanceTo(PLAYER) > 350);
+    if (p) { p.state = 'fall'; p.strafing = false; explosion(p.pos, 6); callout(pick(['Another gun crew got one!', 'Look, one of ours got him!', 'Ford Island got one!'])); }
+  }
+  const attacking = spawnIdx < spawnList.length; // background raids only while the wave is still coming in
+  if (attacking && mission === 1 && c.lowPassEvery > 0 && (lowPassT -= dt) < 0) {
+    lowPassT = c.lowPassEvery * rand(0.7, 1.3);
+    spawnPlane(Math.random() < 0.5 ? 'fighter' : 'dive', { flyby: true });
+  }
+  if (attacking && c.airfieldRaidEvery > 0 && (raidT -= dt) < 0) {
+    raidT = c.airfieldRaidEvery * rand(0.7, 1.3);
+    const h = hangars[Math.floor(Math.random() * hangars.length)];
+    spawnPlane(Math.random() < 0.6 ? 'dive' : 'fighter', { ground: { x: h.x + rand(-30, 30), z: h.z + rand(-40, 40) } });
+  }
+  if (waveIndex === 0 && !arizonaDone && waveTime >= c.arizonaExplodesAt) blowUpArizona(false);
+  if (waveIndex === 1 && !shawDone && waveTime >= c.shawExplodesAt) blowUpShaw();
+}
+function updateBoats(dt) {
+  for (const b of boats) {
+    b.x += b.dir * b.speed * dt;
+    if (b.x > 700) b.dir = -1; else if (b.x < -1000) b.dir = 1;
+    b.g.position.set(b.x, 0, b.z); b.g.rotation.y = b.dir > 0 ? 0 : Math.PI;
+    b.wakeT -= dt;
+    if (b.wakeT <= 0) { b.wakeT = 0.25 / DETAIL; puff(smokePool, T4.set(b.x - b.dir * 6, 0.4, b.z), { life: 3, s0: 2, s1: 7, color: '#f2f7f7', op: 0.7 }); }
+  }
+}
+
+/* ---------- Smoke slowly darkens the sky as the battle goes on ---------- */
+let smokeLevel = 0;
+const baseFog = new THREE.Color('#d3e2ea'), baseSky = new THREE.Color('#ffffff');
+const DARK_FOG = new THREE.Color('#5f5a53'), DARK_SKY = new THREE.Color('#6e6862');
+function updateAtmosphere(dt) {
+  const sunkCount = ships.filter(s => s.sunk).length;
+  const target = clamp(waveTime / 130 * 0.45 + sunkCount * 0.09 + oils.length * 0.03 + (waveIndex ? 0.35 : 0), 0, 1) * CONFIG.chaos.smokeDarkening;
+  smokeLevel += (target - smokeLevel) * Math.min(1, dt * 0.25);
+  const k = smokeLevel;
+  sunLight.intensity = 0.95 * (1 - 0.55 * k); hemi.intensity = 0.8 * (1 - 0.4 * k);
+  sun.material.opacity = 1 - 0.75 * k;
+  scene.fog.color.copy(baseFog).lerp(DARK_FOG, k * 0.8);
+  skyMat.color.copy(baseSky).lerp(DARK_SKY, k);
+}
+
+/* ---------- Sound (made with the Web Audio API, no files) ---------- */
+let ac = null, master = null, muffleF = null, noiseBuf = null, engineOsc = null, engineGain = null;
+function initAudio() {
+  if (ac) { ac.resume?.(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = 0.55;
+    // everything passes through this filter, so close blasts can muffle the sound (ringing ears)
+    muffleF = ac.createBiquadFilter(); muffleF.type = 'lowpass'; muffleF.frequency.value = 20000;
+    master.connect(muffleF); muffleF.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // one shared engine drone that gets louder as planes come close
+    engineOsc = ac.createOscillator(); engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 80;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
+    engineGain = ac.createGain(); engineGain.gain.value = 0;
+    engineOsc.connect(lp); lp.connect(engineGain); engineGain.connect(master); engineOsc.start();
+  } catch (e) { ac = null; }
+}
+function noise(dur, type, freq, vol, when = 0) {
+  if (!ac || vol < 0.002) return;
+  const t = ac.currentTime + when, src = ac.createBufferSource(); src.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+}
+function sndGun() { noise(0.09, 'bandpass', 1100, 0.32); noise(0.12, 'lowpass', 220, 0.5); }
+function sndBoom(vol, big) { noise(big ? 1.8 : 1.0, 'lowpass', big ? 260 : 420, vol * 0.9); }
+function sndHit() { // small metallic tick when your bullets hit
+  if (!ac) return;
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'triangle'; o.frequency.value = 1900;
+  g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.06);
+}
+function sndRoar() { // engine roar of a plane passing low overhead
+  if (!ac) return;
+  const t = ac.currentTime, src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2;
+  f.frequency.setValueAtTime(250, t); f.frequency.linearRampToValueAtTime(900, t + 0.7); f.frequency.linearRampToValueAtTime(220, t + 2);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + 2.1);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t); src.stop(t + 2.2);
+}
+function muffle(amount) { // close blast: sound goes dull and a high ring fades out
+  if (!ac || !muffleF) return;
+  const t = ac.currentTime, fq = muffleF.frequency;
+  fq.cancelScheduledValues(t); fq.setValueAtTime(400 + (1 - amount) * 2000, t); fq.exponentialRampToValueAtTime(20000, t + 1 + amount * 2.5);
+  const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 3100;
+  g.gain.setValueAtTime(0.035 * amount, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 2.6);
+}
+function sndAlarm() { // general quarters bell
+  if (!ac) return;
+  for (let i = 0; i < 8; i++) {
+    const t = ac.currentTime + i * 0.42, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'square'; o.frequency.value = 620;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.32);
+  }
+}
+
+/* ---------- Input: mouse, touch, keyboard ---------- */
+const START_YAW = 1.85; // looking down Battleship Row, a little out over the harbor
+const aim = { x: 0, y: 0.05 };       // crosshair position on screen (-1..1)
+let yaw = START_YAW, pitch = 0.12; // looking down Battleship Row and out over the harbor
+let mouseFire = false, keyFire = false, touchFire = false, usingMouse = false;
+let zoomMouse = false, zoomTouch = false, zoomK = 0; // zoomK: 0 = normal view, 1 = looking through the ring sight
+const mouse = { x: 0, y: 0.05 };
+const keys = {};
+let dragId = null, dragX = 0, dragY = 0;
+canvas.addEventListener('pointerdown', e => {
+  initAudio();
+  if (e.pointerType === 'mouse') { usingMouse = true; setAimFromMouse(e); if (e.button === 0) mouseFire = true; if (e.button === 2) zoomMouse = true; }
+  else if (dragId === null) {
+    dragId = e.pointerId; dragX = e.clientX; dragY = e.clientY; setTouch();
+    if (mission === 2) { stick.active = true; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; } // flight stick starts where you touch
+  }
+});
+addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') { usingMouse = true; setAimFromMouse(e); }
+  else if (e.pointerId === dragId && mission === 2) {
+    stick.x = clamp((e.clientX - stick.ox) / 60, -1, 1); stick.y = clamp(-(e.clientY - stick.oy) / 60, -1, 1);
+  } else if (e.pointerId === dragId) {
+    const s = CONFIG.controls.touchSensitivity * 3 / innerHeight * (1 - 0.55 * zoomK);
+    yaw += (e.clientX - dragX) * s; pitch = clamp(pitch + (e.clientY - dragY) * s, -0.12, 1.35);
+    dragX = e.clientX; dragY = e.clientY;
+  }
+});
+addEventListener('pointerup', e => {
+  if (e.pointerType === 'mouse') { if (e.button === 0) mouseFire = false; if (e.button === 2) zoomMouse = false; }
+  if (e.pointerId === dragId) { dragId = null; stick.active = false; stick.x = stick.y = 0; }
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pointercancel', e => { if (e.pointerId === dragId) { dragId = null; stick.active = false; stick.x = stick.y = 0; } });
+// Throttle: mouse wheel, or the touch slider in part 2
+addEventListener('wheel', e => { if (mission === 2 && phase === 'wave') { jet.throttle = clamp(jet.throttle - e.deltaY * 0.0008, 0, 1); e.preventDefault(); } }, { passive: false });
+{
+  const t = $('throttle');
+  const setT = e => { const r = t.getBoundingClientRect(); jet.throttle = clamp(1 - (e.clientY - r.top - 15) / (r.height - 30), 0, 1); };
+  t.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); t.setPointerCapture(e.pointerId); setT(e); });
+  t.addEventListener('pointermove', e => { if (t.hasPointerCapture(e.pointerId)) setT(e); });
+}
+function setAimFromMouse(e) { mouse.x = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); mouse.y = clamp(-(e.clientY / innerHeight) * 2 + 1, -1, 1); }
+function setTouch() { document.body.classList.add('touch'); usingMouse = false; aim.x = 0; aim.y = 0.05; }
+const fireBtn = $('fireBtn');
+fireBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); initAudio(); setTouch(); touchFire = true; });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) fireBtn.addEventListener(ev, () => { touchFire = false; });
+const sightBtn = $('sightBtn');
+sightBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); setTouch(); zoomTouch = !zoomTouch; sightBtn.classList.toggle('on', zoomTouch); });
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') { keyFire = true; e.preventDefault(); }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (phase === 'wave') pauseGame(); else if (phase === 'paused') resumeGame(); }
+  if (e.code.startsWith('Arrow')) e.preventDefault();
+  if (mission === 2 && /^Arrow|^Key[AD]$/.test(e.code)) usingMouse = false; // steering with keys turns off mouse steering until the mouse moves
+});
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') keyFire = false; });
+addEventListener('blur', () => { mouseFire = keyFire = touchFire = false; for (const k in keys) keys[k] = false; if (phase === 'wave') pauseGame(); });
+if (matchMedia('(pointer:coarse)').matches) setTouch();
+
+function updateAim(dt) {
+  const zoomWanted = zoomMouse || zoomTouch || keys.KeyZ || keys.ShiftLeft || keys.ShiftRight;
+  zoomK += ((zoomWanted ? 1 : 0) - zoomK) * Math.min(1, dt * 9);
+  const c = CONFIG.controls, ts = c.turnSpeed * dt * (1 - 0.45 * zoomK);
+  if (zoomK > 0.5) { // looking through the sight: aim is the sight's centre, the mouse steers like a joystick
+    aim.x *= 0.7; aim.y *= 0.7;
+    if (usingMouse) {
+      if (Math.abs(mouse.x) > 0.06) yaw -= mouse.x * ts * 1.4;
+      if (Math.abs(mouse.y) > 0.06) pitch += mouse.y * ts;
+    }
+  } else if (usingMouse) { aim.x = mouse.x; aim.y = mouse.y; }
+  if (keys.ArrowLeft || keys.KeyA) yaw += ts;
+  if (keys.ArrowRight || keys.KeyD) yaw -= ts;
+  if (keys.ArrowUp || keys.KeyW) pitch += ts * 0.7;
+  if (keys.ArrowDown || keys.KeyS) pitch -= ts * 0.7;
+  if (usingMouse && zoomK <= 0.5) { // turn when the mouse is near the screen edge
+    const ex = Math.abs(aim.x), ey = Math.abs(aim.y), m = c.mouseEdge;
+    if (ex > m) yaw -= Math.sign(aim.x) * (ex - m) / (1 - m) * ts;
+    if (ey > m) pitch += Math.sign(aim.y) * (ey - m) / (1 - m) * ts * 0.7;
+  }
+  pitch = clamp(pitch, -0.12, 1.35);
+}
+
+/* ---------- Shooting ---------- */
+let heat = 0, overheated = false, cooldown = 0, barrel = 0, recoil = 0, flashT = 0, gunShake = 0;
+const aimTarget = V();
+function aimDirection(out) { return out.set(aim.x, aim.y, 0.5).unproject(camera).sub(camera.position).normalize(); }
+function updateGun(dt) {
+  aimDirection(T1); aimTarget.copy(camera.position).addScaledVector(T1, 600);
+  gun.lookAt(aimTarget);
+  heat = Math.max(0, heat - CONFIG.gun.coolPerSecond * dt);
+  if (overheated && heat < CONFIG.gun.resumeAtHeat) overheated = false;
+  cooldown -= dt;
+  const firing = (mouseFire || keyFire || touchFire) && phase === 'wave';
+  if (firing && !overheated && cooldown <= 0) {
+    cooldown = Math.max(cooldown, 0) + 1 / CONFIG.gun.fireRate;
+    barrel = 1 - barrel;
+    muzzles[barrel].getWorldPosition(T2);
+    T3.subVectors(aimTarget, T2).normalize();
+    const sp = CONFIG.gun.spread * (1 - 0.5 * zoomK); // steadier through the sight
+    T3.x += rand(-1, 1) * sp; T3.y += rand(-1, 1) * sp; T3.z += rand(-1, 1) * sp; T3.normalize();
+    fireBullet(T2, T3, CONFIG.gun.bulletSpeed, false);
+    stats.shots++;
+    heat += CONFIG.gun.heatPerShot;
+    if (heat >= 1) { heat = 1; overheated = true; msg('Barrel overheated! Let it cool', 1.5); callout("Ease off! The barrel's glowing!", true); }
+    recoil = 1; flashT = 0.05; flash.position.copy(muzzles[barrel].position);
+    const fs = rand(0.3, 0.6); flash.scale.set(fs, fs, 1); flash.material.rotation = rand(0, Math.PI * 2);
+    ejectCasing(muzzles[barrel].position.x);
+    if (stats.shots % 3 === 0) puff(smokePool, T2, { life: 1.2, s0: 0.6, s1: 3, color: '#cfcac0', op: 0.35, vy: 1 });
+    gunShake = 1;
+    sndGun();
+  }
+  // the gun shakes and the ammo belts bounce while firing
+  gunShake = Math.max(0, gunShake - dt * 6);
+  // normal view: gun low in front of you; zoomed: your eye is right behind the ring sight
+  const gy = -0.7 + (-SIGHT_Y * 0.75 + 0.7) * zoomK, gz = -0.9 + 0.65 * zoomK;
+  gun.position.set(rand(-1, 1) * 0.01 * gunShake, gy + rand(-1, 1) * 0.008 * gunShake, gz + recoil * 0.025);
+  const fov = 62 - 28 * zoomK;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  belts.forEach((b, i) => { b.position.y = Math.sin(performance.now() * 0.06 + i * 2) * 0.012 * gunShake; });
+  updateCasings(dt);
+  recoil = Math.max(0, recoil - dt * 14);
+  barrels.forEach((b, i) => { b.position.z = 1.0 - (i === barrel ? recoil * 0.12 : 0); });
+  flashT -= dt; flash.visible = flashT > 0;
+}
+
+function pointSegDist(p, a, b) { // distance from point p to the line segment a-b
+  T4.subVectors(b, a); const l2 = T4.lengthSq();
+  const t = l2 ? clamp(T3.subVectors(p, a).dot(T4) / l2, 0, 1) : 0;
+  return T3.copy(a).addScaledVector(T4, t).distanceTo(p);
+}
+function updateBullets(dt) {
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.prev.copy(b.pos); b.pos.addScaledVector(b.vel, dt); b.life -= dt;
+    T1.copy(b.vel).normalize();
+    b.mesh.position.copy(b.pos).addScaledVector(T1, -b.mesh.scale.y / 2);
+    if (b.enemy) {
+      if (mission === 2) {
+        if (!jet.dead && pointSegDist(PLAYER, b.prev, b.pos) < 6) { damageJet(CONFIG.pilot.enemyBulletDamage); removeBullet(i); continue; }
+      } else if (pointSegDist(PLAYER, b.prev, b.pos) < 5) { // strafing bullets hit Nevada's deck
+        nevada.hp = Math.max(0, nevada.hp - CONFIG.damage.strafeHit); hurt = Math.min(1, hurt + 0.25); shake = Math.max(shake, 0.25);
+        if (nevada.hp <= 0 && !nevada.sunk) damageShip(nevada, 1, PLAYER);
+        refreshShipsSoon = true; removeBullet(i); continue;
+      }
+    } else if (!b.friendly) {
+      let hitPlane = null;
+      for (const p of planes) if (p.state === 'fly' && pointSegDist(p.pos, b.prev, b.pos) < CONFIG.hitRadius) { hitPlane = p; break; }
+      if (hitPlane) {
+        stats.hits++; hitMarker = 0.15; sndHit();
+        puff(glowPool, hitPlane.pos, { life: 0.2, s0: 3, s1: 6, color: '#ffe0a0' });
+        for (let k = 0; k < 3; k++) puff(glowPool, hitPlane.pos, { life: 0.5, s0: 0.8, s1: 0.2, color: '#ffd27a', vx: rand(-25, 25), vy: rand(-5, 25), vz: rand(-25, 25), grav: 30 });
+        if (Math.random() < 0.3) throwDebris(hitPlane.pos, 1, 4);
+        hitPlane.hp -= CONFIG.gun.damage;
+        score += CONFIG.scoring.hitPoints;
+        if (hitPlane.hp <= 0) shootDown(hitPlane);
+        else { popup(`+${CONFIG.scoring.hitPoints} hit`, false); if (hitPlane.hp <= hitPlane.cfg.hp * 0.5) callout(pick(["You're hitting him!", "He's smoking! Stay on him!", "Keep on him!"])); }
+        removeBullet(i); continue;
+      }
+    }
+    if (b.life <= 0 || b.pos.y < 0) removeBullet(i);
+  }
+}
+function shootDown(p) {
+  p.state = 'fall'; p.strafing = false;
+  score += p.cfg.points; stats.kills++; stats.byType[p.type]++;
+  if (p.armed) { stats.stopped++; msg(`${p.cfg.label} down before it could attack!`, 1.6); }
+  popup(`+${p.cfg.points} ${p.cfg.label.toLowerCase()} down`, true);
+  callout(pick(["Direct hit!", "He's going down!", "Got him! Keep firing!", "Scratch one!", "That's one less!"]), true);
+  explosion(p.pos, 6);
+}
+
+/* ---------- Part 2: fighter pilot ---------- */
+let mission = 1;                 // 1 = gunner on Nevada, 2 = fighter pilot
+const GUNNER_POS = PLAYER.clone(); // in part 2, PLAYER follows your plane so enemy guns aim at you
+const GEAR = 1.8;                // height of the cockpit camera above the runway on the wheels
+const jet = { pos: V(), vel: V(), yaw: 0, pitch: 0, roll: 0, speed: 0, throttle: 0, hp: 100, ammo: 0,
+  onGround: true, dead: false, crashed: false, cool: 0, gunSide: 0, flashT: 0, smokeT: 0, rearmT: 0, reloaded: false, stalled: false, why: '' };
+const jetFwd = V(), huntWant = V();
+const stick = { x: 0, y: 0, active: false, ox: 0, oy: 0, px: 0, py: 0 }; // touch stick (left side of the screen)
+let ammoWarnT = 0;
+
+function startPilot() {
+  mission = 2;
+  clearAttackers(); clearPools(); resetShips();
+  score = 0; stats = newStats();
+  // by the time you get airborne the harbor is already burning
+  blowUpArizona(true);
+  for (const [name, hp] of [['Oklahoma', 0], ['West Virginia', 0], ['California', 35], ['Tennessee', 60], ['Nevada', 55]]) {
+    const sh = ships.find(x => x.name === name); sh.hp = hp;
+    if (hp <= 0) { sh.sunk = true; sh.sinkT = 40; }
+    sh.emitters.push({ p: V(rand(-30, 40), 12, 0), t: rand(0, 0.3) });
+  }
+  addGroundFire(T5.set(WHEELER.x + 110, 0, WHEELER.z - 210), FIELD_H + 6); addGroundFire(T5.set(WHEELER.x + 60, 0, WHEELER.z + 40), FIELD_H + 3);
+  addGroundFire(T5.set(-480, 0, -150)); addGroundFire(T5.set(-260, 0, -150));
+  Object.assign(jet, { yaw: Math.PI, pitch: 0, roll: 0, speed: 0, throttle: 0.15, hp: CONFIG.pilot.health, ammo: CONFIG.pilot.ammo,
+    onGround: true, dead: false, crashed: false, cool: 0, rearmT: 0, reloaded: false, stalled: false, why: '' });
+  jet.pos.set(HALEIWA.x, FIELD_H + GEAR, HALEIWA.z - RUNWAY_HALF_LEN + 60); // north end of the runway, facing south
+  PLAYER.copy(jet.pos);
+  waveIndex = 0; waveTime = 0; spawnIdx = 0; waveDoneT = 0; endTimer = 0;
+  spawnList = [];
+  for (const g of CONFIG.pilot.groups) for (let k = 0; k < g.count; k++) spawnList.push({ t: g.t + k * g.gap, type: g.type });
+  spawnList.sort((a, b) => a.t - b.t);
+  scene.fog.near = CONFIG.pilot.fogNear; scene.fog.far = CONFIG.pilot.fogFar;
+  baseFog.set('#cdd6d8'); baseSky.set('#ffffff');
+  flakT = 0; friendlyKillT = CONFIG.chaos.friendlyKillEvery; raidT = 3;
+  oahu.visible = true; hills.visible = false; gun.visible = false; cockpit.visible = true;
+  camera.fov = 70; camera.updateProjectionMatrix(); aim.x = 0; aim.y = 0; zoomK = 0;
+  usingMouse = false; // mouse steering starts when you move the mouse
+  document.body.classList.add('pilot');
+  $('waveName').textContent = 'Fighter pilot';
+  phase = 'wave'; show(null); $('hud').classList.remove('hide'); fireBtn.classList.remove('hide'); sightBtn.classList.add('hide');
+  msg('Throttle up and take off! Pearl Harbor is south: follow the smoke', 4);
+  callout('Get her up! They are hitting the harbor!', true, 'Ground crew');
+}
+// Back to the gunner setup (part 1 and the menu backdrop)
+function setGunnerMode() {
+  mission = 1;
+  PLAYER.copy(GUNNER_POS);
+  oahu.visible = false; hills.visible = true; gun.visible = true; cockpit.visible = false;
+  camera.fov = 62; camera.updateProjectionMatrix();
+  document.body.classList.remove('pilot');
+}
+
+function updateJet(dt) {
+  const c = CONFIG.pilot;
+  let pitchIn = 0, rollIn = 0, yawIn = 0;
+  if (!jet.dead) {
+    if (keys.ArrowUp) pitchIn += 1; if (keys.ArrowDown) pitchIn -= 1;
+    if (keys.ArrowLeft || keys.KeyA) rollIn -= 1; if (keys.ArrowRight || keys.KeyD) rollIn += 1;
+    if (keys.KeyQ) yawIn += 1; if (keys.KeyE) yawIn -= 1;
+    var groundSteer = clamp(rollIn + stick.x, -1, 1); // on the runway only keys and the touch stick steer
+    if (usingMouse) { // the mouse works like a joystick: distance from the screen centre = how hard you steer
+      const dz = 0.07;
+      if (Math.abs(mouse.x) > dz) rollIn += (mouse.x - Math.sign(mouse.x) * dz) / (1 - dz);
+      if (Math.abs(mouse.y) > dz) pitchIn += (mouse.y - Math.sign(mouse.y) * dz) / (1 - dz);
+    }
+    rollIn = clamp(rollIn + stick.x, -1, 1); pitchIn = clamp(pitchIn + stick.y, -1, 1);
+    if (c.invertPitch) pitchIn = -pitchIn;
+    if (keys.KeyW || keys.ShiftLeft || keys.ShiftRight || keys.KeyR || keys.Equal) jet.throttle += c.throttleRate * dt;
+    if (keys.KeyS || keys.KeyF || keys.Minus) jet.throttle -= c.throttleRate * dt;
+    jet.throttle = clamp(jet.throttle, 0, 1);
+  } else { jet.pitch -= 0.35 * dt; jet.roll += 0.8 * dt; } // going down
+
+  // turning: bank to turn, pull up/down for the nose
+  if (jet.onGround) {
+    jet.roll *= Math.max(0, 1 - dt * 5);
+    jet.yaw -= (groundSteer || 0) * 0.5 * dt * clamp(jet.speed / 15, 0, 1); // steer along the runway
+    const f = runwayAt(jet.pos.x, jet.pos.z);
+    if (f && !groundSteer) { // arcade help: keep the plane lined up with the runway (north or south)
+      const along = Math.abs(Math.atan2(Math.sin(jet.yaw - Math.PI), Math.cos(jet.yaw - Math.PI))) < Math.PI / 2 ? Math.PI : 0;
+      jet.yaw += Math.atan2(Math.sin(along - jet.yaw), Math.cos(along - jet.yaw)) * Math.min(1, dt * 2);
+      jet.pos.x += (f.x - jet.pos.x) * Math.min(1, dt * 0.8);
+    }
+    if (jet.speed > c.takeoffSpeed && pitchIn > 0) jet.pitch += pitchIn * c.pitchRate * 0.5 * dt;
+    else if (jet.speed > c.takeoffSpeed * 1.2 && pitchIn >= 0) jet.pitch += 0.12 * dt; // arcade help: lifts off by itself when fast enough
+    else jet.pitch = Math.max(0, jet.pitch - dt);
+  } else if (!jet.dead) {
+    jet.roll += clamp(-rollIn * c.maxBank - jet.roll, -c.rollRate * dt, c.rollRate * dt); // centres itself when you let go
+    const cr = Math.cos(jet.roll), sr = Math.sin(jet.roll), pr = pitchIn * c.pitchRate * dt;
+    jet.pitch += pr * cr;
+    jet.yaw += pr * sr + sr * c.turnRate * dt * clamp(jet.speed / 90, 0.5, 1.3) + yawIn * 0.4 * dt;
+    if (!pitchIn && !rollIn) jet.pitch *= 1 - dt * 0.15; // arcade: drifts back toward level flight
+    jet.stalled = jet.speed < c.stallSpeed;
+    if (jet.stalled) jet.pitch -= (c.stallSpeed - jet.speed) / c.stallSpeed * 1.2 * dt;
+  }
+  jet.pitch = clamp(jet.pitch, -1.35, 1.35);
+
+  // speed follows the throttle; diving speeds you up, climbing slows you down
+  const engine = jet.hp < 30 ? 0.65 : 1;
+  const target = jet.onGround ? c.maxSpeed * 0.75 * jet.throttle : (c.minSpeed + (c.maxSpeed - c.minSpeed) * jet.throttle) * engine;
+  jet.speed += (target - jet.speed) * c.acceleration * dt;
+  if (!jet.onGround) jet.speed -= Math.sin(jet.pitch) * 9.8 * 0.9 * dt;
+  if (jet.onGround && jet.throttle < 0.05) jet.speed = Math.max(0, jet.speed - 10 * dt); // brakes
+  jet.speed = clamp(jet.speed, 0, c.maxSpeed * 1.35);
+
+  jetFwd.set(-Math.sin(jet.yaw) * Math.cos(jet.pitch), Math.sin(jet.pitch), -Math.cos(jet.yaw) * Math.cos(jet.pitch));
+  jet.vel.copy(jetFwd).multiplyScalar(jet.speed);
+  if (!jet.crashed) jet.pos.addScaledVector(jet.vel, dt);
+
+  // touching the ground: land on a runway, or crash
+  const gh = Math.max(terrainHeight(jet.pos.x, jet.pos.z), 0), field = runwayAt(jet.pos.x, jet.pos.z);
+  if (!jet.crashed && jet.pos.y <= gh + GEAR) {
+    if (jet.onGround) jet.pos.y = gh + GEAR;
+    else if (field && !jet.dead && jet.vel.y > -7 && Math.abs(jet.roll) < 0.4 && jet.pitch > -0.2 && jet.speed < c.landingSpeed) {
+      jet.onGround = true; jet.pos.y = gh + GEAR; jet.pitch = Math.max(0, jet.pitch);
+      msg(field === WHEELER ? 'Nice landing! Slow to a stop to reload' : 'Landed at Haleiwa', 2.5);
+    } else crashJet(gh <= 0.5 ? 'water' : 'ground');
+  } else if (jet.onGround && jet.pos.y > gh + GEAR + 0.3) { jet.onGround = false; callout('Wheels up. Good luck!', false, 'Ground crew'); }
+  if (jet.onGround && !field && jet.speed > 25 && !jet.crashed) crashJet('ground'); // ran off the runway too fast
+
+  // reload and patch up at Wheeler Field
+  if (jet.onGround && field === WHEELER && jet.speed < 12 && !jet.reloaded) {
+    jet.rearmT += dt; msg('Ground crew reloading your guns...', 0.3);
+    if (jet.rearmT > 3) {
+      jet.reloaded = true; jet.rearmT = 0; jet.ammo = c.ammo; jet.hp = Math.min(c.health, jet.hp + 50);
+      stats.reloads++; if (stats.reloads === 1) score += c.rearmBonus;
+      msg('Guns loaded! Get back up there', 2.5); callout("You're loaded and patched up. Go!", true, 'Wheeler ground crew');
+    }
+  }
+  if (jet.speed > 20) jet.reloaded = false;
+
+  // guns: wing guns whose bullets meet a set distance ahead
+  jet.cool -= dt;
+  const trigger = mouseFire || keyFire || touchFire;
+  if (trigger && !jet.dead && jet.ammo > 0 && jet.cool <= 0) {
+    jet.cool = Math.max(jet.cool, 0) + 1 / c.fireRate;
+    jet.gunSide = 1 - jet.gunSide;
+    camera.localToWorld(T2.set(jet.gunSide ? 2.6 : -2.6, -1.24, -2.6));
+    T3.copy(camera.position).addScaledVector(jetFwd, c.convergence).sub(T2).normalize();
+    T3.x += rand(-1, 1) * 0.004; T3.y += rand(-1, 1) * 0.004; T3.z += rand(-1, 1) * 0.004;
+    T3.normalize().multiplyScalar(c.bulletSpeed).add(jet.vel);
+    const sp = T3.length(); fireBullet(T2, T3.divideScalar(sp), sp, false);
+    jet.ammo--; stats.shots++; jet.flashT = 0.05; wingFlashes[jet.gunSide].material.rotation = rand(0, 6);
+    sndGun(); shake = Math.max(shake, 0.08);
+  } else if (trigger && jet.ammo <= 0 && (ammoWarnT -= dt) <= 0) { ammoWarnT = 3; msg('Out of ammo! Land at Wheeler Field to reload', 2.5); }
+  if (jet.cool < 0) jet.cool = 0;
+  jet.flashT -= dt; wingFlashes.forEach((f, i) => { f.visible = jet.flashT > 0 && i === jet.gunSide; });
+  propBlur.material.opacity = 0.015 + jet.throttle * 0.03 + Math.random() * 0.02;
+  propBlur.visible = !jet.crashed;
+
+  // damage smoke from your engine
+  if (jet.hp < 50 && !jet.crashed && (jet.smokeT -= dt) <= 0) {
+    jet.smokeT = 0.06; camera.localToWorld(T4.set(0, -0.9, -4.5));
+    puff(smokePool, T4, { life: 2, s0: 1.5, s1: 8, color: jet.hp < 25 ? '#1c1c1c' : '#5a5650', op: 0.7 });
+    if (jet.hp < 25) puff(glowPool, T4, { life: 0.2, s0: 1.2, s1: 0.5, color: '#ff8a2a' });
+  }
+  if (jet.dead && !jet.crashed && (endTimer <= 0)) endTimer = 6; // shot down: bail out shortly
+  PLAYER.copy(jet.pos);
+}
+function damageJet(d) {
+  jet.hp = Math.max(0, jet.hp - d); hurt = Math.min(1, hurt + 0.22); shake = Math.max(shake, 0.3); sndHit();
+  if (jet.hp < 50 && jet.hp + d >= 50) callout("You're smoking! Get out of there!", true, 'Wingman');
+  if (jet.hp <= 0 && !jet.dead) { jet.dead = true; jet.why = 'shot'; msg("You're on fire! Bail out!", 4); }
+}
+function crashJet(kind) {
+  if (jet.crashed) return;
+  jet.crashed = true; jet.dead = true; if (!jet.why) jet.why = kind;
+  T4.copy(jet.pos);
+  if (kind === 'water') { waterColumn(T4, 40); splash(T4, 16); } else explosion(T4, 16);
+  explosion(T4, 10); screenFlash = 1; shake = 2;
+  jet.speed = 0; endTimer = 2.5;
+}
+// A Zero's dogfighting: chase your plane, shoot when lined up, break away when too close
+function updateHunter(p, dt) {
+  p.huntT -= dt;
+  const toP = T1.subVectors(PLAYER, p.pos), d = toP.length();
+  if (p.huntT <= 0 || jet.dead) { // out of time or you're down: head home
+    huntWant.copy(p.pos).sub(PLAYER).setY(0).normalize(); huntWant.y = 0.2; huntWant.normalize();
+    if (d > 3500) return true;
+  } else if (p.breakT > 0) { p.breakT -= dt; huntWant.copy(p.breakDir); }
+  else {
+    huntWant.copy(PLAYER).addScaledVector(jet.vel, d / 700).sub(p.pos).normalize(); // aim where you will be
+    if (d < 110) { p.breakT = rand(2, 3.5); p.breakDir.set(rand(-1, 1), rand(0.1, 0.5), rand(-1, 1)).normalize(); }
+  }
+  const gh = Math.max(terrainHeight(p.pos.x, p.pos.z), 0);
+  if (p.pos.y < gh + 120) { huntWant.y = Math.max(huntWant.y, 0.5); huntWant.normalize(); } // keep clear of the hills
+  T3.copy(p.dir);
+  p.dir.lerp(huntWant, Math.min(1, p.cfg.turn * dt)).normalize();
+  const crossY = T3.z * p.dir.x - T3.x * p.dir.z;
+  p.bank += (clamp(crossY / Math.max(dt, 0.001) * 1.2, -1.1, 1.1) - p.bank) * Math.min(1, 3 * dt);
+  p.pos.addScaledVector(p.dir, p.cfg.speed * (p.dir.y < -0.35 ? 1.3 : 1) * dt);
+  p.gunT -= dt;
+  if (!jet.dead && d < 550 && p.gunT <= 0 && p.dir.dot(T4.copy(toP).divideScalar(d)) > 0.975) {
+    p.gunT = 0.08;
+    T4.copy(PLAYER).addScaledVector(jet.vel, d / 700).add(T2.set(rand(-6, 6), rand(-6, 6), rand(-6, 6))).sub(p.pos).normalize();
+    fireBullet(p.pos, T4, 650, true);
+    if (Math.random() < 0.05) callout(pick(['Zero on your tail!', 'Break! Break!', "He's behind you!"]), false, 'Wingman');
+  }
+  if (p.hp <= p.cfg.hp * 0.5 && (p.smokeT -= dt) <= 0) { p.smokeT = 0.08; puff(smokePool, p.pos, { life: 2.5, s0: 2.5, s1: 11, color: '#4a4744', op: 0.7 }); }
+  if (p.pos.y < gh + 3) { explosion(p.pos, 8); return true; }
+  return false;
+}
+function endPilot() {
+  phase = 'end';
+  $('hud').classList.add('hide'); fireBtn.classList.add('hide');
+  const survived = !jet.dead;
+  if (survived) score += 1000;
+  let pb = 0;
+  try { pb = +localStorage.getItem('ww2-pearl-pilot-best') || 0; } catch (e) {}
+  if (score > pb) { pb = score; try { localStorage.setItem('ww2-pearl-pilot-best', String(pb)); } catch (e) {} }
+  $('endTitle').textContent = survived ? 'The attack is over' : jet.why === 'shot' ? 'Shot down' : jet.why === 'water' ? 'Ditched in the sea' : 'Crashed';
+  $('endText').textContent = survived
+    ? `The last Japanese planes head back to their carriers. You shot down ${stats.kills} and came through it. Survival bonus: +1,000.`
+    : jet.why === 'shot' ? `Your P-40 caught fire and you bailed out over Oahu. You shot down ${stats.kills} before going down.`
+    : `Your P-40 hit the ${jet.why === 'water' ? 'water' : 'ground'}. You shot down ${stats.kills} before the crash.`;
+  const acc = stats.shots ? Math.round(stats.hits / stats.shots * 100) : 0;
+  $('endStats').innerHTML = [[score.toLocaleString(), 'Score'], [stats.kills, 'Planes shot down'], [stats.byType.hunter, 'Zeros in dogfights'],
+    [stats.reloads, 'Reloads at Wheeler'], [acc + '%', 'Accuracy'], [pb.toLocaleString(), 'Best score']]
+    .map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
+  $('endHistory').textContent = 'The real pilots, Second Lieutenants George Welch and Kenneth Taylor, were among the very few Americans to get fighters into the air that morning. They took off from Haleiwa, flew into the attack, landed at Wheeler Field to reload, and went back up. Welch was credited with four planes and Taylor with two, and both were awarded the Distinguished Service Cross.';
+  $('endNext').textContent = 'Coming next: D-Day.';
+  show('end'); showBest();
+}
+
+// Cockpit instruments, gunsight, warnings and map markers (drawn on the 2D overlay)
+function drawPilotHUD() {
+  const cx = W / 2, cy = H / 2, c = CONFIG.pilot;
+  // reflector gunsight
+  g2.strokeStyle = 'rgba(255,170,60,.95)'; g2.fillStyle = g2.strokeStyle; g2.lineWidth = 1.6;
+  g2.beginPath(); g2.arc(cx, cy, 30, 0, Math.PI * 2); g2.stroke();
+  g2.beginPath(); g2.arc(cx, cy, 2.2, 0, Math.PI * 2); g2.fill();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g2.beginPath(); g2.moveTo(cx + dx * 34, cy + dy * 34); g2.lineTo(cx + dx * 46, cy + dy * 46); g2.stroke(); }
+  if (hitMarker > 0) { g2.strokeStyle = '#fff'; g2.lineWidth = 2; for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { g2.beginPath(); g2.moveTo(cx + dx * 9, cy + dy * 9); g2.lineTo(cx + dx * 16, cy + dy * 16); g2.stroke(); } }
+  // where the mouse "stick" is
+  if (usingMouse && !jet.dead) {
+    const mx = (mouse.x + 1) / 2 * W, my = (1 - mouse.y) / 2 * H;
+    g2.strokeStyle = 'rgba(255,255,255,.45)'; g2.lineWidth = 1.5;
+    g2.beginPath(); g2.moveTo(cx, cy); g2.lineTo(mx, my); g2.stroke();
+    g2.beginPath(); g2.arc(mx, my, 6, 0, Math.PI * 2); g2.stroke();
+  }
+  // touch stick
+  if (stick.active) {
+    g2.fillStyle = 'rgba(255,255,255,.12)'; g2.strokeStyle = 'rgba(255,255,255,.5)';
+    g2.beginPath(); g2.arc(stick.ox, stick.oy, 60, 0, Math.PI * 2); g2.fill(); g2.stroke();
+    g2.beginPath(); g2.arc(stick.ox + stick.x * 60, stick.oy - stick.y * 60, 24, 0, Math.PI * 2); g2.fillStyle = 'rgba(255,255,255,.35)'; g2.fill();
+  }
+  // round dials: airspeed (mph), altitude (feet), throttle
+  const r = clamp(Math.min(W, H) * 0.075, 34, 56), gy = H - r - 18 - (document.body.classList.contains('touch') ? 0 : 0);
+  const dials = [['MPH', jet.speed * 2.237, 400], ['FEET', jet.pos.y * 3.28, 5000], ['THROTTLE', jet.throttle * 100, 100]];
+  dials.forEach(([label, v, max], i) => {
+    const x = cx + (i - 1) * (r * 2 + 16);
+    g2.fillStyle = 'rgba(16,17,13,.85)'; g2.strokeStyle = '#8f8a6e'; g2.lineWidth = 2;
+    g2.beginPath(); g2.arc(x, gy, r, 0, Math.PI * 2); g2.fill(); g2.stroke();
+    g2.strokeStyle = 'rgba(240,235,210,.6)'; g2.lineWidth = 1;
+    for (let k = 0; k <= 10; k++) { const a = Math.PI * 0.75 + k / 10 * Math.PI * 1.5; g2.beginPath(); g2.moveTo(x + Math.cos(a) * r * 0.78, gy + Math.sin(a) * r * 0.78); g2.lineTo(x + Math.cos(a) * r * 0.92, gy + Math.sin(a) * r * 0.92); g2.stroke(); }
+    const a = Math.PI * 0.75 + clamp(v / max, 0, 1) * Math.PI * 1.5;
+    g2.strokeStyle = '#ffd27a'; g2.lineWidth = 2.5;
+    g2.beginPath(); g2.moveTo(x, gy); g2.lineTo(x + Math.cos(a) * r * 0.8, gy + Math.sin(a) * r * 0.8); g2.stroke();
+    g2.fillStyle = '#f3efe3'; g2.font = `500 ${Math.round(r * 0.24)}px Oswald, sans-serif`; g2.textAlign = 'center';
+    g2.fillText(Math.round(v).toLocaleString(), x, gy + r * 0.45); g2.fillText(label, x, gy - r * 0.28);
+  });
+  // ammo and damage
+  g2.textAlign = 'left'; g2.font = '500 15px Oswald, sans-serif'; g2.fillStyle = jet.ammo < 120 ? '#ff8a6a' : '#f3efe3';
+  const lx = cx + 1.5 * (r * 2 + 16) + 4;
+  g2.fillText(`AMMO ${jet.ammo}`, lx, gy - 8);
+  g2.fillStyle = 'rgba(16,17,13,.8)'; g2.fillRect(lx, gy + 2, 110, 9);
+  g2.fillStyle = jet.hp > 50 ? '#9fc46a' : jet.hp > 25 ? '#e8b04a' : '#d9534f'; g2.fillRect(lx, gy + 2, 110 * jet.hp / c.health, 9);
+  g2.fillStyle = '#f3efe3'; g2.fillText('PLANE', lx, gy + 28);
+  // warnings
+  g2.textAlign = 'center'; g2.font = '700 24px Oswald, sans-serif';
+  const agl = jet.pos.y - Math.max(terrainHeight(jet.pos.x, jet.pos.z), 0);
+  const blink = Math.floor(performance.now() / 300) % 2;
+  if (!jet.onGround && !jet.dead && jet.stalled && blink) { g2.fillStyle = '#ff5a4a'; g2.fillText('STALL: THROTTLE UP, NOSE DOWN', cx, cy + 90); }
+  else if (!jet.onGround && !jet.dead && agl < 90 && jet.vel.y < -12 && blink) { g2.fillStyle = '#ff5a4a'; g2.fillText('PULL UP!', cx, cy + 90); }
+  // map markers for the airfields and the harbor
+  const marks = [[WHEELER.x, FIELD_H, WHEELER.z, 'Wheeler Field', jet.ammo < 120 ? '#7dff8a' : 'rgba(200,255,200,.7)'],
+    [HALEIWA.x, FIELD_H, HALEIWA.z, 'Haleiwa', 'rgba(200,255,200,.6)'], [-250, 0, 0, 'Pearl Harbor', 'rgba(255,220,150,.8)']];
+  g2.font = '500 13px Oswald, sans-serif';
+  let stack = 0; // labels in the same direction are stacked so they don't overlap
+  for (const [x, y, z, name, col] of marks) {
+    T1.set(x, y, z); const dist = jet.pos.distanceTo(T1);
+    if (dist < 500) continue;
+    T2.copy(T1).applyMatrix4(camera.matrixWorldInverse); if (T2.z > 0) continue;
+    T1.project(camera); if (Math.abs(T1.x) > 1 || Math.abs(T1.y) > 1) continue;
+    const sx = (T1.x + 1) / 2 * W, sy = (1 - T1.y) / 2 * H - 16 * stack++;
+    g2.fillStyle = col; g2.fillText(`${name} ${(dist / 1000).toFixed(1)} km`, sx, sy - 10);
+    g2.beginPath(); g2.moveTo(sx, sy - 4); g2.lineTo(sx - 5, sy - 9); g2.lineTo(sx + 5, sy - 9); g2.closePath(); g2.fill();
+  }
+}
+
+/* ---------- Game state ---------- */
+let phase = 'menu', waveIndex = 0, waveTime = 0, spawnList = [], spawnIdx = 0, score = 0, endTimer = 0, waveDoneT = 0;
+let shake = 0, hurt = 0, hitMarker = 0, refreshShipsSoon = false, screenFlash = 0;
+let stats;
+function newStats() { return { shots: 0, hits: 0, kills: 0, stopped: 0, byType: { torpedo: 0, dive: 0, level: 0, fighter: 0, hunter: 0 }, reloads: 0 }; }
+stats = newStats();
+let best = 0;
+try { best = +localStorage.getItem('ww2-pearl-best') || 0; } catch (e) {}
+function showBest() { $('bestLine').textContent = best ? `Best score: ${best.toLocaleString()}` : ''; }
+showBest();
+
+function clearAttackers() {
+  while (planes.length) removePlane(0);
+  for (const o of ordnance) scene.remove(o.mesh); ordnance.length = 0;
+  while (bullets.length) removeBullet(0);
+}
+function show(id) { for (const s of ['menu', 'pilotMenu', 'between', 'pause', 'end']) $(s).classList.toggle('hide', s !== id); }
+
+function startGame() {
+  clearAttackers(); clearPools(); resetShips();
+  score = 0; stats = newStats(); heat = 0; overheated = false;
+  startWave(0);
+}
+function startWave(i) {
+  setGunnerMode();
+  waveIndex = i; waveTime = 0; spawnIdx = 0; waveDoneT = 0; endTimer = 0;
+  const w = CONFIG.waves[i];
+  spawnList = [];
+  for (const g of w.groups) for (let k = 0; k < g.count; k++) spawnList.push({ t: g.t + k * g.gap, type: g.type });
+  spawnList.sort((a, b) => a.t - b.t);
+  scene.fog.near = w.fogNear; scene.fog.far = w.fogFar;
+  baseFog.set(i ? '#aeaca4' : '#d3e2ea'); baseSky.set(i ? '#c9c2b8' : '#ffffff');
+  if (i > 0 && !arizonaDone) blowUpArizona(true); // Arizona was already destroyed in the first wave
+  flakT = 0; friendlyKillT = CONFIG.chaos.friendlyKillEvery; lowPassT = 8; raidT = 3;
+  $('waveName').textContent = w.name;
+  yaw = START_YAW; pitch = 0.12;
+  phase = 'wave'; show(null); $('hud').classList.remove('hide'); fireBtn.classList.remove('hide'); sightBtn.classList.remove('hide');
+  zoomTouch = false; sightBtn.classList.remove('on');
+  refreshShips(); sndAlarm();
+  msg(i ? 'Second wave inbound! Watch the smoke' : 'Air raid Pearl Harbor. This is no drill!', 3);
+}
+function finishWave() {
+  if (mission === 2) return endGame();
+  phase = waveIndex === 0 ? 'between' : 'end';
+  $('hud').classList.add('hide'); fireBtn.classList.add('hide'); sightBtn.classList.add('hide');
+  mouseFire = keyFire = touchFire = false;
+  if (phase === 'between') { $('betweenStats').innerHTML = statsHTML(false); show('between'); }
+  else endGame();
+}
+const GUNNER_HISTORY = $('endHistory').textContent, GUNNER_NEXT = $('endNext').textContent;
+function endGame() {
+  if (mission === 2) return endPilot();
+  phase = 'end';
+  $('endHistory').textContent = GUNNER_HISTORY; $('endNext').textContent = GUNNER_NEXT;
+  $('hud').classList.add('hide'); fireBtn.classList.add('hide'); sightBtn.classList.add('hide');
+  const afloat = aliveShips().length;
+  const survived = !nevada.sunk;
+  if (survived) score += afloat * CONFIG.scoring.shipAfloatBonus + CONFIG.scoring.nevadaAfloatBonus;
+  if (score > best) { best = score; try { localStorage.setItem('ww2-pearl-best', String(best)); } catch (e) {} }
+  $('endTitle').textContent = survived ? 'Nevada survives the attack' : 'USS Nevada is lost';
+  $('endText').textContent = survived
+    ? `The last planes turn for their carriers. ${afloat} of 6 battleships are still afloat. Bonus for every ship saved: +${(afloat * CONFIG.scoring.shipAfloatBonus + CONFIG.scoring.nevadaAfloatBonus).toLocaleString()}.`
+    : `Too many bombs and torpedoes got through. You stayed at your gun until the end.`;
+  $('endStats').innerHTML = statsHTML(true);
+  show('end'); showBest();
+}
+function statsHTML(final) {
+  const acc = stats.shots ? Math.round(stats.hits / stats.shots * 100) : 0;
+  const rows = [[score.toLocaleString(), 'Score'], [stats.kills, 'Planes shot down'], [stats.stopped, 'Downed before attacking'],
+    [`${aliveShips().length} / 6`, 'Ships afloat'], [acc + '%', 'Accuracy']];
+  if (final) rows.push([best.toLocaleString(), 'Best score']);
+  return rows.map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+}
+function pauseGame() { phase = 'paused'; mouseFire = keyFire = touchFire = false; show('pause'); }
+function resumeGame() { phase = 'wave'; show(null); }
+function toMenu() { phase = 'menu'; setGunnerMode(); clearAttackers(); $('hud').classList.add('hide'); fireBtn.classList.add('hide'); sightBtn.classList.add('hide'); show('menu'); }
+
+$('startBtn').onclick = () => { initAudio(); startGame(); };
+$('wave2Btn').onclick = () => { initAudio(); repairNevada(); startWave(1); };
+function repairNevada() { if (!nevada.sunk) nevada.hp = Math.min(CONFIG.shipHealth, nevada.hp + CONFIG.repairBetweenWaves); }
+$('pauseBtn').onclick = () => { if (phase === 'wave') pauseGame(); };
+$('resumeBtn').onclick = resumeGame;
+function restartMission() { initAudio(); if (mission === 2) startPilot(); else startGame(); }
+$('restartBtn').onclick = restartMission;
+$('againBtn').onclick = restartMission;
+$('pauseMenuBtn').onclick = toMenu;
+$('endMenuBtn').onclick = toMenu;
+$('pilotMenuBtn').onclick = () => show('pilotMenu');
+$('pilotBackBtn').onclick = () => show('menu');
+$('pilotBtn').onclick = () => { initAudio(); startPilot(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'wave') pauseGame(); });
+
+/* ---------- HUD ---------- */
+let msgTimer = 0;
+function msg(text, dur) { const m = $('msg'); m.textContent = text; m.style.opacity = 1; msgTimer = dur; }
+// Crew chatter shown as subtitles near the bottom of the screen
+const CREW = ['Chief Moreno', 'Seaman Kowalski', 'Ensign Price', "Gunner's Mate Hale"];
+let calloutT = 0, calloutHide = 0;
+function callout(text, important, speaker) {
+  if (phase !== 'wave' || (!important && calloutT > 0)) return;
+  const el = $('callout'); el.textContent = '';
+  const who = document.createElement('b'); who.textContent = (speaker || (mission === 2 ? pick(['Wingman', 'Wheeler Tower']) : pick(CREW))) + ': ';
+  el.append(who, text); el.style.opacity = 1;
+  calloutT = 2.5; calloutHide = 2.6;
+}
+// Small score text that floats up next to the gun sight
+function popup(text, big) {
+  const box = $('pops');
+  while (box.children.length > 5) box.firstChild.remove();
+  const el = document.createElement('div');
+  el.className = big ? 'pop big' : 'pop'; el.textContent = text;
+  el.style.left = ((aim.x + 1) / 2 * W) + 'px'; el.style.top = ((1 - aim.y) / 2 * H + 34 + (big ? 0 : rand(-6, 6))) + 'px';
+  el.addEventListener('animationend', () => el.remove());
+  box.appendChild(el);
+}
+function refreshShips() {
+  $('ships').innerHTML = ships.map(s => {
+    const cls = s.sunk ? 'sunk' : s === nevada ? 'you' : '';
+    const pct = Math.round(s.hp / CONFIG.shipHealth * 100);
+    const col = pct > 60 ? '#9fc46a' : pct > 30 ? '#e8b04a' : '#d9534f';
+    return `<span class="${cls}">${s.name}${s === nevada ? ' (you)' : ''}</span><div class="bar"><i style="width:${pct}%;background:${col}"></i></div>`;
+  }).join('');
+}
+let lastClock = '', lastScore = -1;
+function updateHUD(dt) {
+  const mins = (mission === 2 ? CONFIG.pilot.clock : CONFIG.waves[waveIndex].clock) + Math.floor(waveTime * CONFIG.clockMinutesPerSecond);
+  const clock = `${Math.floor(mins / 60) % 12 || 12}:${String(mins % 60).padStart(2, '0')} AM`;
+  if (clock !== lastClock) { $('clock').textContent = clock; lastClock = clock; }
+  if (score !== lastScore) { $('score').textContent = score.toLocaleString(); lastScore = score; }
+  $('heatBar').style.width = (heat * 100).toFixed(0) + '%';
+  $('heat').classList.toggle('over', overheated);
+  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('msg').style.opacity = 0; }
+  calloutT -= dt; if (calloutHide > 0 && (calloutHide -= dt) <= 0) $('callout').style.opacity = 0;
+  if (refreshShipsSoon) { refreshShipsSoon = false; refreshShips(); }
+  if (mission === 2) $('throttleKnob').style.bottom = `calc(${(jet.throttle * 100).toFixed(0)}% - ${(jet.throttle * 30).toFixed(0)}px)`;
+}
+
+// 2D overlay: gun sight, plane markers and edge arrows
+const ov = $('overlay'), g2 = ov.getContext('2d');
+let W = 1, H = 1, DPR = 1;
+function drawOverlay() {
+  g2.clearRect(0, 0, ov.width, ov.height);
+  if (phase !== 'wave') return;
+  g2.save(); g2.scale(DPR, DPR);
+  // sun glare when looking toward the low morning sun (weaker as smoke builds up)
+  T2.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  const facing = T2.dot(SUN_DIR);
+  if (facing > 0.5) {
+    T1.copy(camera.position).addScaledVector(SUN_DIR, 1000).project(camera);
+    const sx = (T1.x + 1) / 2 * W, sy = (1 - T1.y) / 2 * H;
+    const a = clamp((facing - 0.5) * 2, 0, 1) * (1 - 0.75 * smokeLevel);
+    g2.globalCompositeOperation = 'lighter';
+    const gr = g2.createRadialGradient(sx, sy, 0, sx, sy, H * 0.6);
+    gr.addColorStop(0, `rgba(255,244,214,${0.55 * a})`); gr.addColorStop(0.25, `rgba(255,220,160,${0.18 * a})`); gr.addColorStop(1, 'rgba(255,220,160,0)');
+    g2.fillStyle = gr; g2.fillRect(0, 0, W, H);
+    for (const [t, r, al] of [[0.45, 30, 0.12], [0.8, 16, 0.16], [1.35, 50, 0.08]]) { // lens flare rings toward the centre
+      g2.beginPath(); g2.arc(sx + (W / 2 - sx) * t, sy + (H / 2 - sy) * t, r, 0, Math.PI * 2);
+      g2.fillStyle = `rgba(255,230,190,${al * a})`; g2.fill();
+    }
+    g2.globalCompositeOperation = 'source-over';
+  }
+  if (mission === 2) drawPilotHUD();
+  const cx = (aim.x + 1) / 2 * W, cy = (1 - aim.y) / 2 * H;
+  g2.globalAlpha = mission === 2 ? 0 : clamp(1 - zoomK * 2, 0, 1); // the real ring sight takes over when zoomed
+  // ring sight
+  g2.strokeStyle = overheated ? 'rgba(255,90,90,.9)' : 'rgba(255,240,200,.9)'; g2.lineWidth = 1.5;
+  g2.beginPath(); g2.arc(cx, cy, 22, 0, Math.PI * 2); g2.stroke();
+  g2.beginPath(); g2.arc(cx, cy, 2, 0, Math.PI * 2); g2.fillStyle = g2.strokeStyle; g2.fill();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g2.beginPath(); g2.moveTo(cx + dx * 26, cy + dy * 26); g2.lineTo(cx + dx * 36, cy + dy * 36); g2.stroke(); }
+  if (hitMarker > 0) {
+    g2.strokeStyle = '#fff'; g2.lineWidth = 2;
+    for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { g2.beginPath(); g2.moveTo(cx + dx * 8, cy + dy * 8); g2.lineTo(cx + dx * 15, cy + dy * 15); g2.stroke(); }
+  }
+  g2.globalAlpha = 1;
+  for (const p of planes) {
+    if (p.state !== 'fly') continue;
+    const col = p.armed && !p.ground ? '#ff4a3a' : (p.type === 'fighter' || p.hunt) && !p.ground ? '#ffb13a' : '#cfcfcf';
+    T1.copy(p.pos).applyMatrix4(camera.matrixWorldInverse); // camera space
+    T2.copy(p.pos).project(camera);
+    const onScreen = T1.z < 0 && Math.abs(T2.x) < 0.96 && Math.abs(T2.y) < 0.94;
+    g2.strokeStyle = col; g2.fillStyle = col; g2.lineWidth = 2;
+    if (onScreen) {
+      const d = camera.position.distanceTo(p.pos);
+      if (d > 220) { // small corner brackets around far-away planes
+        const sx = (T2.x + 1) / 2 * W, sy = (1 - T2.y) / 2 * H, r = 9;
+        g2.beginPath();
+        for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g2.moveTo(sx + dx * r, sy + dy * (r - 4)); g2.lineTo(sx + dx * r, sy + dy * r); g2.lineTo(sx + dx * (r - 4), sy + dy * r); }
+        g2.stroke();
+      }
+    } else { // arrow on the screen edge pointing toward the plane
+      const ang = Math.atan2(-T1.y, T1.x);
+      const ex = W / 2 + Math.cos(ang) * (W / 2 - 30), ey = H / 2 + Math.sin(ang) * (H / 2 - 30);
+      g2.save(); g2.translate(clamp(ex, 24, W - 24), clamp(ey, 70, H - 24)); g2.rotate(ang);
+      g2.beginPath(); g2.moveTo(12, 0); g2.lineTo(-7, -8); g2.lineTo(-7, 8); g2.closePath(); g2.fill(); g2.restore();
+    }
+  }
+  g2.restore();
+}
+
+function resize() {
+  W = innerWidth; H = innerHeight; DPR = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+  ov.width = W * DPR; ov.height = H * DPR;
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- Main loop ---------- */
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (phase === 'menu') yaw += dt * 0.04; // slow pan behind the menu
+  if (phase === 'wave') {
+    waveTime += dt;
+    while (spawnIdx < spawnList.length && spawnList[spawnIdx].t <= waveTime) {
+      const t = spawnList[spawnIdx++].type;
+      const prev = spawnList[spawnIdx - 2];
+      if (!prev || prev.type !== t || spawnList[spawnIdx - 1].t - prev.t > 6) msg({
+        torpedo: 'Torpedo planes, low over the water!', dive: 'Dive bombers overhead!',
+        level: 'High-level bombers! Look up!', fighter: 'Fighters strafing the deck!', hunter: 'Zeros coming for you! Watch your tail!' }[t], 2.2);
+      spawnPlane(t);
+    }
+    if (mission === 2) updateJet(dt); else updateAim(dt);
+    for (let i = planes.length - 1; i >= 0; i--) updatePlane(planes[i], i, dt);
+    updateOrdnance(dt);
+    updateBullets(dt);
+    updateChaos(dt);
+    updateAtmosphere(dt);
+    if (endTimer > 0) { endTimer -= dt; if (endTimer <= 0) { endGame(); } }
+    else if (spawnIdx >= spawnList.length && !planes.length && !ordnance.length) {
+      waveDoneT += dt; if (waveDoneT > 2.5) finishWave();
+    }
+    hitMarker -= dt;
+    updateHUD(dt);
+    // engine drone volume from the closest plane
+    if (engineGain && mission === 2) { // your own engine: pitch and loudness follow the throttle, sputters when badly hit
+      const sputter = jet.hp < 25 && Math.random() < 0.08 ? 0.3 : 1;
+      engineGain.gain.setTargetAtTime(jet.crashed ? 0 : (0.07 + jet.throttle * 0.07) * sputter, ac.currentTime, 0.05);
+      engineOsc.frequency.setTargetAtTime(48 + jet.throttle * 40 + jet.speed * 0.12, ac.currentTime, 0.15);
+    } else if (engineGain) {
+      let dmin = 1e9; for (const p of planes) dmin = Math.min(dmin, p.pos.distanceTo(PLAYER));
+      const k = clamp(1 - dmin / 900, 0, 1);
+      engineGain.gain.setTargetAtTime(k * 0.12, ac.currentTime, 0.1); engineOsc.frequency.setTargetAtTime(70 + k * 50, ac.currentTime, 0.2);
+    }
+  } else if (engineGain) engineGain.gain.setTargetAtTime(0, ac.currentTime, 0.2);
+  if (phase !== 'paused') { updateShips(dt); updateFires(dt); updateDebris(dt); updateBoats(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); }
+
+  shake = Math.max(0, shake - dt * 2.5);
+  if (mission === 2) { // camera in the P-40's cockpit
+    camera.position.copy(jet.pos);
+    camera.rotation.set(jet.pitch + rand(-1, 1) * shake * 0.004, jet.yaw + rand(-1, 1) * shake * 0.004, jet.roll);
+    if (jet.onGround && jet.speed > 5) camera.position.y += rand(-1, 1) * 0.03 * clamp(jet.speed / 40, 0, 1); // runway bumps
+    camera.updateMatrixWorld();
+  } else { // camera on Nevada's gun mount, with a little shake from nearby blasts
+    camera.position.copy(PLAYER);
+    if (nevada.sunk) camera.position.y = PLAYER.y + nevada.group.position.y;
+    camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.3;
+    camera.rotation.y = yaw + rand(-1, 1) * shake * 0.006; camera.rotation.x = pitch + rand(-1, 1) * shake * 0.006;
+    camera.updateMatrixWorld();
+    updateGun(dt);
+  }
+  skyDome.position.copy(camera.position); sun.position.copy(camera.position).addScaledVector(SUN_DIR, 6000); // sky always around you
+  hurt = Math.max(0, hurt - dt * 1.5); $('hurt').style.opacity = hurt.toFixed(2);
+  screenFlash = Math.max(0, screenFlash - dt * 2); $('blast').style.opacity = screenFlash.toFixed(2);
+  renderer.render(scene, camera);
+  drawOverlay();
+}
+requestAnimationFrame(loop);
+
+/* ---------- Keep progress when the page is updated or reloaded ---------- */
+function snapshotState() {
+  if (mission === 2 || (phase !== 'wave' && phase !== 'paused' && phase !== 'between')) return {}; // part 2 restarts from takeoff
+  return { phase: phase === 'between' ? 'between' : 'wave', wave: waveIndex, score, hp: ships.map(s => s.hp), stats };
+}
+function boot(data) {
+  if (data && data.phase && Array.isArray(data.hp)) {
+    const btn = $('continueBtn'); btn.classList.remove('hide');
+    const next = data.phase === 'between' ? 1 : data.wave;
+    btn.textContent = `Continue: ${CONFIG.waves[next].name.toLowerCase()}`;
+    btn.onclick = () => {
+      initAudio(); clearAttackers(); clearPools(); resetShips();
+      ships.forEach((s, i) => { s.hp = data.hp[i] ?? CONFIG.shipHealth; if (s.hp <= 0) { s.sunk = true; s.sinkT = 30; } });
+      score = data.score || 0; stats = Object.assign(newStats(), data.stats || {});
+      btn.classList.add('hide'); if (data.phase === 'between') repairNevada(); startWave(next);
+    };
+  }
+}
+window.claude?.hot?.snapshot?.(snapshotState);
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
