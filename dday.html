@@ -137,7 +137,8 @@ body.foot #msg{top:30%}
     <p>Hours before the landings on the beaches, thousands of American paratroopers fly in over Normandy in C-47 transport planes. Their job: land behind the German lines in the dark, take the roads and bridges, and stop the Germans from rushing to the beaches.</p>
     <p>You are one of them. Ride in, stand up when the jumpmaster calls it, and jump when the green light comes on. Then steer your parachute toward the <b>drop zone lights</b>. Stay out of the searchlights, and keep away from the trees and the <b>flooded fields</b>. From the air they look like silver meadows.</p>
     <p>Once you're down, you're alone in the dark. Use your <b>cricket clicker</b> to find your squad, then take the <b>crossroads</b> in the village and hold it until dawn.</p>
-    <p><b>Part 2:</b> at dawn the landing craft head for <b>Omaha Beach</b>. Ride in with your platoon, get off the boat alive, cross the beach, blow a gap in the wire and knock out a bunker on the bluff.</p>
+    <p><b>Part 2:</b> 8:30 AM. Four German guns by <b>Brécourt Manor</b> are shelling the way off Utah Beach. First Lieutenant Dick Winters led a dozen or so men of Easy Company against them. You are one of the assault party: find a way through the hedgerows, clear the trenches and blow up the guns.</p>
+    <p><b>Part 3:</b> at dawn the landing craft head for <b>Omaha Beach</b>. Ride in with your platoon, get off the boat alive, cross the beach, blow a gap in the wire and knock out a bunker on the bluff.</p>
     <div class="keys">
       <b>Look</b><span>Move the mouse, or drag a finger on the right side of the screen</span>
       <b>Jump</b><span>Space, click or the JUMP button when you reach the door</span>
@@ -150,9 +151,11 @@ body.foot #msg{top:30%}
     <div class="btns">
       <button class="btn" id="startBtn">Part 1: Paratrooper</button>
       <button class="btn alt" id="groundBtn">Start on the ground</button>
-      <button class="btn" id="beachBtn">Part 2: Omaha Beach</button>
+      <button class="btn" id="manorBtn">Part 2: Brécourt Manor</button>
+      <button class="btn" id="beachBtn">Part 3: Omaha Beach</button>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <p class="small hide" id="modelLine"></p>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
 </div>
@@ -936,6 +939,17 @@ root.CozyKit = { CONFIG, person, HAND, STYLES, MODES, view, VIEW_NAMES: Object.k
    GAME SETTINGS: change these numbers to tweak how the game plays
    ===================================================================== */
 const CONFIG = {
+  // Your own 3D models (.glb files). Put a file with one of these names next to this page and the game uses it
+  // instead of the built-in shape. No file, or one that won't load: the built-in shape stays.
+  models: {
+    folder: '',              // where the files are ('' = next to this page, or a folder like 'models/')
+    tank:     { file: 'sherman.glb',  length: 6.2, turn: 0, lift: 0 }, // length in metres; turn in degrees (try 180 if it faces backwards, 90 if sideways); lift in metres
+    truck:    { file: 'truck.glb',    length: 6,   turn: 0, lift: 0 },
+    glider:   { file: 'glider.glb',   length: 9,   turn: 0, lift: 0 },
+    howitzer: { file: 'howitzer.glb', length: 5.2, turn: 0, lift: 0 }, // the four guns at Brecourt Manor
+    heavy: 150000,           // more triangles than this and the menu warns that the model may be slow on a phone
+  },
+
   polish: { // picture polish: painted surfaces, shadows, far-away soldiers
     textures: true,          // painted fields, sand, plaster walls and concrete (false = plain colours like before)
     textureStrength: 1,      // 0 = flat colour, 1 = normal, up to 1.5 = rougher
@@ -1004,17 +1018,27 @@ const CONFIG = {
     reloadTime: 2.2,
     mouseSensitivity: 1,
     squadNeeded: 3,          // how many of your 4 squad mates you must find before heading to the village
-    cricketRange: 170,       // how far away a squad mate can hear your cricket clicker (metres)
+    cricketRange: 90,       // how far away a squad mate can hear your cricket clicker (metres)
     enemySightDark: 32,      // how far Germans can spot you in the dark (crouching cuts this by a third)
     enemySightLit: 110,      // ...and when you're lit by a flare, a fire or your own muzzle flash
     enemyRifleAccuracy: 0.22, enemyMgAccuracy: 0.05, // chance each shot hits you up close (less far away)
     enemyDamage: 22,
     allyAccuracy: 0.3,       // how well your squad shoots
+    coverEvery: 9,           // metres between pieces of cover along the lane to the village; smaller = more cover
     holdTime: 120,           // seconds to hold the crossroads until dawn
     scoring: { squadMate: 250, kill: 100, crossroads: 1500, held: 2500 },
   },
   // Part 2: Omaha Beach
+  manor: {
+    chargeTime: 2.5,         // seconds to drop the charge down a gun's barrel (you're exposed while you do)
+    fuseTime: 4,             // seconds until it goes off
+    gunEvery: 3.5,           // seconds between shots from each German gun still working
+    scoring: { gun: 1000, map: 500, out: 1500, healthBonus: 10 },
+  },
+  // Part 3: Omaha Beach
   beach: {
+    sandDepth: 140,          // metres of open sand from the water to the shingle bank (it used to be 228)
+    coverEvery: 7,           // metres between pieces of cover along your route up the beach; smaller = more cover
     boatSpeed: 5,            // metres per second (about 10 knots)
     rideStart: 380,          // how far out the ride starts (metres from the water's edge)
     waveHeight: 0.55,        // metres; bigger = rougher sea
@@ -1066,6 +1090,7 @@ const FLOODS = [                               // fields the Germans flooded
 const floodEdge = (f, a) => 1 + 0.13 * Math.sin(5 * a + f.ph) + 0.07 * Math.sin(11 * a + f.ph * 2);
 function inWater(x, z) {
   if (mapMode === 'beach') return beachDepth(x, z) > 0.35;
+  if (mapMode === 'manor') return false;
   for (const f of FLOODS) {
     const dx = (x - f.x) / f.rx, dz = (z - f.z) / f.rz;
     if (Math.hypot(dx, dz) < floodEdge(f, Math.atan2(dz, dx))) return true;
@@ -1176,6 +1201,56 @@ for (const f of FLOODS) {
   }
   const m = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), waterMat); m.position.y = 0.5; scene.add(m);
 }
+/* The route: a sunken lane from the drop zone to the village, shut in by hedgebanks, opening into small yards (r = half the width).
+   To change the route, move these points. Everything along it (banks, cover, the dirt track) follows. */
+const LANE = [
+  { x: -194, z: -90, r: 10 }, { x: -162, z: -120, r: 5.5 }, { x: -132, z: -106, r: 13 }, { x: -106, z: -142, r: 5.5 },
+  { x: -80, z: -150, r: 12 }, { x: -60, z: -180, r: 6.5 }, { x: -60, z: -218, r: 6.5 },
+];
+/* Two longer ways round, joined to the first by gaps in the hedges. Fewer Germans walk these. */
+const LANE_NORTH = [{ x: -194, z: -90, r: 8 }, { x: -224, z: -118, r: 6 }, { x: -214, z: -154, r: 10 }, { x: -178, z: -168, r: 5.5 }, { x: -166, z: -200, r: 10 }, { x: -132, z: -196, r: 5.5 }, { x: -106, z: -224, r: 7 }, { x: -84, z: -217, r: 4 }, { x: -64, z: -217, r: 4 }];
+const LANE_SOUTH = [{ x: -194, z: -90, r: 8 }, { x: -178, z: -62, r: 6 }, { x: -134, z: -56, r: 10 }, { x: -94, z: -76, r: 6 }, { x: -68, z: -110, r: 9 }, { x: -30, z: -126, r: 6 }, { x: -20, z: -168, r: 9 }, { x: -32, z: -204, r: 6 }, { x: -46, z: -217, r: 4 }, { x: -56, z: -217, r: 4 }];
+const LANE_CUTS = [[{ x: -132, z: -94, r: 3.2 }, { x: -126, z: -78, r: 3.2 }, { x: -132, z: -62, r: 3.2 }], [{ x: -106, z: -142, r: 3.2 }, { x: -122, z: -168, r: 3.2 }, { x: -130, z: -194, r: 3.2 }],
+  [{ x: -218, z: -154, r: 3.2 }, { x: -240, z: -170, r: 4.5 }], [{ x: -30, z: -126, r: 3.2 }, { x: -12, z: -112, r: 5 }]]; // short cuts between them, and two dead ends
+const LANES_ALL = [LANE, LANE_NORTH, LANE_SOUTH, ...LANE_CUTS];
+const lanesDist = (x, z) => Math.min(...LANES_ALL.map(r => routeDist(r, x, z)));
+const LANE_START = { x: -196, z: -88, yaw: -0.82 };
+const GATES = [{ x: -146, z: -45 }, { x: -9, z: -168 }, { x: -226, z: -150 }, { x: -168, z: -212 }, { x: -200, z: -80 }, { x: -78, z: -137 }, { x: -142, z: -120 }, { x: -70, z: -164 }]; // gaps with low walls, where you can look out over the fields
+const ARM = 118, ARM_FAR = 186; // how far the village streets are walled in (the counterattack comes down the two long ones)
+function routeDist(route, x, z) { // metres outside the route's edge (negative = inside it)
+  let best = 1e9;
+  for (let i = 0; i < route.length - 1; i++) {
+    const a = route[i], b = route[i + 1], dx = b.x - a.x, dz = b.z - a.z;
+    const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+    best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t) - (a.r + (b.r - a.r) * t));
+  }
+  return best;
+}
+function routeAt(route, d) { // the point d metres along the route, with its direction and width
+  for (let i = 0; i < route.length - 1; i++) {
+    const a = route[i], b = route[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (d <= len) { const t = d / len; return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, r: a.r + (b.r - a.r) * t, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len }; }
+    d -= len;
+  }
+  return null;
+}
+const bankCells = [], lowCells = [], trackCells = []; // 2 m squares: hedgebank, low wall, dirt track
+for (let x = -253; x < 3; x += 2) for (let z = -243; z < -35; z += 2) {
+  const d = lanesDist(x, z), street = z < VILLAGE.z + ARM && Math.abs(x - VILLAGE.x) < 14;
+  if (d < -1.2) trackCells.push({ x, z });
+  else if (!street && d >= 0 && d < 2.9) (GATES.some(g => Math.hypot(x - g.x, z - g.z) < 6) ? lowCells : bankCells).push({ x, z });
+}
+for (const side of [-1, 1]) {
+  for (let d = 7; d <= 15; d += 2) bankCells.push({ x: VILLAGE.x + side * d, z: VILLAGE.z + ARM + 1 });                // the lane narrows into the village street
+  for (let d = ARM; d <= ARM_FAR; d += 2) { bankCells.push({ x: VILLAGE.x + d, z: VILLAGE.z + side * 13 }); bankCells.push({ x: VILLAGE.x + side * 13, z: VILLAGE.z - d }); }
+  for (let d = 0; d <= 12; d += 2) { bankCells.push({ x: VILLAGE.x + ARM_FAR, z: VILLAGE.z + side * d }); bankCells.push({ x: VILLAGE.x + side * d, z: VILLAGE.z - ARM_FAR }); }
+}
+const inStreet = (x, z) => { const a = Math.abs(x - VILLAGE.x), b = Math.abs(z - VILLAGE.z); return Math.min(a, b) < 16 && Math.max(a, b) < ARM_FAR + 4; };
+function hedgeInWay(h) { // the old field hedges make way for the lane, the streets and the views from the gates
+  if (GATES.some(g => Math.hypot(h.x - g.x, h.z - g.z) < 55)) return true;
+  for (let k = -h.len / 2; k <= h.len / 2; k += 3) { const x = h.ax ? h.x + k : h.x, z = h.ax ? h.z : h.z + k; if (inStreet(x, z) || lanesDist(x, z) < 6) return true; }
+  return false;
+}
 // hedgerows and the trees growing in them
 const hedges = [], trees = [];
 const hedgeBlocked = (x, z) => inWater(x, z) || Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 170 || Math.hypot(x - DZ.x, z - DZ.z) < 50;
@@ -1187,6 +1262,8 @@ for (let i = 0; i < xs.length; i++) for (let j = 0; j < zs.length - 1; j++) { //
   const x = xs[i], z = (zs[j] + zs[j + 1]) / 2, len = zs[j + 1] - zs[j] - 7;
   if (Math.random() < 0.82 && !hedgeBlocked(x, z) && !(zs[j] < VILLAGE.z && zs[j + 1] > VILLAGE.z)) hedges.push({ x, z, len, ax: false });
 }
+{ const keep = hedges.filter(h => !hedgeInWay(h)); hedges.length = 0; hedges.push(...keep); }
+bankCells.forEach((c, i) => { if (i % 9 === 4) { const r = rand(2.6, 4); trees.push({ x: c.x, z: c.z, r, top: rand(9, 15) }); } }); // tall trees standing on the banks
 for (const h of hedges) for (let k = -h.len / 2; k < h.len / 2; k += 12) {
   if (Math.random() > 0.18 * DETAIL) continue;
   const x = h.ax ? h.x + k : h.x + rand(-1, 1), z = h.ax ? h.z + rand(-1, 1) : h.z + k;
@@ -1201,6 +1278,9 @@ for (const h of hedges) for (let k = -h.len / 2; k < h.len / 2; k += 12) {
   const tm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#1b2816', flatShading: true }), trees.length);
   trees.forEach((t, i) => tm.setMatrixAt(i, m.compose(V(t.x, t.top - t.r, t.z), q, V(t.r, t.r * 1.15, t.r))));
   scene.add(tm);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.32, 1, 6), lambert('#2a2219'), trees.length);
+  trees.forEach((t, i) => trunks.setMatrixAt(i, m.compose(V(t.x, (t.top - t.r) / 2, t.z), q, V(1, t.top - t.r, 1))));
+  scene.add(trunks);
 }
 // village: stone houses along the crossroads and a church with a tall steeple
 const houses = [];
@@ -1892,7 +1972,7 @@ addEventListener('keydown', e => {
   initAudio();
   keys[e.code] = true;
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
-  if (e.code === 'KeyE' && phase === 'foot' && mapMode === 'beach') { if (!e.repeat) useAction(); }
+  if (e.code === 'KeyE' && phase === 'foot' && mapMode !== 'normandy') { if (!e.repeat) useAction(); }
   else if ((e.code === 'Space' || e.code === 'KeyE') && !e.repeat) action();
   if (e.code === 'Enter' && phase === 'plane') skipAhead();
   if (e.code === 'Enter' && phase === 'boat') skipBoat();
@@ -1929,7 +2009,7 @@ const player = { pos: V(), vel: V(), heading: 0, hp: 100, lit: 0, litDir: V(), w
 const cabinView = { pos: V(), yaw: 0 };
 const qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler(0, 0, 0, 'YXZ');
 let best = 0; try { best = +localStorage.getItem('ww2-dday-para-best') || 0; } catch (e) {}
-function showBest() { $('bestLine').textContent = [best ? `Part 1 best: ${best.toLocaleString()}` : '', bestBeach ? `Part 2 best: ${bestBeach.toLocaleString()}` : ''].filter(Boolean).join(' · '); }
+function showBest() { $('bestLine').textContent = [best ? `Part 1 best: ${best.toLocaleString()}` : '', bestManor ? `Part 2 best: ${bestManor.toLocaleString()}` : '', bestBeach ? `Part 3 best: ${bestBeach.toLocaleString()}` : ''].filter(Boolean).join(' · '); }
 setTimeout(showBest, 0); // after Part 2's best score is loaded
 const isPlaying = () => ['plane', 'fall', 'chute', 'struggle', 'landed', 'foot', 'footDead', 'boat', 'over', 'under', 'beachDead'].includes(phase);
 function show(id) { for (const s of ['menu', 'pause', 'end']) { $(s).classList.toggle('hide', s !== id); $(s).firstElementChild.scrollTop = 0; } }
@@ -2246,8 +2326,9 @@ function updateLanded(dt) {
   const y = 0.45 + Math.min(1, player.standT / 1.2) * 1.2;
   camera.position.set(player.pos.x, y, player.pos.z);
   camera.rotation.set(look.pitch, player.heading + look.yaw, 0);
+  if (player.standT > 2.3) { $('fade').style.transition = 'opacity .6s'; $('fade').style.opacity = 1; }
   if (player.standT > 3) { // on your feet: now find your squad
-    foot.startPos.copy(player.pos); foot.startYaw = player.heading + look.yaw; foot.pitch = 0;
+    foot.startPos.set(LANE_START.x, 0, LANE_START.z); foot.startYaw = LANE_START.yaw; foot.pitch = 0; // you've crept over to the lane that leads to the village
     foot.jumpScore = jumpScore(); foot.score = 0; foot.kills = 0; foot.shots = foot.hits = 0; foot.found = 0;
     startGround('gather');
   }
@@ -2289,10 +2370,11 @@ function endMission() {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function restartGame() { if (mapMode === 'beach') { show(null); startBeach(prevPhase === 'foot' || prevPhase === 'footDead' ? foot.checkpoint : 'boat'); return; } if (prevPhase === 'foot' || prevPhase === 'footDead') { show(null); retryCheckpoint(); } else startMission(); }
+function restartGame() { if (mapMode === 'manor') { show(null); startManor(foot.checkpoint); return; } if (mapMode === 'beach') { show(null); startBeach(prevPhase === 'foot' || prevPhase === 'footDead' ? foot.checkpoint : 'boat'); return; } if (prevPhase === 'foot' || prevPhase === 'footDead') { show(null); retryCheckpoint(); } else startMission(); }
 function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); leaveBeach(); clearSoldiers(); hideFootUI(); applyDawn(0); camera.fov = 70; camera.updateProjectionMatrix(); phase = 'menu'; $('hud').classList.add('hide'); actBtn.classList.remove('show'); setSound(0, 0); $('fade').style.opacity = 0; $('water').style.opacity = 0; show('menu'); }
 $('startBtn').onclick = startMission;
-$('againBtn').onclick = () => lastPart === 'beach' ? startBeach('boat') : startMission();
+$('manorBtn').onclick = () => startManor('manor');
+$('againBtn').onclick = () => lastPart === 'manor' ? startManor('manor') : lastPart === 'beach' ? startBeach('boat') : startMission();
 $('beachBtn').onclick = () => startBeach('boat');
 $('restartBtn').onclick = restartGame;
 $('groundBtn').onclick = startOnGround;
@@ -2325,6 +2407,8 @@ for (const h of hedges) gridRect(h.x, h.z, h.ax ? h.len / 2 : 1.1, h.ax ? 1.1 : 
 for (const h of houses) gridRect(h.x, h.z, h.hw, h.hd, 1);
 gridRect(CHURCH.x, CHURCH.z, CHURCH.w / 2, CHURCH.d / 2, 1);
 gridRect(STEEPLE.x, STEEPLE.z, STEEPLE.w / 2, STEEPLE.w / 2, 1);
+for (const c of bankCells) gridRect(c.x, c.z, 0.5, 0.5, 1);
+for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);
 const blocked = (x, z, r = 0.35) => gridAt(x - r, z - r) || gridAt(x + r, z - r) || gridAt(x - r, z + r) || gridAt(x + r, z + r);
 function los(ax, az, bx, bz) { // can you see from a to b, or is a hedge or wall in the way?
   const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.5);
@@ -2339,6 +2423,87 @@ function openSpot(cx, cz, rMin, rMax) { // a random open, dry spot in a ring aro
   return V(cx + rMin, 0, cz);
 }
 
+/* =====================================================================
+   ROUTES: walls, trenches and foxholes that turn open ground into a few
+   hidden ways through. Each map lists its own (search for "routeKit(").
+   Short ways are held by more Germans; the long ways round by fewer.
+   ===================================================================== */
+function polyDist(pts, x, z) { // how far from a line of points, and how far along it
+  let best = 1e9, at = 0, along = 0, end = false;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz) || 1, t = ((x - ax) * dx + (z - az) * dz) / (len * len), k = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(x - ax - dx * k, z - az - dz * k);
+    if (d < best) { best = d; at = along + k * len; end = (i === 0 && t < 0) || (i === pts.length - 2 && t > 1); }
+    along += len;
+  }
+  return { d: best, at, end };
+}
+function routeKit(group, o = {}) {
+  const cs = GRID.cs, low = o.low || 3, keep = o.keep || [], yAt = o.y || (() => 0), snow = o.snow, earth = o.earth || '#4a3e2e', grass = o.grass || '#2f3b22', stone = o.stone || '#6a635a';
+  const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallParts = [], cells = [], floor = new Set();
+  const idx = (x, z) => { const i = Math.floor((x - GRID.x0) / cs), j = Math.floor((z - GRID.z0) / cs); return i < 0 || j < 0 || i >= GRID.nx || j >= GRID.nz ? -1 : j * GRID.nx + i; };
+  const cx = k => GRID.x0 + (k % GRID.nx + 0.5) * cs, cz = k => GRID.z0 + (Math.floor(k / GRID.nx) + 0.5) * cs;
+  const near = (x, z, r) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < (kr || r));
+  const mark = (k, v) => { if (k < 0 || floor.has(k) || GRID.a[k]) return false; GRID.a[k] = v; cells.push([k, v]); return true; };
+  const dome = (r, h) => new THREE.SphereGeometry(1, 6, 2, rand(0, 6), Math.PI * 2, 0, Math.PI / 2).scale(r, h, r); // half a rough ball: cheap to draw
+  const mound = (x, z, h, r) => { const px = x + rand(-0.12, 0.12), pz = z + rand(-0.12, 0.12), y = yAt(x, z) - 0.05; parts.push([tf(dome(r, h), px, y, pz), pick([earth, earth, earth2])]); if (snow) parts.push([tf(new THREE.ConeGeometry(r * 0.8, h * 0.45, 5, 1, true), px, y + h * 0.86, pz), '#dfe3e8']); };
+  const api = {
+    trench(pts) { trenches.push(pts); return api; },                       // a zigzag trench: earth banked up on both sides, with ways out
+    hole(x, z, face = -1) { holes.push([x, z, face]); return api; },       // a foxhole; face -1 = the bank is to the north (-z), 1 = to the south
+    wall(kind, ...pts) { walls.push([kind, pts]); return api; },           // tall: you can't see past it. hedge, ruin, bank, pines
+    done() {
+      const T = cs === 1 ? [1.25, 2.4] : [1.7, 3.6], all = cb => { for (let k = 0; k < GRID.a.length; k++) cb(k); };
+      for (const pts of trenches) {
+        const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]), list = [];
+        for (let x = Math.min(...xs) - 4; x <= Math.max(...xs) + 4; x += cs) for (let z = Math.min(...zs) - 4; z <= Math.max(...zs) + 4; z += cs) { const k = idx(x, z); if (k < 0) continue; const p = polyDist(pts, cx(k), cz(k)); if (p.d < T[1]) list.push([k, p]); }
+        for (const [k, p] of list) if (p.d < T[0]) { floor.add(k); if (!GRID.a[k]) parts.push([tf(new THREE.BoxGeometry(cs * 1.02, 0.05, cs * 1.02), cx(k), yAt(cx(k), cz(k)) + 0.03, cz(k)), '#2a231a']); }
+        pts.list = list;
+      }
+      for (const [x, z] of holes) floor.add(idx(x, z));
+      for (const pts of trenches) for (const [k, p] of pts.list) {
+        const x = cx(k), z = cz(k); if (p.d < T[0] || p.end || near(x, z, 1.8)) continue;
+        const side = Math.floor(p.at / 13) % 2, s = (p.at % 13); if (s < 2.4 && p.at > 3 && ((x + z * 3) % 2 < 1 || cs === 1) && (side ? x : -x) > (side ? 1 : -1) * pts.reduce((a, q) => a + q[0], 0) / pts.length) continue; // a way out
+        if (mark(k, low)) { mound(x, z, 1.12, cs === 1 ? 0.82 : 1.35); }
+      }
+      for (const [x, z, f] of holes) {
+        parts.push([tf(new THREE.CircleGeometry(0.85, 10).rotateX(-Math.PI / 2), x, yAt(x, z) + 0.05, z), '#1a150f']);
+        for (const [dx, dz] of [[-1, f], [0, f], [1, f], [-1, 0], [1, 0]]) { const k = idx(x + dx * cs, z + dz * cs); if (k >= 0 && !near(cx(k), cz(k), 1.2) && mark(k, low)) mound(cx(k), cz(k), 0.95, cs === 1 ? 0.78 : 1.25); }
+      }
+      for (const [kind, pts] of walls) for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, yaw = Math.atan2(ux, uz);
+        for (let d = 0; d <= len; d += 0.45) for (const w of kind === 'ruin' ? [0] : [-0.45, 0.45]) { const x = ax + ux * d - uz * w, z = az + uz * d + ux * w; if (!near(x, z, 1.8)) mark(idx(x, z), 1); }
+        const step = kind === 'ruin' ? 2 : 1.5;
+        for (let d = step / 2; d < len; d += step) {
+          const x = ax + ux * d, z = az + uz * d, y = yAt(x, z); if (near(x, z, 1.8)) continue;
+          if (kind === 'ruin') { // a jagged bit of house wall, some with an empty window
+            const h = rand(2.3, 4.4), c = pick([stone, stone, '#5b544c']);
+            if (h > 3.5 && Math.random() < 0.5) tallParts.push([tf(new THREE.BoxGeometry(0.75, 1.9, 2.04), x, y + 0.95, z, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 1.9, 0.6), x - ux * 0.72, y + 1.9 + (h - 1.9) / 2, z - uz * 0.72, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 3, 2.04), x, y + 3 + (h - 3) / 2, z, 0, yaw, 0), c]);
+            else tallParts.push([tf(new THREE.BoxGeometry(0.75, h, 2.04), x, y + h / 2, z, 0, yaw, 0), c]);
+            if (Math.random() < 0.6) tallParts.push([tf(new THREE.DodecahedronGeometry(rand(0.4, 0.8), 0), x + rand(-0.6, 0.6), y + 0.15, z + rand(-0.6, 0.6), 0, rand(0, 3), 0, 1.3, 0.6, 1), c]);
+            if (snow) tallParts.push([tf(new THREE.BoxGeometry(0.85, 0.12, 2.06), x, y + h + 0.05, z, 0, yaw, 0), '#e4e6ea']);
+          } else if (kind === 'pines') { // young firs growing close together, with brush under them
+            const h = rand(4, 7);
+            tallParts.push([tf(new THREE.CylinderGeometry(0.1, 0.16, h, 5), x, y + h / 2, z), '#3e3228'], [tf(dome(1.25, 2), x, y, z), '#2a3524']);
+            for (let k = 0; k < 3; k++) { const r = 1.5 - k * 0.38, yy = y + h * (0.38 + k * 0.22), ch = h * 0.34; tallParts.push([tf(new THREE.ConeGeometry(r, ch, 6), x, yy, z, 0, rand(0, 3), 0), '#24321f']); if (snow) tallParts.push([tf(new THREE.ConeGeometry(r * 0.78, ch * 0.45, 6), x, yy + ch * 0.18, z), '#e2e6ea']); }
+          } else { // hedge or bank: earth below, bushes (or rough grass) on top
+            const c = kind === 'bank' ? earth : grass, r = rand(1, 1.3);
+            tallParts.push([tf(dome(1.4, 1.5), x, y, z), earth], [tf(new THREE.IcosahedronGeometry(1, 0), x + rand(-0.25, 0.25), y + 1.5, z + rand(-0.25, 0.25), rand(0, 3), rand(0, 3), 0, r * 1.12, kind === 'bank' ? 0.8 : 1.25, r * 1.12), c]);
+            if (snow) tallParts.push([tf(new THREE.DodecahedronGeometry(1, 0), x, y + 2.3, z, 0, rand(0, 3), 0, r * 0.8, 0.35, r * 0.8), '#e2e6ea']);
+          }
+        }
+      }
+      const solid = list => { const m = new THREE.Mesh(mergeColored(list), tColorMat); group.add(m); return m; };
+      if (parts.length) api.lowMesh = solid(parts); if (tallParts.length) api.tallMesh = solid(tallParts);
+      return api;
+    },
+    flatten(on) { // shelled flat (or standing again): the tall walls become knee-high rubble you can shoot over
+      if (api.tallMesh) api.tallMesh.scale.y = on ? 0.3 : 1;
+      for (const [k, v] of cells) if (v === 1) o.grid.a[k] = on ? low : 1;
+    },
+  };
+  return api;
+}
+
 /* ---------- Machine-gun nest at the crossroads ---------- */
 const MG_NEST = { x: VX, z: VZ + 12 };
 {
@@ -2351,6 +2516,187 @@ const MG_NEST = { x: VX, z: VZ + 12 };
   scene.add(new THREE.Mesh(mergeGeos(bags), lambert('#7a6e52')));
   const mg = mergeColored([[tf(new THREE.BoxGeometry(0.09, 0.1, 0.75), 0, 0, 0), '#1e1f1c'], [tf(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6).rotateX(Math.PI / 2), 0, 0.01, 0.6), '#1e1f1c'], [tf(new THREE.BoxGeometry(0.06, 0.08, 0.3), 0, -0.02, -0.5), '#4e3220']]);
   const m = new THREE.Mesh(mg, tColorMat); m.position.set(MG_NEST.x, 0.98, MG_NEST.z + 1.9); scene.add(m);
+}
+
+/* ---------- Things to hide behind ----------
+   Every piece fills whole 2 m squares of the blocking map, so what you see is what stops you.
+   Tall pieces (1) hide you completely; low ones (2) protect you while you crouch behind them. */
+const COVER_TALL = { tank: 1, truck: 1, hay: 1, glider: 1 };
+const COVER_SIZE = { tank: [2, 4], truck: [1, 3], hay: [1, 1], glider: [1, 4], bags: [2, 1], stone: [2, 1], logs: [2, 1], crates: [1, 1], cart: [1, 2], berm: [2, 1] };
+/* ---------- Your own 3D models ----------
+   Each big object registers a holder with its built-in shape. When a model file turns up, it's sized to fit and swapped in. */
+const modelSpots = [], modelReady = {}, modelNotes = [];
+function modelSpot(kind, holder) { modelSpots.push({ kind, holder }); if (modelReady[kind]) swapModel(modelSpots[modelSpots.length - 1]); return holder; }
+function swapModel(spot) {
+  for (const c of spot.holder.children) c.visible = false;
+  const m = modelReady[spot.kind].clone(true); m.userData.ownModel = true; spot.holder.add(m);
+}
+function fitModel(gltf, set) { // size it to 'length', stand it on the ground, point its long side along z, and give it plain materials that match the game
+  const root = gltf.scene, wrap = new THREE.Group(), turned = new THREE.Group(); let tris = 0;
+  root.updateMatrixWorld(true);
+  const drop = [];
+  root.traverse(o => {
+    if (o.isLight || o.isCamera) { drop.push(o); return; }
+    if (!o.isMesh) return;
+    const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const plain = m => { if (m.map) m.map.encoding = THREE.LinearEncoding; return new THREE.MeshLambertMaterial({ map: m.map || null, color: m.map ? '#ffffff' : m.color ? m.color.clone() : '#6a6a5a', vertexColors: !!g.attributes.color, side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest || 0 }); };
+    o.material = Array.isArray(o.material) ? o.material.map(plain) : plain(o.material); o.userData.painted = true;
+  });
+  for (const o of drop) o.parent.remove(o);
+  let b = new THREE.Box3().setFromObject(root), size = b.getSize(V());
+  if (!(Math.max(size.x, size.z) > 0)) throw new Error('empty model');
+  turned.add(root); turned.rotation.y = (size.x > size.z ? Math.PI / 2 : 0) + set.turn * Math.PI / 180;
+  wrap.add(turned); wrap.updateMatrixWorld(true);
+  const k = set.length / Math.max(size.x, size.z); wrap.scale.setScalar(k); wrap.updateMatrixWorld(true);
+  b = new THREE.Box3().setFromObject(wrap); const mid = b.getCenter(V());
+  wrap.position.set(-mid.x, -b.min.y + set.lift, -mid.z);
+  const out = new THREE.Group(); out.add(wrap); out.userData.tris = Math.round(tris); return out;
+}
+function loadModels() {
+  const M = CONFIG.models, kinds = Object.keys(M).filter(k => M[k] && M[k].file);
+  const note = (text) => { modelNotes.push(text); const el = $('modelLine'); if (el) { el.textContent = modelNotes.join(' · '); el.classList.remove('hide'); } };
+  Promise.all(kinds.map(k => fetch(M.folder + M[k].file).then(r => r.ok ? r.arrayBuffer() : null).then(buf => buf && { k, buf }).catch(() => null))).then(found => {
+    found = found.filter(Boolean); if (!found.length) return;
+    const tag = document.createElement('script'); tag.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';
+    tag.onerror = () => note("3D models: the loader couldn't be reached");
+    tag.onload = () => { for (const { k, buf } of found) {
+      const bad = e => { console.warn(M[k].file, e); note(`${M[k].file}: couldn't be read, using the built-in shape`); };
+      try { new THREE.GLTFLoader().parse(buf, M.folder, gltf => {
+        try { modelReady[k] = fitModel(gltf, M[k]); } catch (e) { bad(e); return; }
+        for (const sp of modelSpots) if (sp.kind === k) swapModel(sp);
+        const t = modelReady[k].userData.tris; note(`${M[k].file} loaded (${t.toLocaleString()} triangles${t > M.heavy ? ', may be slow on a phone' : ''})`);
+      }, bad); } catch (e) { bad(e); }
+    } };
+    document.head.appendChild(tag);
+  });
+}
+function coverParts(kind, w, d) { // [shape, colour] pieces around (0, 0, 0); w and d in metres
+  const B = (bw, bh, bd, x, y, z, c, rx = 0, ry = 0, rz = 0) => [tf(new THREE.BoxGeometry(bw, bh, bd), x, y, z, rx, ry, rz), c];
+  const C = (r, len, x, y, z, c, turn = 'x') => [turn === 'x' ? tf(new THREE.CylinderGeometry(r, r, len, 9), x, y, z, 0, 0, Math.PI / 2) : tf(new THREE.CylinderGeometry(r, r, len, 9), x, y, z, Math.PI / 2, 0, 0), c];
+  const L = [], along = w >= d, n = Math.max(w, d);
+  if (kind === 'bags') {
+    for (let row = 0; row < 3; row++) for (let k = row * 0.4; k < n - 0.7; k += 0.86) { const u = k - n / 2 + 0.45, g = row % 2 ? '#8a7d5e' : '#7a6e52'; L.push(along ? B(0.82, 0.32, 0.72, u, 0.17 + row * 0.3, rand(-0.05, 0.05), g, 0, rand(-0.08, 0.08)) : B(0.72, 0.32, 0.82, rand(-0.05, 0.05), 0.17 + row * 0.3, u, g, 0, rand(-0.08, 0.08))); }
+  } else if (kind === 'stone') {
+    for (let k = 0; k < n - 0.1; k += 0.5) { const u = k - n / 2 + 0.25, h = rand(0.75, 1.1), g = pick(['#6f6b60', '#7d786a', '#635f56']); L.push(along ? B(0.52, h, 0.8, u, h / 2, 0, g) : B(0.8, h, 0.52, 0, h / 2, u, g)); }
+  } else if (kind === 'logs') {
+    for (const [o, y] of [[-0.45, 0.24], [0, 0.24], [0.45, 0.24], [-0.22, 0.62], [0.22, 0.62], [0, 0.98]]) L.push(along ? C(0.23, n - 0.3, 0, y, o, '#4d3b29') : C(0.23, n - 0.3, o, y, 0, '#4d3b29', 'z'));
+  } else if (kind === 'crates') {
+    L.push(B(1.1, 0.8, 1.1, -0.2, 0.4, 0.1, '#5b5134', 0, 0.2), B(0.7, 0.6, 0.7, 0.55, 0.3, -0.45, '#4c5234', 0, -0.3), B(0.8, 0.45, 0.6, -0.2, 1.02, 0.1, '#4c5234', 0, 0.5));
+  } else if (kind === 'cart') {
+    L.push(B(1.5, 0.16, 3, 0, 0.75, 0, '#584733'), B(0.1, 0.5, 3, -0.7, 1.05, 0, '#4a3a29'), B(0.1, 0.5, 3, 0.7, 1.05, 0, '#4a3a29'), B(1.2, 0.5, 2.6, 0, 1.05, 0, '#8d7c46'));
+    for (const x of [-0.85, 0.85]) for (const z of [-0.8, 0.9]) L.push(C(0.55, 0.1, x, 0.55, z, '#3a2d20'));
+  } else if (kind === 'hay') {
+    L.push([tf(new THREE.SphereGeometry(1.35, 9, 6), 0, 0.9, 0, 0, 0, 0, 1, 1.35, 1), '#8d7c46'], [tf(new THREE.ConeGeometry(1.1, 1.3, 9), 0, 2.5, 0), '#80703f']);
+  } else if (kind === 'berm') { // sand thrown up round a shell crater
+    for (let k = 0; k < 9; k++) { const a = k / 8 * Math.PI, r = 1.9; L.push([tf(new THREE.IcosahedronGeometry(0.75, 1), Math.cos(a) * r, 0.18, 0.6 - Math.sin(a) * 1.1, 0, k, 0, 1, rand(0.75, 1.05), 1), k % 2 ? '#94886a' : '#887c60']); }
+    L.push([tf(new THREE.CircleGeometry(1.7, 12), 0, 0.05, 1.2, -Math.PI / 2), '#6b6049']);
+  } else if (kind === 'tank') { // a knocked-out Sherman
+    const o = '#3c4232', k = '#24261f';
+    L.push(B(2.3, 0.95, 5.6, 0, 1.15, 0, o), B(2.2, 0.75, 1.3, 0, 1.35, -2.6, o, 0.65), B(0.62, 1.05, 6.1, -1.42, 0.62, 0, k), B(0.62, 1.05, 6.1, 1.42, 0.62, 0, k), [tf(new THREE.CylinderGeometry(0.95, 1.15, 0.85, 12), 0, 2.02, -0.3), o], C(0.09, 2.7, 0.1, 2.1, -2.3, k, 'z'), B(0.7, 0.18, 0.7, 0.3, 2.5, 0, k), B(1.6, 0.12, 0.9, 0, 1.68, 2.2, '#4c4a40'));
+    for (const x of [-1.76, 1.76]) for (let z = -2.2; z <= 2.2; z += 0.88) L.push(C(0.34, 0.1, x, 0.42, z, '#33362b'));
+  } else if (kind === 'truck') { // a wrecked German lorry
+    L.push(B(1.9, 0.25, 5.4, 0, 0.85, 0, '#33352f'), B(1.8, 1.25, 1.4, 0, 1.55, -1.2, '#4b4e46'), B(1.4, 0.8, 1.2, 0, 1.3, -2.4, '#454840'), B(1.95, 0.7, 2.9, 0, 1.3, 1.2, '#4b4e46'), B(1.9, 0.9, 2.7, 0, 2.05, 1.2, '#585a48'));
+    for (const x of [-0.9, 0.9]) for (const z of [-2.2, 0.9, 1.9]) L.push(C(0.48, 0.28, x, 0.48, z, '#1d1d1b'));
+  } else if (kind === 'glider') { // an American Waco glider that hit the hedge
+    const o = '#4a5038'; L.push(B(1.7, 1.9, 6.6, 0, 1.15, 0.4, o, 0.03, 0, 0.05), B(1.4, 1.2, 1.4, 0, 0.95, -3.3, '#2c3230', 0.25), B(0.25, 2.2, 1.3, 0, 2.6, 3.3, o), B(7.5, 0.18, 1.7, 3.2, 2.1, -0.8, o, 0, 0.12, -0.3), B(3.2, 0.18, 1.6, -2.3, 2.5, -0.8, o, 0, -0.1, 0.28), B(0.06, 0.7, 0.75, -0.89, 1.5, 0.8, '#d8d5c5'), B(0.06, 0.7, 0.75, 0.89, 1.5, 0.8, '#d8d5c5'));
+  }
+  return L;
+}
+let coverGroup = null; // where replaceable cover (tanks, lorries, gliders) is added
+function placeCover(out, kind, x, z, o = {}) { // snaps to the map's squares and marks them; the shapes collect in 'out'
+  let [nx, nz] = COVER_SIZE[kind]; if (o.turn) [nx, nz] = [nz, nx];
+  const cs = GRID.cs, i0 = Math.round((x - nx * cs / 2 - GRID.x0) / cs), j0 = Math.round((z - nz * cs / 2 - GRID.z0) / cs);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) if (!o.over && gridAt(GRID.x0 + (i0 + i + 0.5) * cs, GRID.z0 + (j0 + j + 0.5) * cs)) return false; // something is there already
+  const cx = GRID.x0 + (i0 + nx / 2) * cs, cz = GRID.z0 + (j0 + nz / 2) * cs, v = COVER_TALL[kind] ? 1 : 2;
+  gridRect(cx, cz, nx * cs / 2 - 0.5, nz * cs / 2 - 0.5, v);
+  const turned = o.turn && (kind === 'tank' || kind === 'truck' || kind === 'glider' || kind === 'cart' || kind === 'berm');
+  const parts = turned ? coverParts(kind, nz * cs, nx * cs) : coverParts(kind, nx * cs, nz * cs), y = o.y || 0;
+  if (coverGroup && CONFIG.models[kind]) {
+    const h = new THREE.Group(); h.position.set(cx, y, cz); if (turned) h.rotation.y = Math.PI / 2;
+    const own = new THREE.Mesh(mergeColored(parts), tColorMat); own.userData.painted = true; h.add(own); coverGroup.add(h); modelSpot(kind, h); return true;
+  }
+  for (const [g, c] of parts) { if (turned) g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2)); g.applyMatrix4(new THREE.Matrix4().makeTranslation(cx, y, cz)); out.push([g, c]); }
+  return true;
+}
+function coverAlong(out, route, from, to, every, kinds, keepClear, yAt) { // cover on alternating sides, so you weave from one piece to the next
+  let k = 0;
+  for (let d = from; d < to; d += every, k++) {
+    const p = routeAt(route, d); if (!p) break;
+    const side = k % 2 ? 1 : -1, off = side * p.r * rand(0.3, 0.5), x = p.x - p.dz * off, z = p.z + p.dx * off, kind = kinds[k % kinds.length];
+    if (keepClear.some(c => Math.hypot(c[0] - x, c[1] - z) < 4)) continue;
+    placeCover(out, kind, x, z, { turn: Math.abs(p.dx) > Math.abs(p.dz), y: yAt ? yAt(x, z) : 0 });
+  }
+}
+function lowCover(from) { // how much of the fire from that side gets past what you're hiding behind (1 = all of it)
+  const dx = from.x - player.pos.x, dz = from.z - player.pos.z, d = Math.hypot(dx, dz) || 1;
+  for (let t = 0.6; t < Math.min(3.2, d - 1); t += 0.4) {
+    const c = gridAt(player.pos.x + dx / d * t, player.pos.z + dz / d * t);
+    if (c === 1) return 0.05;
+    if (c === 2) return foot.crouch ? 0.12 : 0.6;
+  }
+  return 1;
+}
+
+/* ---------- The lane and the village streets ---------- */
+const LANE_MATES = [[-187, -99], [-124, -98], [-101, -139], [-75, -158], [-219, -158], [-170, -207], [-139, -52], [-64, -114], [-14, -170], [-241, -171]];                                          // where your squad is hiding
+const LANE_POSTS = [[-138, -196, 1.4], [-27, -190, 0.4], [-104, -146, -0.9], [-122, -115, -1.2], [-125, -119, -1.2], [-57, -186, -0.5], [-62, -187, -0.4]];                 // German sentries: x, z, which way they look
+const LANE_PATROLS = [[[-206, -148], [-186, -164]], [[-122, -60], [-98, -72]], [[-164, -118], [-147, -112]], [[-97, -145], [-84, -153]]];                                   // German patrols: from, to
+const VILLAGE_GUARDS = [[-7, 32, 0], [7, 47, 0], [-7, 63, 0.3], [9, 8, 0.8], [-9, -8, 2.4], [8, -22, 3]];
+{
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  // hedgebanks: an earth bank with thick bushes on top
+  const banks = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, 1, 2.3), lambert('#2b2a1b'), bankCells.length);
+  const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#22301a', flatShading: true }), bankCells.length * 2);
+  bankCells.forEach((c, i) => {
+    banks.setMatrixAt(i, m4.compose(V(c.x, 0.6, c.z), q.identity(), V(1, 1.2, 1)));
+    for (const k of [0, 1]) { const r = rand(1.25, 1.75); bushes.setMatrixAt(i * 2 + k, m4.compose(V(c.x + rand(-0.4, 0.4), 1.5 + k * 1.1, c.z + rand(-0.4, 0.4)), q.setFromEuler(e.set(rand(0, 3), rand(0, 3), 0)), V(r, r * 0.95, r))); }
+  });
+  banks.frustumCulled = bushes.frustumCulled = false; scene.add(banks, bushes);
+  // the dirt track
+  scene.add(new THREE.Mesh(mergeGeos(trackCells.map(c => tf(new THREE.PlaneGeometry(2.02, 2.02).rotateX(-Math.PI / 2), c.x, 0.05, c.z))), new THREE.MeshLambertMaterial({ color: '#4b4333', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+  // low walls at the gates, and high garden walls joining the houses into streets
+  const stone = [];
+  for (const c of lowCells) stone.push(tf(new THREE.BoxGeometry(2.04, rand(0.85, 1.05), 1.9), c.x, 0.45, c.z));
+  const wall = (x0, z0, x1, z1) => { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = Math.abs(x1 - x0) || 0.7, d = Math.abs(z1 - z0) || 0.7; stone.push(tf(new THREE.BoxGeometry(w, 2.5, d), cx, 1.25, cz), tf(new THREE.BoxGeometry(w + 0.2, 0.18, d + 0.2), cx, 2.55, cz)); gridRect(cx, cz, w / 2, d / 2, 1); };
+  for (const s of [-1, 1]) wall(VX + s * 13, VZ + 13, VX + s * 13, VZ + ARM - 10);         // the street you fight up
+  for (const s of [-1, 1]) wall(VX - 44, VZ + s * 13, VX - 13, VZ + s * 13);          // west (short: it ends at a barricade)
+  wall(VX + 13, VZ + 13, VX + ARM, VZ + 13); wall(VX + 49, VZ - 13, VX + ARM, VZ - 13); // east
+  wall(VX - 13, VZ - ARM, VX - 13, VZ - 13); wall(VX + 13, VZ - ARM, VX + 13, VZ - 36); // north
+  wall(VX + 49, VZ - 36, VX + 49, VZ - 13);                                             // behind the church yard
+  scene.add(new THREE.Mesh(mergeGeos(stone), lambert('#6d685b')));
+
+  const parts = [];
+  for (let k = -12; k <= 12; k += 4) placeCover(parts, k % 8 ? 'crates' : 'cart', VX - 43, VZ + k, { over: true }); // the west barricade
+  gridRect(VX - 43, VZ, 0.9, 13, 2);
+  coverGroup = new THREE.Group(); scene.add(coverGroup); // (hidden and shown with the rest of this map)
+  placeCover(parts, 'glider', -133, -104, { turn: true });
+  for (const [x, z] of [[-126, -113], [-128, -117], [-59, -182], [-64, -183]]) placeCover(parts, 'bags', x, z, { turn: x < -100 }); // the sentries' sandbags
+  const clear = [...LANE_MATES, ...LANE_POSTS, [LANE_START.x, LANE_START.z], [-133, -104]];
+  coverAlong(parts, LANE_NORTH, 16, 225, GC.coverEvery * 1.3, ['logs', 'cart', 'stone', 'hay', 'crates'], clear);
+  coverAlong(parts, LANE_SOUTH, 16, 240, GC.coverEvery * 1.3, ['stone', 'hay', 'logs', 'cart', 'crates'], clear);
+  coverAlong(parts, LANE, 12, 205, GC.coverEvery, ['stone', 'logs', 'hay', 'cart', 'stone', 'crates', 'logs'], clear);
+  // slit trenches and foxholes the Germans dug along the lanes
+  routeKit(scene, { low: 2, keep: clear }).trench([[-222, -132], [-214, -146], [-206, -158], [-190, -164]]).trench([[-60, -104], [-72, -116]]).trench([[-22, -158], [-18, -176]])
+    .hole(-140, -108).hole(-84, -146).hole(-164, -196).hole(-128, -54).hole(-24, -164).done();
+  // the village: carts, rubble and a wrecked lorry up the street, and something to hold the crossroads from
+  const guards = VILLAGE_GUARDS.map(([x, z]) => [VX + x, VZ + z]);
+  for (const [kind, x, z, turn] of [['stone', -4, 104], ['cart', 4, 92], ['logs', -5, 80], ['truck', 3, 70], ['stone', -5, 58], ['crates', 1, 54], ['stone', 5, 43], ['cart', -3, 38], ['bags', -6, 28], ['stone', 5, 25],
+    ['bags', 11, -2, true], ['bags', 10, 4, true], ['bags', -2, -13], ['bags', 4, -13], ['cart', 27, 7], ['stone', 34, -7, true], ['truck', 52, 7, true], ['stone', 72, -7, true], ['hay', 92, 7], ['stone', 7, -32], ['cart', -7, -44], ['logs', 7, -60], ['hay', -7, -84]])
+    if (!guards.some(g => Math.hypot(g[0] - VX - x, g[1] - VZ - z) < 2.6)) placeCover(parts, kind, VX + x, VZ + z, { turn });
+  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));
+
+  // far away: farms, a windmill and poplars out in the fields, so the country looks big from the gates
+  const far = [];
+  const farm = (x, z, turn) => { for (const [dx, dz, w, h, d] of [[0, 0, 18, 6, 8], [15, 9, 8, 5, 16], [-14, 10, 7, 4, 10]]) { far.push([tf(new THREE.BoxGeometry(w, h, d), x + dx, h / 2, z + dz, 0, turn, 0), '#5d584c'], [tf(new THREE.CylinderGeometry(1, 1, 1, 3), x + dx, h + 1.4, z + dz, -Math.PI / 2, turn, Math.PI / 2, 3, w > d ? w : d, d > w ? w * 0.62 : d * 0.62), '#2b292c']); gridRect(x + dx, z + dz, w / 2, d / 2, 1); } };
+  farm(-215, -2, 0); farm(-128, -14, 0.0); farm(-8, -92, 0); farm(-262, -226, 0); farm(40, -190, 0);
+  far.push([tf(new THREE.CylinderGeometry(2.6, 3.6, 14, 10), -196, 7, -216), '#6d685b'], [tf(new THREE.ConeGeometry(3.2, 4, 10), -196, 16, -216), '#2b292c']);
+  for (const a of [0.4, 1.97]) far.push([tf(new THREE.BoxGeometry(19, 1.3, 0.2), -196, 14, -211.5, 0, 0, a), '#3a3228']);
+  for (let k = 0; k < 16; k++) { const x = -300 + k * 22, z = 60 + Math.sin(k) * 14; far.push([tf(new THREE.SphereGeometry(1, 6, 7), x, 11, z, 0, 0, 0, 2, 11, 2), '#1b2816']); }
+  scene.add(new THREE.Mesh(mergeColored(far), tColorMat));
+}
+function lightFarms() { // two of the farms are burning
+  for (const [x, z] of [[-124, -12], [40, -188]]) if (!groundFires.some(f => Math.hypot(f.p.x - x, f.p.z - z) < 2)) addGroundFire(x, 6, z, 6, null);
 }
 
 /* ---------- Soldiers: your squad and the Germans ---------- */
@@ -2424,7 +2770,7 @@ function inView(p) { T5.copy(p).setY(1.2).project(camera); return T5.z < 1 && Ma
 let germanLineT = 0, flareCool = 0;
 function germanShout(text) { if (germanLineT <= 0) { germanLineT = 6; callout(text, true, 'German soldier'); } }
 function playerLit() {
-  if (mapMode === 'beach') return true; // broad daylight
+  if (mapMode !== 'normandy') return true; // broad daylight
   if (mt - foot.lastShot < 1.5) return true; // your muzzle flash gives you away
   if (flare.t > 0 && Math.hypot(flare.pos.x - player.pos.x, flare.pos.z - player.pos.z) < 260) return true;
   for (const f of groundFires) if (f.p.distanceTo(T5.set(player.pos.x, f.p.y, player.pos.z)) < 30) return true;
@@ -2434,6 +2780,7 @@ function canSeePlayer(s) {
   if (phase !== 'foot') return false;
   const dx = player.pos.x - s.pos.x, dz = player.pos.z - s.pos.z, d = Math.hypot(dx, dz);
   let range = (playerLit() ? GC.enemySightLit : GC.enemySightDark) * (foot.crouch ? 0.65 : 1) * (foot.speedNow > 4.5 ? 1.25 : 1) * (s.alerted ? 1.6 : 1);
+  if (!s.alerted && foot.crouch && lowCover(s.pos) < 1) range *= 0.5; // crouched behind something, you're hard to spot
   if (d > range) return false;
   if (!s.alerted && d > 10) { const a = Math.atan2(dx, dz) - s.yaw; if (Math.cos(a) < 0.35) return false; } // not looking your way
   return los(s.pos.x, s.pos.z, player.pos.x, player.pos.z);
@@ -2442,7 +2789,7 @@ function alertGerman(s) {
   if (s.alerted) return;
   s.alerted = true; s.fireT = rand(0.8, 1.8);
   germanShout(pick(['Achtung! Amerikaner!', 'Da drüben! Fallschirmjäger!', 'Alarm! Alarm!', 'Feuer! Feuer!']));
-  if (flareCool <= 0 && mapMode !== 'beach') fireFlare(s.pos.x, s.pos.z);
+  if (flareCool <= 0 && mapMode === 'normandy') fireFlare(s.pos.x, s.pos.z);
   for (const o of soldiers) if (o.de && o.alive && o !== s && o.pos.distanceTo(s.pos) < 45) { o.alerted = true; o.fireT = Math.max(o.fireT, rand(0.8, 2)); }
 }
 function thinkGerman(s) {
@@ -2474,7 +2821,7 @@ function soldierShot(s, t, mg) {
   if (s.de) noiseAt(mg ? 0.05 : 0.3, mg ? 'bandpass' : 'lowpass', mg ? 850 : 650, mg ? 0.5 : 0.8, m); else sndGarandAt(m);
   let hit = false;
   if (t === 'P' && phase === 'foot') {
-    const chance = (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * (mapMode === 'beach' ? coverFactor(s.pos) : 1); // on the beach, the shingle and steel obstacles give cover
+    const chance = (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * (mapMode === 'beach' ? coverFactor(s.pos) : lowCover(s.pos)); // walls, carts, sandbags and wrecks give cover
     if (Math.random() < chance) { hit = true; hitPlayerFoot(GC.enemyDamage * (mg ? 0.7 : 1), s.pos); }
     else if (d < 90 && Math.random() < 0.55) sndCrack();
   } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
@@ -2716,29 +3063,22 @@ function startGround(stage) {
   const village = () => {
     addSoldier(true, 'mg', MG_NEST.x, MG_NEST.z - 0.8, { yaw: 0 });
     addSoldier(true, 'defend', MG_NEST.x + 1.1, MG_NEST.z - 1.4, { yaw: 0.2 });
-    for (const [dx, dz, y] of [[-7, 32, 0], [7, 47, 0], [-7, 63, 0.3], [9, 8, 0.8], [-9, -8, 2.4], [8, -22, 3]])
+    for (const [dx, dz, y] of VILLAGE_GUARDS)
       addSoldier(true, 'defend', VX + dx, VZ + dz, { yaw: y });
     addSoldier(true, 'defend', CHURCH.x - 4, CHURCH.z + 11, { yaw: 0.6 });
   };
   if (stage === 'gather') {
     player.pos.copy(foot.startPos); foot.yaw = foot.startYaw; foot.found = 0;
-    names.forEach(([name, line], k) => {
-      const p = openSpot(player.pos.x, player.pos.z, 45 + k * 25, 80 + k * 35);
-      addSoldier(false, 'hide', p.x, p.z, { name, line, crouch: true });
-    });
-    for (let k = 0; k < 2; k++) { // German patrols walking the fields
-      const p = openSpot(player.pos.x, player.pos.z, 90, 190);
-      let q = null;
-      for (let n = 0; n < 40 && !q; n++) { const c = openSpot(p.x, p.z, 25, 50); if (los(p.x, p.z, c.x, c.z)) q = c; }
-      q = q || p.clone();
-      for (let m = 0; m < 2; m++) addSoldier(true, 'patrol', p.x + m * 2, p.z + m * 1.5, { wps: [p.clone().add(T1.set(m * 2, 0, m * 1.5)), q.clone().add(T1.set(m * 2, 0, m * 1.5))] });
-    }
+    lightFarms();
+    [...names, ['Pvt. Lindqvist', 'Hell of a night to be lost.'], ['Pfc. Moretti', "Been sitting in this hedge an hour. Lead on."], ['Pvt. Tanner', 'Heard you a mile off. Good thing it was me.'], ['Pvt. Abel', 'My leg bag tore loose. Still got my rifle.'], ['Cpl. Finch', 'There are Krauts on the short lane. Lots of them.'], ['Pvt. Oakes', 'Nothing down here but me and the cows.']].forEach(([name, line], k) => addSoldier(false, 'hide', LANE_MATES[k][0], LANE_MATES[k][1], { name, line, crouch: true }));
+    for (const [p, q] of LANE_PATROLS) for (let m = 0; m < 2; m++) addSoldier(true, 'patrol', p[0] + m * 1.6, p[1] + m, { wps: [V(p[0] + m * 1.6, 0, p[1] + m), V(q[0] + m * 1.6, 0, q[1] + m)] });
+    for (const [x, z, yaw] of LANE_POSTS) addSoldier(true, 'defend', x, z, { yaw });
     village();
     setObjective(`Find your squad (0/${GC.squadNeeded}). ${usingMouse ? 'Press Q to click' : 'Tap CRICKET to click'} your cricket, then listen for an answer`);
-    msg('Find your squad', 3);
+    msg('Find a way through the hedgerows, and find your squad', 3.5);
     $('hint').textContent = usingMouse ? 'WASD move · mouse look (click to grab the mouse) · click shoot · right-click aim · R reload · G grenade · Q cricket · C crouch · Shift run' : 'Left side: move · right side: look · buttons to shoot, aim and click your cricket';
   } else {
-    const start = stage === 'assault' ? V(VX + 2, 0, VZ + 190) : V(VX - 3, 0, VZ + 3);
+    const start = stage === 'assault' ? V(VX - 1, 0, VZ + 134) : V(VX - 3, 0, VZ + 3);
     player.pos.copy(start); foot.yaw = 0; foot.found = 4;
     names.forEach(([name, line], k) => {
       const s = addSoldier(false, stage === 'hold' ? 'hold' : 'follow', start.x - 3 + k * 2, start.z + 4 + (k % 2) * 2, { name, line, yaw: Math.PI });
@@ -2755,7 +3095,7 @@ function nextStage() {
   if (foot.stage === 'gather') {
     foot.stage = 'assault'; foot.stageT = 0; foot.checkpoint = 'assault';
     const sarge = soldiers.find(s => s.found && s.name.startsWith('Sgt')) || soldiers.find(s => s.found);
-    callout("That's enough of us. Our objective is the crossroads in that village. Let's move!", true, sarge ? sarge.name : 'Squad');
+    callout("That's enough of us. Our objective is the crossroads in that village. Pick a lane. The short one's crawling with Krauts!", true, sarge ? sarge.name : 'Squad');
     msg('Take the crossroads', 3); setObjective('Take the crossroads in the village');
   } else if (foot.stage === 'assault') {
     foot.stage = 'hold'; foot.stageT = 0; foot.checkpoint = 'hold'; foot.score += GC.scoring.crossroads;
@@ -2835,14 +3175,15 @@ function reload() {
 }
 function cricket() {
   if (mt - foot.lastClick < 0.8) return;
-  foot.lastClick = mt; sndCricket();
+  foot.lastClick = mt; sndCricket(); const hear = [];
   for (const s of soldiers) if (!s.de && !s.found && s.alive) {
     const d = Math.hypot(player.pos.x - s.pos.x, player.pos.z - s.pos.z);
-    if (d < GC.cricketRange) s.replyT = 0.8 + d / 300;
+    if (d < GC.cricketRange) hear.push([d, s]);
   }
+  hear.sort((a, b) => a[0] - b[0]).slice(0, 2).forEach(([d, s]) => { s.replyT = 0.8 + d / 300; }); // the two nearest men answer
 }
 function updateFoot(dt) {
-  if (mapMode === 'beach') updateBeachStage(dt); else if (foot.stage) updateStage(dt);
+  if (mapMode === 'beach') updateBeachStage(dt); else if (mapMode === 'manor') updateManorStage(dt); else if (foot.stage) updateStage(dt);
   if (phase !== 'foot') return;
   // turning: mouse (grabbed or at the screen edge), arrow keys, or touch
   if (!foot.locked && usingMouse) {
@@ -2902,7 +3243,7 @@ function updateFootDead(dt) {
   foot.deadT += dt;
   camera.position.y += (groundY(camera.position.x, camera.position.z) + 0.3 - camera.position.y) * Math.min(1, 3 * dt);
   camera.rotation.z += (0.9 - camera.rotation.z) * Math.min(1, 3 * dt);
-  if (foot.deadT > 3) { if (mapMode === 'beach') endBeach(false); else endGround(false); }
+  if (foot.deadT > 3) { if (mapMode === 'beach') endBeach(false); else if (mapMode === 'manor') endManor(false); else endGround(false); }
 }
 function endGround(success) {
   phase = 'end'; document.exitPointerLock?.();
@@ -2916,19 +3257,20 @@ function endGround(success) {
     ? 'Dawn breaks over Normandy. The Germans fall back, and the road to the beaches is in American hands. Out at sea, the landing craft are already heading in.'
     : foot.stage === 'gather' ? 'You were killed in the dark before you could find your squad.' : 'You fell in the fight for the crossroads.';
   const acc = foot.shots ? Math.round(foot.hits / foot.shots * 100) : 0;
-  $('endStats').innerHTML = [[score.toLocaleString(), 'Score'], [foot.found + ' of 4', 'Squad found'], [foot.kills, 'Germans hit'],
+  $('endStats').innerHTML = [[score.toLocaleString(), 'Score'], [foot.found, 'Squad found'], [foot.kills, 'Germans hit'],
     [acc + '%', 'Accuracy'], [foot.jumpScore.toLocaleString(), 'Jump score'], [best.toLocaleString(), 'Best score']]
     .map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
   $('endHistory').textContent = 'In the early hours of 6 June 1944, paratroopers of the 82nd Airborne took the town of Sainte-Mère-Église, which sat on the main road to Utah Beach. It became one of the first towns in France freed on D-Day. They held it through German counterattacks until tanks from the beach reached them the next day.';
-  $('endNext').textContent = success ? 'Coming next: Part 2, the beach landing.' : '';
+  $('endNext').textContent = success ? 'Coming next: Part 2, the guns at Brécourt Manor.' : '';
   $('retryBtn').classList.toggle('hide', success);
-  $('retryBtn').textContent = foot.checkpoint === 'gather' ? 'Try again from the landing' : foot.checkpoint === 'assault' ? 'Try again from the village' : 'Try again at the crossroads';
+  $('retryBtn').textContent = foot.checkpoint === 'gather' ? 'Try again from the lane' : foot.checkpoint === 'assault' ? 'Try again from the village' : 'Try again at the crossroads';
   $('hud').classList.add('hide'); setSound(0, 0);
   $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
   show('end'); showBest();
 }
 function retryCheckpoint() {
   if (mapMode === 'beach') { show(null); startBeach(foot.checkpoint); return; }
+  if (mapMode === 'manor') { show(null); startManor(foot.checkpoint); return; }
   initAudio(); show(null); $('hud').classList.remove('hide'); $('fade').style.opacity = 0;
   foot.score = foot.checkpoint === 'gather' ? 0 : foot.score;
   startGround(foot.checkpoint);
@@ -2939,8 +3281,7 @@ function startOnGround() { // menu shortcut: skip the plane and the jump
   mt = TL.greenLight + 45; jumpedCount = 99; nextJumpT = Infinity; hitDoomedPlane(); others[DOOMED].crashed = true; others[DOOMED].g.visible = false;
   addGroundFire(-1030, 2, -300, 7, fireLights[1]);
   for (let k = 0; k < 14; k++) { spawnChute(openSpot(DZ.x, DZ.z, 10, 400), V()); const c = chutes.find(c => c.state === 1); if (c) { c.state = 3; c.landT = mt; c.pos.y = 0; } }
-  const p = openSpot(DZ.x, DZ.z, 30, 160);
-  foot.startPos.copy(p); foot.startYaw = rand(0, Math.PI * 2); foot.jumpScore = 0; foot.score = 0; foot.kills = 0; foot.shots = foot.hits = 0;
+  foot.startPos.set(LANE_START.x, 0, LANE_START.z); foot.startYaw = LANE_START.yaw; foot.jumpScore = 0; foot.score = 0; foot.kills = 0; foot.shots = foot.hits = 0;
   startGround('gather');
 }
 
@@ -2949,12 +3290,14 @@ function startOnGround() { // menu shortcut: skip the plane and the jump
    (The sea is +z, the beach and the bluffs are -z. The water's edge is at z = 0.)
    ===================================================================== */
 const BC = CONFIG.beach;
-const BEACH = { boatX: -30, stopZ: 55, top: 32 };
+const BEACH = { boatX: -30, stopZ: 55, top: 37 };
+const BZ = z => z + 228 - BC.sandDepth; // the shingle, wire and bluffs were laid out behind 228 m of sand; this moves them up behind the sand there is now
 const BEACH_SKY = '#8d959b';
 const smooth01 = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 function beachGround(x, z) { // height of the ground (metres) anywhere on the beach map
   if (z > 0) return -z * 0.024;                                          // seabed, sloping away under the water
-  if (z > -228) return -z * 0.012;                                       // wide flat beach of hard sand (low tide)
+  z = z > -BC.sandDepth ? z * 228 / BC.sandDepth : z - 228 + BC.sandDepth; // (the heights below are for a beach 228 m deep)
+  if (z > -228) return -z * 0.012;                                       // flat beach of hard sand (low tide)
   if (z > -246) return 2.74 + smooth01((-z - 228) / 18) * 1.9;           // the shingle bank of round stones
   if (z > -290) return 4.64 + (-z - 246) * 0.01;                         // marshy flat at the foot of the bluffs
   const draw = Math.exp(-((x / 30) ** 2));                                 // a gully ("draw") where a path leads up
@@ -3032,6 +3375,64 @@ function shipGeo(len, beam) { // a warship silhouette (battleship, cruiser or de
   }
   return mergeGeos(L);
 }
+/* The route up the beach: between belts of mined barbed wire, through the gap you blow, then up a path to the bunker (r = half the width). */
+const BEACH_LANE = [
+  { x: -30, z: 72, r: 19 }, { x: -30, z: 8, r: 19 }, { x: -33, z: -30, r: 31 }, { x: -28, z: -88, r: 32 }, { x: -30, z: -134, r: 24 },
+  { x: -30, z: BZ(-254), r: 15 }, { x: -36, z: BZ(-270), r: 9 }, { x: -56, z: BZ(-288), r: 8 }, { x: -47, z: BZ(-306), r: 8 }, { x: -68, z: BZ(-325), r: 9 },
+];
+const BEACH_LANE2 = [{ x: -30, z: BZ(-262), r: 9 }, { x: -6, z: BZ(-278), r: 7 }, { x: -2, z: BZ(-306), r: 7 }, { x: -16, z: BZ(-332), r: 7 }, { x: -38, z: BZ(-350), r: 7 }, { x: -62, z: BZ(-346), r: 7 }, { x: -72, z: BZ(-336), r: 7 }]; // the long way: up the draw and round behind the bunker
+function buildBeachRoute() {
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const edge = []; // the squares along both edges
+  for (let x = -121; x < 40; x += 2) for (let z = BZ(-365); z < 72; z += 2) { const d = Math.min(routeDist(BEACH_LANE, x, z), routeDist(BEACH_LANE2, x, z)); if (d >= 0 && d < 2.9 && !gridAt(x, z)) edge.push({ x, z, d }); }
+  for (let x = -60; x < 0; x += 2) gridRect(x, 74, 0.9, 0.9, 2); // (no wading round the end of the wire)
+  const wire = [], posts = [], signs = [], scrub = [];
+  edge.forEach((c, i) => {
+    gridRect(c.x, c.z, 0.5, 0.5, 2);
+    if (c.z < BZ(-252)) { scrub.push(c); return; }           // on the bluff: gorse and bramble
+    const y = beachGround(c.x, c.z) + (c.z > 0 ? 0.9 : 0.45);
+    if (c.d < 1.6) for (let k = 0; k < 4; k++) { // coils of wire
+      const cx = c.x + rand(-0.3, 0.3), cz = c.z - 1 + k * 0.5, n = 9;
+      for (let j = 0; j < n; j++) { const a = j / n * 6.283, b = (j + 1) / n * 6.283; wire.push(cx + Math.cos(a) * 0.5, y + Math.sin(a) * 0.5, cz + j / n * 0.5, cx + Math.cos(b) * 0.5, y + Math.sin(b) * 0.5, cz + (j + 1) / n * 0.5); }
+    }
+    if (i % 5 === 0) posts.push([tf(new THREE.BoxGeometry(0.12, 2.4, 0.12), c.x, y + 0.4, c.z, rand(-0.12, 0.12), 0, rand(-0.12, 0.12)), '#4d4030']);
+    if (i % 17 === 8 && c.z < -4) signs.push([tf(new THREE.BoxGeometry(0.1, 1.5, 0.1), c.x, y + 0.3, c.z), '#4d4030'], [tf(new THREE.BoxGeometry(0.95, 0.5, 0.06), c.x, y + 1.05, c.z + 0.08), '#d9d2bd'], [tf(new THREE.BoxGeometry(0.75, 0.1, 0.07), c.x, y + 1.05, c.z + 0.09), '#8c2a20']);
+  });
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+  beachGroup.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#3a3630' })), new THREE.Mesh(mergeColored([...posts, ...signs]), tColorMat));
+  const sm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#4b5531', flatShading: true }), scrub.length); sm.frustumCulled = false;
+  scrub.forEach((c, i) => { const r = rand(1, 1.4); sm.setMatrixAt(i, m4.compose(V(c.x + rand(-0.3, 0.3), beachGround(c.x, c.z) + 0.35, c.z + rand(-0.3, 0.3)), q.setFromEuler(e.set(rand(0, 3), rand(0, 3), 0)), V(r, r * 0.8, r))); });
+  beachGroup.add(sm);
+
+  // sand ridges split the beach into three: a trench on the left (long, hidden), the open middle (short, the guns love it), craters on the right
+  routeKit(beachGroup, { low: 2, y: beachGround, earth: '#8f8264', grass: '#7c8458', keep: [[BEACH.boatX, BZ(-246), 9]] })
+    .wall('bank', [-46, -14], [-49, -42]).wall('bank', [-46, -56], [-45, -84]).wall('bank', [-42, -98], [-43, -122]).wall('bank', [-14, -18], [-16, -48]).wall('bank', [-13, -62], [-9, -92]).wall('bank', [-13, -106], [-15, -126])
+    .wall('bank', [-36, -30], [-26, -30]).wall('bank', [-34, -70], [-22, -72]).wall('bank', [-34, -108], [-24, -108])
+    .trench([[-54, -10], [-58, -28], [-53, -46], [-57, -66], [-52, -86], [-54, -104], [-48, -122]])
+    .hole(-4, -26).hole(-2, -52).hole(-6, -78).hole(0, -98).hole(-30, -52).hole(-28, -90).hole(-34, BZ(-272)).hole(-4, BZ(-296)).done();
+  // cover all the way: wrecks, craters, stores and sandbags, on alternating sides
+  const lowSide = (x, z) => Math.min(beachGround(x, z + 0.9), beachGround(x, z - 0.9)); // (on a slope, things sit on the downhill side)
+  const parts = [], len = 72 + BC.sandDepth, mg = [-75, BZ(-326)];
+  coverGroup = beachGroup;
+  coverAlong(parts, BEACH_LANE, 88, len - 6, BC.coverEvery, ['berm', 'crates', 'tank', 'berm', 'logs', 'crates', 'berm', 'tank'], [], lowSide);
+  coverAlong(parts, BEACH_LANE, len + 34, len + 125, 11, ['bags', 'logs', 'berm'], [mg, [-45, BZ(-313)], [-59, BZ(-321)]], lowSide);
+  coverAlong(parts, BEACH_LANE2, 14, 105, 13, ['logs', 'bags', 'berm'], [mg], lowSide);
+  beachGroup.add(new THREE.Mesh(mergeColored(parts), tColorMat));
+
+  // the rest of Omaha: beached craft, knocked-out tanks and men pinned down, a kilometre each way
+  const off = x => x < -58 || x > 0, far = [];
+  for (let k = 0; k < 26; k++) {
+    const x = (k % 2 ? 1 : -1) * rand(40, 620) + BEACH.boatX, z = rand(-BC.sandDepth * 0.8, -6), turn = rand(-0.6, 0.6);
+    if (off(x)) for (const [g, c] of coverParts('tank', 4, 8)) { g.applyMatrix4(new THREE.Matrix4().makeRotationY(turn)); g.applyMatrix4(new THREE.Matrix4().makeTranslation(x, beachGround(x, z) - 0.1, z)); far.push([g, c]); }
+  }
+  beachGroup.add(new THREE.Mesh(mergeColored(far), tColorMat));
+  const craft = new THREE.InstancedMesh(lcvpGeo(false), tColorMat, 22); craft.frustumCulled = false;
+  for (let i = 0; i < craft.count; i++) { const x = BEACH.boatX + (i % 2 ? 1 : -1) * (50 + (i >> 1) * 48 + rand(-12, 12)), z = rand(2, 16); craft.setMatrixAt(i, m4.compose(V(x, beachGround(x, z) + 0.5, z), q.setFromEuler(e.set(0.03, rand(-0.4, 0.4), rand(-0.1, 0.1))), V(1, 1, 1))); }
+  const man = mergeColored([[tf(new THREE.BoxGeometry(0.42, 0.28, 0.75), 0, 0.2, 0), '#4d4f38'], [tf(new THREE.BoxGeometry(0.34, 0.2, 0.9), 0, 0.14, 0.75), '#45462f'], [tf(new THREE.SphereGeometry(0.16, 7, 5), 0, 0.32, -0.5), '#3f442e']]);
+  const men = new THREE.InstancedMesh(man, tColorMat, Math.round(260 * DETAIL)); men.frustumCulled = false;
+  for (let i = 0; i < men.count; i++) { const x = (i % 2 ? 1 : -1) * rand(34, 520) + BEACH.boatX, z = Math.random() < 0.5 ? BZ(rand(-236, -230)) : rand(-BC.sandDepth, 0); men.setMatrixAt(i, m4.compose(V(x, beachGround(x, z), z), q.setFromEuler(e.set(0.05, rand(-0.5, 0.5), 0)), V(1, 1, 1))); }
+  beachGroup.add(craft, men);
+}
 function buildBeach() {
   if (beachBuilt) return; beachBuilt = true;
   BEACH_GRID.a = new Uint8Array(BEACH_GRID.nx * BEACH_GRID.nz);
@@ -3046,16 +3447,16 @@ function buildBeach() {
     pos.setY(i, beachGround(x, z));
     if (z > 2) c.set('#625b49');
     else if (z > -30) c.set('#8a7f62').lerp(c2.set('#a2967a'), smooth01(-z / 30));
-    else if (z > -228) c.set('#a49879');
-    else if (z > -246) c.set('#78756d');
-    else if (z > -290) c.set('#666746');
-    else c.set('#58623e').lerp(c2.set('#5f5444'), 0.5 + 0.5 * Math.sin(x * 0.05 + z * 0.08)).lerp(c2.set('#4c5834'), smooth01((-z - 330) / 60));
+    else if (z > BZ(-228)) c.set('#a49879');
+    else if (z > BZ(-246)) c.set('#78756d');
+    else if (z > BZ(-290)) c.set('#666746');
+    else c.set('#58623e').lerp(c2.set('#5f5444'), 0.5 + 0.5 * Math.sin(x * 0.05 + z * 0.08)).lerp(c2.set('#4c5834'), smooth01((BZ(-330) - z) / 60));
     const n = 1 + rand(-0.05, 0.05); col.set([c.r * n, c.g * n, c.b * n], i * 3);
   }
   tg.setAttribute('color', new THREE.BufferAttribute(col, 3)); tg.computeVertexNormals();
   beachGroup.add(new THREE.Mesh(tg, tColorMat));
   const plateau = new THREE.Mesh(new THREE.PlaneGeometry(8000, 4000).rotateX(-Math.PI / 2), lambert('#4c5834'));
-  plateau.position.set(0, 34, -2575); beachGroup.add(plateau);
+  plateau.position.set(0, 37, -2575); beachGroup.add(plateau);
 
   // the sea: a wavy patch near you and a flat sea out to the horizon
   seaGeo = new THREE.PlaneGeometry(1000, 760, 100, 76).rotateX(-Math.PI / 2).translate(0, 0, 330);
@@ -3081,11 +3482,11 @@ function buildBeach() {
 
   // round stones on the shingle bank, and barbed wire along its top
   const stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.28), lambert('#8a877e'), Math.round(900 * DETAIL));
-  for (let i = 0; i < stones.count; i++) { const x = rand(-500, 500), z = rand(-246, -229); const s = rand(0.6, 1.7); stones.setMatrixAt(i, m4.compose(V(x, beachGround(x, z), z), q.setFromEuler(e.set(rand(0, 3), rand(0, 3), 0)), V(s, s * 0.7, s))); }
+  for (let i = 0; i < stones.count; i++) { const x = rand(-500, 500), z = rand(BZ(-246), BZ(-229)); const s = rand(0.6, 1.7); stones.setMatrixAt(i, m4.compose(V(x, beachGround(x, z), z), q.setFromEuler(e.set(rand(0, 3), rand(0, 3), 0)), V(s, s * 0.7, s))); }
   beachGroup.add(stones);
   const wp = [];
   for (let x = -460; x < 460; x += 0.5) {
-    const z = -249, y = beachGround(x, z) + 0.45;
+    const z = BZ(-249), y = beachGround(x, z) + 0.45;
     for (let k = 0; k < 6; k++) {
       const a0 = k / 6 * Math.PI * 2, a1 = (k + 1) / 6 * Math.PI * 2;
       wp.push(x + k / 6 * 0.5, y + Math.sin(a0) * 0.45, z + Math.cos(a0) * 0.45, x + (k + 1) / 6 * 0.5, y + Math.sin(a1) * 0.45, z + Math.cos(a1) * 0.45);
@@ -3108,15 +3509,17 @@ function buildBeach() {
     const flash = dot('#ffd27a', 0.016, 0); flash.position.copy(sp); beachGroup.add(flash);
     beachMGs.push({ pos: sp.clone().add(V(west ? -0.4 : 0, 0, west ? 0 : 0.4)), t: rand(0, 2), burst: 0, len: 1, fireT: 0, flash, aim: V(), aimFrom: V(), aimTo: V(), kind: 'spot', victim: null, face: west ? V(-1, 0, 0) : V(0, 0, 1), dead: false });
   };
-  addBunker(28, -296, 9, 7, 3.4, true);   // a casemate at the mouth of the draw, firing along the beach
-  for (const [x, z] of [[-290, -312], [-175, -318], [-75, -326], [105, -330], [215, -318]]) addBunker(x, z, 5, 4, 2.6, false);
+  addBunker(28, BZ(-296), 9, 7, 3.4, true);   // a casemate at the mouth of the draw, firing along the beach
+  for (const [x, z] of [[-290, -312], [-175, -318], [-75, -326], [105, -330], [215, -318]]) addBunker(x, BZ(z), 5, 4, 2.6, false);
   beachGroup.add(new THREE.Mesh(mergeGeos(concrete), lambert('#8d8a7f')), new THREE.Mesh(mergeGeos(slits), new THREE.MeshBasicMaterial({ color: '#111' })));
-  for (const [x, z] of [[-120, -312], [60, -345], [170, -306], [-250, -332], [5, -365], [-40, -300]]) smokeVents.push(V(x, beachGround(x, z) + 1, z)); // grass fires on the bluffs
+  for (const [x, z] of [[-120, -312], [60, -345], [170, -306], [-250, -332], [5, -365], [-40, -300]]) smokeVents.push(V(x, beachGround(x, BZ(z)) + 1, BZ(z))); // grass fires on the bluffs
 
   // wrecks: a sunk tank and a burnt-out landing craft at the water's edge
   const tank = mergeColored([[tf(new THREE.BoxGeometry(3, 1.4, 6.2), 0, 0.7, 0), '#3c4232'], [tf(new THREE.BoxGeometry(3.4, 0.8, 6.4), 0, 0.4, 0), '#2a2c26'], [tf(new THREE.CylinderGeometry(1, 1.15, 0.9, 10), 0, 1.8, -0.2), '#3c4232'], [tf(new THREE.CylinderGeometry(0.09, 0.09, 2.6, 6).rotateX(Math.PI / 2), 0, 1.85, -1.8), '#2a2c26']]);
-  const tm = new THREE.Mesh(tank, tColorMat); tm.position.set(BEACH.boatX + 22, beachGround(BEACH.boatX + 22, -18) - 0.2, -18); tm.rotation.set(0.05, 0.6, 0.08); beachGroup.add(tm);
+  const tm = new THREE.Group(); tm.add(new THREE.Mesh(tank, tColorMat)); modelSpot('tank', tm); tm.position.set(BEACH.boatX + 22, beachGround(BEACH.boatX + 22, -18) - 0.2, -18); tm.rotation.set(0.05, 0.6, 0.08); beachGroup.add(tm);
   const wreck = new THREE.Mesh(lcvpGeo(false), tColorMat); wreck.position.set(BEACH.boatX - 40, beachGround(BEACH.boatX - 40, 4) + 0.3, 4); wreck.rotation.set(0.04, 0.7, 0.35); beachGroup.add(wreck);
+
+  buildBeachRoute();
 
   // low grey clouds
   for (let i = 0; i < 22; i++) {
@@ -3176,6 +3579,7 @@ function enterBeach() {
   setBeachSky();
 }
 function leaveBeach() {
+  if (mapMode === 'manor') { leaveManor(); return; }
   if (mapMode !== 'beach') return;
   mapMode = 'normandy';
   setUnderwater(false);
@@ -3195,7 +3599,7 @@ function setUnderwater(on) {
 /* ---------- Starting Part 2 ---------- */
 function startBeach(from = 'boat') {
   startGlideIn();
-  initAudio(); lastPart = 'beach';
+  leaveManor(); initAudio(); lastPart = 'beach';
   if (document.pointerLockElement) document.exitPointerLock();
   buildBeach(); clearSoldiers(); hideFootUI();
   for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0;
@@ -3221,8 +3625,8 @@ function startBeach(from = 'boat') {
     for (const e of ride.events) e.done = true; hitBoat(true);
     const S = BC.scoring;
     if (from === 'wade') player.pos.set(BEACH.boatX - 2.9, 0, BEACH.stopZ + 1.3);
-    else if (from === 'shingle') { player.pos.set(BEACH.boatX - 3, 0, -238); foot.score = S.ashore + S.shingle; }
-    else { bs.bang.set(BEACH.boatX - 3, 0, -246.3); blowGap(bs.bang.x); player.pos.set(bs.bang.x, 0, -244); foot.score = S.ashore + S.shingle + S.wire; }
+    else if (from === 'shingle') { player.pos.set(BEACH.boatX - 3, 0, BZ(-238)); foot.score = S.ashore + S.shingle; }
+    else { bs.bang.set(BEACH.boatX - 3, 0, BZ(-246.3)); blowGap(bs.bang.x); player.pos.set(bs.bang.x, 0, BZ(-244)); foot.score = S.ashore + S.shingle + S.wire; }
     startWade(from);
   } else {
     phase = 'boat';
@@ -3236,7 +3640,7 @@ function resetBeachScene() {
   for (const b of boats) { b.hit = false; b.sink = 0; b.rampT = -1; b.ramp.rotation.x = 0; b.g.visible = true; }
   for (const m of beachMGs) { m.burst = 0; m.t = rand(0, 2); m.flash.material.opacity = 0; m.dead = false; }
   resetWire();
-  for (const [x, z] of [[-95, -333], [-58, -336], [-82, -348], [-40, -344], [-15, -318], [12, -312]]) addSoldier(true, 'defend', x, z, { yaw: 0 }); // riflemen in trenches on the bluff
+  for (const [x, z] of [[-95, -333], [-61, -333], [-88, -352], [-16, -334], [22, -330], [-45, -313], [-59, -321], [-54, -300]]) addSoldier(true, 'defend', x, BZ(z), { yaw: 0 }); // riflemen in trenches on the bluff
   for (const s of ships) s.t = rand(1, 6);
   addGroundFire(BEACH.boatX + 22, beachGround(BEACH.boatX + 22, -18) + 1.5, -18, 3.5, fireLights[0]);
   addGroundFire(BEACH.boatX - 40, 0.8, 4, 3, fireLights[1]);
@@ -3429,12 +3833,12 @@ function startWade(stage = 'wade') {
   $('hint').textContent = usingMouse ? 'WASD move · click to grab the mouse · C crouch to keep low in the water · hide behind the steel obstacles' : 'Left side: move · right side: look · CROUCH to keep low in the water';
   if (stage === 'wade') {
     for (let k = 0; k < 11; k++) { // the rest of the wave, wading in around you
-      const s = addSoldier(false, 'wade', player.pos.x + rand(-24, 24), player.pos.z + rand(-6, 16), { yaw: Math.PI });
+      const s = addSoldier(false, 'wade', player.pos.x + rand(-14, 14), player.pos.z + rand(-6, 12), { yaw: Math.PI });
       s.speedW = rand(1.1, 1.7); s.destX = s.pos.x + rand(-4, 4); s.destZ = rand(-22, -8); s.waitT = rand(0, 1.5);
     }
     callout(pick(['Move! Move! Get out of the water!', "Keep going! Don't stop!"]), true, 'Sgt. Novak');
   } else { // starting from a checkpoint: men sheltering along the shingle bank
-    for (let k = 0; k < 8; k++) { const s = addSoldier(false, 'cover', player.pos.x + rand(-18, 18), 0 + rand(-243, -237), { yaw: Math.PI }); s.speedW = rand(1.1, 1.7); }
+    for (let k = 0; k < 8; k++) { const s = addSoldier(false, 'cover', player.pos.x + rand(-11, 11), BZ(rand(-243, -237)), { yaw: Math.PI }); s.speedW = rand(1.1, 1.7); }
     $('hint').textContent = '';
     if (stage === 'shingle') toShingle(true); else toBluff(true);
   }
@@ -3458,8 +3862,8 @@ function updateBeachStage(dt) {
     setObjective(d > 0 ? `Get out of the water: dry sand ${d} m ahead` : 'Get out of the water');
     if (pz < -2 && beachDepth(px, pz) < 0.05) toBeachStage();
   } else if (foot.stage === 'beach') {
-    setObjective(`Cross the beach to the shingle bank: ${Math.max(0, Math.round(pz + 234))} m`);
-    if (pz < -233) toShingle(false);
+    setObjective(`Cross the beach to the shingle bank: ${Math.max(0, Math.round(pz - BZ(-234)))} m`);
+    if (pz < BZ(-233)) toShingle(false);
   } else if (foot.stage === 'shingle') {
     if (foot.stageT > 3 && !bs.bangOn) {
       bs.bangOn = true; mark.on = true; mark.p.copy(bs.bang); mark.label = 'Bangalore';
@@ -3471,7 +3875,7 @@ function updateBeachStage(dt) {
       if (Math.hypot(px - bs.bang.x, pz - bs.bang.z) > 2.8) { bs.placing = false; setPrompt(null); msg('Stay at the wire to place it', 1.6); }
       else if (bs.placeT >= BC.placeTime) {
         bs.placing = false; bs.placed = true; setPrompt(null); mark.on = false;
-        bangMesh.visible = true; bangMesh.position.set(bs.bang.x, beachGround(bs.bang.x, -249) + 0.2, -249);
+        bangMesh.visible = true; bangMesh.position.set(bs.bang.x, beachGround(bs.bang.x, BZ(-249)) + 0.2, BZ(-249));
         bs.fuseT = BC.fuseTime; noise(0.6, 'highpass', 2500, 0.15);
         callout('Fire in the hole!', true, 'You');
         setTimeout(() => { if (phase === 'foot') callout('Get back! Get down!', true, 'Sgt. Novak'); }, 900);
@@ -3498,6 +3902,7 @@ function setUse(kind) { // show or hide the "press E" prompt
   $('fbUse').classList.toggle('show', !!kind);
 }
 function useAction() {
+  if (mapMode === 'manor') { manorUse(); return; }
   if (bs.useKind === 'bangalore') {
     bs.useKind = null; bs.placing = true; bs.placeT = 0; $('fbUse').classList.remove('show');
     setPrompt('PUSHING IT UNDER THE WIRE...', 'Stay here', true); noise(0.3, 'bandpass', 400, 0.2);
@@ -3508,26 +3913,26 @@ function useAction() {
 }
 function advanceMen(z0, z1) { // the men around you get up and run for the shingle
   for (const s of soldiers) if (!s.de && s.alive && (s.role === 'cover' || s.role === 'wade')) {
-    s.role = 'wade'; s.destZ = rand(z0, z1); s.destX = clamp(s.pos.x + rand(-5, 5), -400, 400); s.waitT = rand(0, 2);
+    s.role = 'wade'; s.destZ = rand(z0, z1); s.destX = clamp(s.pos.x + rand(-5, 5), BEACH.boatX - 12, BEACH.boatX + 12); s.waitT = rand(0, 2);
   }
 }
 function toBeachStage() {
   foot.stage = 'beach'; foot.stageT = 0; foot.score += BC.scoring.ashore; $('hint').textContent = '';
   msg('You made it out of the water', 2.5);
-  callout("Don't bunch up! Get across the sand to the shingle!", true, 'Sgt. Novak');
-  advanceMen(-243, -236);
+  callout("Don't bunch up! Get to the shingle! There's an old trench off to the left!", true, 'Sgt. Novak');
+  advanceMen(BZ(-243), BZ(-236));
 }
 function toShingle(fromCheckpoint) {
   foot.stage = 'shingle'; foot.stageT = 0; foot.checkpoint = 'shingle';
-  if (!fromCheckpoint) { foot.score += BC.scoring.shingle; msg('You reached the shingle bank', 2.5); advanceMen(-243, -236); }
+  if (!fromCheckpoint) { foot.score += BC.scoring.shingle; msg('You reached the shingle bank', 2.5); advanceMen(BZ(-243), BZ(-236)); }
   callout('Stay down behind the stones!', true, 'Sgt. Novak');
-  const bx = clamp(player.pos.x, -400, 400);
-  bs.bang.set(bx, beachGround(bx, -246.3) + 0.4, -246.3); bs.bangOn = false;
+  const bx = clamp(player.pos.x, BEACH.boatX - 8, BEACH.boatX + 8);
+  bs.bang.set(bx, beachGround(bx, BZ(-246.3)) + 0.4, BZ(-246.3)); bs.bangOn = false;
 }
 function toBluff(fromCheckpoint) {
   foot.stage = 'bluff'; foot.stageT = 0; foot.checkpoint = 'bluff';
   if (!fromCheckpoint) foot.score += BC.scoring.wire;
-  callout('Through the gap! Up the bluff and take out that bunker!', true, 'Sgt. Novak');
+  callout('Through the gap! Straight up the path, or round by the draw. Take out that bunker!', true, 'Sgt. Novak');
   const names = ['Pvt. Ellis', 'Cpl. Moreno', 'Pvt. Hayes']; // three men follow you up
   soldiers.filter(s => !s.de && s.alive && (s.role === 'cover' || s.role === 'wade'))
     .sort((a, b) => a.pos.distanceTo(player.pos) - b.pos.distanceTo(player.pos)).slice(0, 3)
@@ -3542,22 +3947,22 @@ function gridSet(cx, cz, hw, hd, v) { // force cells of the walking map to a val
 }
 function resetWire() { // the barbed wire along the top of the shingle, unbroken
   wireAttr.array.set(wireOrig); wireAttr.needsUpdate = true; bangMesh.visible = false;
-  gridSet(0, -249, 460, 0.9, 2);
+  gridSet(0, BZ(-249), 460, 0.9, 2);
 }
 function blowGap(gx) { // remove the wire where the Bangalore went off
   const a = wireAttr.array;
   for (let i = 0; i < a.length; i += 6) if (Math.abs(a[i] - gx) < 4.5 || Math.abs(a[i + 3] - gx) < 4.5) a[i + 1] = a[i + 4] = -50;
   wireAttr.needsUpdate = true; bangMesh.visible = false;
-  gridSet(gx, -249, 4.5, 1.4, 0);
+  gridSet(gx, BZ(-249), 4.5, 1.4, 0);
 }
 function blowWire() {
   bs.fuseT = -1; const gx = bs.bang.x; bs.gapX = gx;
-  explosion(V(gx, beachGround(gx, -249) + 0.5, -249), 9);
+  explosion(V(gx, beachGround(gx, BZ(-249)) + 0.5, BZ(-249)), 9);
   blowGap(gx);
-  const d = Math.hypot(player.pos.x - gx, player.pos.z + 249);
+  const d = Math.hypot(player.pos.x - gx, player.pos.z - BZ(-249));
   if (d < 30) { shake = Math.max(shake, 1.4 - d / 30); muffle(clamp(1 - d / 30, 0.3, 1)); }
-  for (const s of soldiers) if (!s.de && s.alive && Math.hypot(s.pos.x - gx, s.pos.z + 249) < 5) killSoldier(s, false);
-  if (d < 10) hitPlayerFoot((1 - d / 10) * 120, V(gx, 0, -249));
+  for (const s of soldiers) if (!s.de && s.alive && Math.hypot(s.pos.x - gx, s.pos.z - BZ(-249)) < 5) killSoldier(s, false);
+  if (d < 10) hitPlayerFoot((1 - d / 10) * 120, V(gx, 0, BZ(-249)));
   if (phase === 'foot') { msg('The wire is open!', 2.5); toBluff(false); }
 }
 function destroyBunker() {
@@ -3579,12 +3984,13 @@ function inArc(mg, min) { // can this gun's slit point at you?
   T5.set(player.pos.x - mg.pos.x, 0, player.pos.z - mg.pos.z).normalize();
   return T5.x * mg.face.x + T5.z * mg.face.z > min;
 }
+const beachRisk = () => player.pos.z > 0 || player.pos.z < -BC.sandDepth ? 1 : player.pos.x > -44 && player.pos.x < -15 ? 1.9 : 0.55; // the open middle of the beach draws fire, the edges much less
 function startBurst(mg) {
   mg.len = mg.burst = rand(0.9, 1.8); mg.fireT = 0; mg.kind = 'spot'; mg.victim = null;
   const tgt = T1;
   const waders = soldiers.filter(s => !s.de && s.alive && (s.role === 'wade' || s.role === 'cover'));
   const dYou = Math.hypot(player.pos.x - mg.pos.x, player.pos.z - mg.pos.z), close = dYou < 60 && inArc(mg, 0.7);
-  if (phase === 'foot' && (close ? Math.random() < 0.6 : inArc(mg, 0.2) && Math.random() < BC.aimAtYouChance * (bs.placing ? 3 : 1))) { tgt.copy(player.pos); mg.kind = 'player'; }
+  if (phase === 'foot' && (close ? Math.random() < 0.6 : inArc(mg, 0.2) && Math.random() < BC.aimAtYouChance * (bs.placing ? 3 : 1) * beachRisk())) { tgt.copy(player.pos); mg.kind = 'player'; }
   else if (phase === 'boat' && !ride.grounded && Math.random() < 0.3) { myBoat.g.localToWorld(tgt.set(0, 1.2, -5.4)); mg.kind = 'myboat'; }
   else if (waders.length && Math.random() < 0.5) { mg.victim = pick(waders); tgt.copy(mg.victim.pos); }
   else if (Math.random() < 0.5) { const b = pick(boats); tgt.set(b.g.position.x + rand(-4, 4), 0, b.g.position.z + rand(-6, 6)); }
@@ -3616,13 +4022,13 @@ function updateBeachMGs(dt) {
   }
 }
 function coverFactor(from) { // is a steel obstacle (or the shingle bank) between you and the gun?
-  if (player.pos.z < -232 && player.pos.z > -246 && !bs.placing) return foot.crouch ? BC.coverProtection * 0.5 : 0.5;
+  if (player.pos.z < BZ(-232) && player.pos.z > BZ(-246) && !bs.placing) return foot.crouch ? BC.coverProtection * 0.5 : 0.5;
   T4.set(from.x - player.pos.x, 0, from.z - player.pos.z).normalize();
   for (const o of obstacles) {
     const dx = o.x - player.pos.x, dz = o.z - player.pos.z, d = Math.hypot(dx, dz);
     if (d < 2.3 && d > 0.1 && (dx * T4.x + dz * T4.z) / d > 0.7) return BC.coverProtection;
   }
-  return 1;
+  return lowCover(from);
 }
 function updateImpacts(dt) {
   for (let i = impacts.length - 1; i >= 0; i--) {
@@ -3697,7 +4103,7 @@ function hitBoat(quiet) { // a shell hits a landing craft near yours
 function fireRockets() { // a rocket ship fires its salvo at the beach
   for (let i = 0; i < 36; i++) {
     const from = V(160 + rand(-20, 20), 6, 700 + rand(-10, 10)), short = Math.random() < 0.6;
-    const to = V(rand(-260, 260), 0, short ? rand(-30, 40) : rand(-300, -60)), T = rand(3.6, 4.4);
+    const to = V(rand(-260, 260), 0, short ? rand(-30, 40) : rand(BZ(-300), -60)), T = rand(3.6, 4.4);
     const vel = V((to.x - from.x) / T, (to.y - from.y) / T + 0.5 * 9.8 * T, (to.z - from.z) / T);
     rockets.push({ pos: from, vel, t: -i * 0.07, T, trail: 0 });
   }
@@ -3726,7 +4132,7 @@ function updateFleet(dt) {
       s.t = rand(3, 9); s.ft = 0.15;
       const d = camera.position.distanceTo(s.pos);
       setTimeout(() => { if (mapMode === 'beach' && phase !== 'paused') sndBoom(s.big ? 0.35 : 0.22, s.big); }, Math.min(3000, d / 340 * 1000));
-      const x = rand(-320, 320), z = rand(-300, -380);
+      const x = rand(-320, 320), z = BZ(rand(-300, -380));
       incoming.push({ t: rand(3, 5), x, z, big: s.big });
     }
   }
@@ -3891,10 +4297,10 @@ function drawFootOverlay() {
       if (!s.found && s.labelT > 0) screenMark(T1.copy(s.pos).setY(1.4), d < 60 ? 'click-clack (close)' : 'click-clack', `rgba(160,210,255,${Math.min(1, s.labelT)})`);
       else if (s.found && d < 30 && inView(s.pos)) screenMark(T1.copy(s.pos).setY(2), s.name, 'rgba(160,210,255,.75)');
     }
-    if (mapMode === 'beach' && mark.on) screenMark(mark.p, `${mark.label} ${Math.round(Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z))} m`, 'rgba(255,200,90,.9)');
+    if (mapMode !== 'normandy' && mark.on && (mark.always || foot.stageT > 100 || Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z) < 32)) screenMark(mark.p, `${mark.label} ${Math.round(Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z))} m`, 'rgba(255,200,90,.9)');
     if (foot.stage === 'assault' || foot.stage === 'gather' && foot.found >= GC.squadNeeded) {
       const d = Math.hypot(player.pos.x - VX, player.pos.z - VZ);
-      if (d > 25) screenMark(T1.set(VX, 2, VZ), `Crossroads ${Math.round(d)} m`, 'rgba(255,200,90,.9)');
+      if (d > 25 && (d < 60 || foot.stageT > 120)) screenMark(T1.set(VX, 2, VZ), `Crossroads ${Math.round(d)} m`, 'rgba(255,200,90,.9)');
     }
   }
   for (const h of foot.hitDirs) { // red marks showing which way the shot came from
@@ -3907,6 +4313,7 @@ function drawFootOverlay() {
 }
 function drawOverlay() {
   g2.clearRect(0, 0, W, H);
+  if (mapMode === 'manor') { if (phase === 'foot' || phase === 'footDead') drawFootOverlay(); else drawStick(); return; }
   if (mapMode === 'beach') { drawWet(); if (phase === 'foot' || phase === 'footDead') drawFootOverlay(); else drawStick(); return; }
   if (phase === 'foot' || phase === 'footDead') { drawFootOverlay(); return; }
   if (phase !== 'chute' && phase !== 'fall') return;
@@ -3951,7 +4358,8 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   pathBudget = COZY.pathsPerFrame;
   if (phase !== 'menu' && phase !== 'end' && phase !== 'paused') quality.update(dt); // (only judged while you're playing)
-  if (mapMode === 'beach') updateBeachFrame(dt); // Part 2 runs its own world
+  if (mapMode === 'beach') updateBeachFrame(dt); // the beach and the manor run their own worlds
+  else if (mapMode === 'manor') updateManorFrame(dt);
   else if (phase === 'menu' || phase === 'end') { // slow drifting view of the burning countryside behind the menu
     mt += dt; updatePlane(dt); updateGuns(dt); updateFlak(dt); updateBullets(dt); updateChutes(dt); updateFires(dt); updateHorizon(dt);
     camera.position.set(planeX(mt) - 260, 230, 210); camera.lookAt(planeX(mt) + 80, 150, -150);
@@ -3973,7 +4381,7 @@ function loop(now) {
     updatePool(smokePool, dt); updatePool(glowPool, dt);
     updateHUD(dt);
   }
-  if ((phase === 'menu' || phase === 'end') && mapMode !== 'beach') { updatePool(smokePool, dt); updatePool(glowPool, dt); flashLight.intensity *= Math.exp(-dt * 9); flashScore *= Math.exp(-dt * 8); }
+  if ((phase === 'menu' || phase === 'end') && mapMode === 'normandy') { updatePool(smokePool, dt); updatePool(glowPool, dt); flashLight.intensity *= Math.exp(-dt * 9); flashScore *= Math.exp(-dt * 8); }
   // sky follows the camera
   moon.position.copy(camera.position).addScaledVector(MOON_DIR, 5000); moonHalo.position.copy(moon.position);
   stars.position.copy(camera.position);
@@ -3984,6 +4392,247 @@ function loop(now) {
   drawOverlay();
 }
 requestAnimationFrame(loop);
+
+/* =====================================================================
+   PART 2: THE BATTERY AT BRECOURT MANOR (6 June 1944, about 8:30 AM).
+   Four German guns, joined by a trench, are shelling the way off Utah
+   Beach. Three ways in: a drainage ditch straight at them (short, and
+   watched), a sunken lane round the west, a farm track round the east.
+   (You start in the south, +z. The guns are to the north, -z.)
+   ===================================================================== */
+const CB = CONFIG.manor;
+const MANOR_GRID = { x0: -80, z0: -110, cs: 1, nx: 160, nz: 160, a: null };
+const manorGroup = new THREE.Group(); manorGroup.visible = false; scene.add(manorGroup);
+const MANOR_START = { x: 0, z: 36 };
+const GUN_SPOTS = [[-36, -44], [-12, -47], [12, -44], [36, -47]]; // the four guns, west to east
+const MANOR_TRENCH = [[-60, -30], [-46, -38], [-32, -36], [-18, -40], [-4, -36], [8, -36], [22, -40], [34, -38], [46, -40], [60, -30]];
+const MANOR_MGS = [[-23, -84], [3, -86], [28, -84]];              // machine guns in the far hedge, firing through the gaps
+const MAP_SPOT = V(18, 0, -36.8);
+const manorGuns = GUN_SPOTS.map(([x, z]) => ({ x, z, dead: false, t: rand(1, 4), kick: 0, g: null, tube: null, fuse: -1 }));
+let manorBuilt = false, bestManor = 0, manorMap = null, manorUseKind = null, manorPlaceT = -1, manorPlaceGun = null, savedNormandy = null;
+const hiddenForManor = [];
+try { bestManor = +localStorage.getItem('ww2-dday-manor-best') || 0; } catch (e) {}
+const gunBreech = g => V(g.x, 0, g.z + 3.4); // where you stand to blow it up
+
+function buildManor() {
+  if (manorBuilt) return; manorBuilt = true;
+  const keepGrid = { x0: GRID.x0, z0: GRID.z0, cs: GRID.cs, nx: GRID.nx, nz: GRID.nz, a: GRID.a };
+  MANOR_GRID.a = new Uint8Array(MANOR_GRID.nx * MANOR_GRID.nz); Object.assign(GRID, MANOR_GRID);
+  const G = manorGroup, parts = [], keep = [[MANOR_START.x, MANOR_START.z, 5], [-14, 27, 2], [14, 28, 2]];
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), lambert('#5a6e3c')); G.add(ground);
+  // tall hedges all round the edge
+  const edge = routeKit(G, { low: 2, grass: '#33451f' }); edge.wall('hedge', [-72, 44], [72, 44]).wall('hedge', [-72, 44], [-72, -98]).wall('hedge', [72, 44], [72, -98]).wall('hedge', [-72, -98], [72, -98]).done();
+  for (const [x, z] of GUN_SPOTS) keep.push([x, z + 4.4, 2.4], [x, z, 3.6]);
+  routeKit(G, { low: 2, earth: '#54452f', grass: '#3a4d24', keep })
+    // the way in: hedges that hide one path from the next
+    .wall('hedge', [-8, 24], [-48, 22]).wall('hedge', [-48, 22], [-47, -4]).wall('hedge', [-54, -14], [-38, -22]).wall('hedge', [-66, 4], [-58, 2]).wall('hedge', [-34, 12], [-34, -6]).wall('hedge', [-26, -24], [-14, -26])
+    .wall('hedge', [16, 25], [50, 22]).wall('hedge', [50, 22], [49, 0]).wall('hedge', [40, -10], [53, -20]).wall('hedge', [60, -4], [68, -6]).wall('hedge', [32, 12], [30, -4]).wall('hedge', [16, -25], [28, -23])
+    .wall('hedge', [-14, 14], [-14, -4]).wall('hedge', [13, 12], [13, -8]).wall('hedge', [-6, 24], [-2, 24])
+    // behind the guns: a hedge with three gaps the far machine guns fire through
+    .wall('hedge', [-70, -58], [-27, -58]).wall('hedge', [-19, -58], [-1, -58]).wall('hedge', [7, -58], [24, -58]).wall('hedge', [32, -58], [70, -58])
+    // the ditch in the middle, the battery's trench, and the crawl trench to its west end
+    .trench([[2, 18], [-5, 8], [4, -4], [-4, -16], [3, -26], [-1, -35]]).trench(MANOR_TRENCH).trench([[-62, -8], [-66, -20], [-59, -29]])
+    .hole(-9, -12).hole(9, -14).hole(-8, -27).hole(9, -27).hole(56, 6).hole(-60, 14).hole(24, 2).hole(-24, 0).hole(-30, -14).hole(30, -14).done();
+  // sandbags in front of the far machine guns, and round each big gun
+  const bag = (x, z, a) => { for (const y of [0.2, 0.58]) parts.push([tf(new THREE.BoxGeometry(0.85, 0.38, 0.5), x, y, z, 0, a, 0), pick(['#7a6e52', '#867a5c'])]); };
+  for (const [x, z] of MANOR_MGS) { for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI, bx = x + Math.cos(a) * 1.9, bz = z + Math.sin(a) * 1.9; bag(bx, bz, Math.PI / 2 - a); gridRect(bx, bz, 0.3, 0.3, 2); } }
+  manorGuns.forEach((g, i) => {
+    for (let k = 0; k <= 9; k++) { const a = Math.PI + k / 9 * Math.PI, bx = g.x + Math.cos(a) * 3.6, bz = g.z + Math.sin(a) * 3.6; bag(bx, bz, Math.PI / 2 - a); gridRect(bx, bz, 0.3, 0.3, 2); }
+    // a 105 mm howitzer, pointing north-east toward the beach
+    const L = [], o = '#5d5f4a', d = '#2b2c26';
+    L.push([tf(new THREE.BoxGeometry(2.3, 1.15, 0.08), 0, 1.15, -0.35, -0.15, 0, 0), o], [tf(new THREE.BoxGeometry(0.6, 0.5, 1.2), 0, 0.95, 0.1), o]);
+    for (const w of [-1, 1]) { L.push([tf(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 12), w * 1.1, 0.62, 0, 0, 0, Math.PI / 2), d], [tf(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 8), w * 1.12, 0.62, 0, 0, 0, Math.PI / 2), o], [tf(new THREE.BoxGeometry(0.16, 0.18, 3), w * 0.75, 0.35, 1.8, 0.12, w * 0.24, 0), o]); }
+    const tube = new THREE.Group(); tube.position.set(0, 1.15, 0);
+    tube.add(new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.1, 0.13, 3, 9), 0, 0, -1.5, Math.PI / 2), d], [tf(new THREE.CylinderGeometry(0.16, 0.16, 0.35, 9), 0, 0, -3, Math.PI / 2), d], [tf(new THREE.BoxGeometry(0.4, 0.4, 0.7), 0, 0, 0.3), d]]), tColorMat)); tube.rotation.x = 0.32;
+    g.g = new THREE.Group(); g.g.position.set(g.x, 0, g.z); g.g.rotation.y = -0.5; const hold = new THREE.Group(); hold.rotation.y = Math.PI; g.g.add(hold); hold.add(new THREE.Mesh(mergeColored(L).rotateY(Math.PI), tColorMat)); g.g.add(tube); g.tube = tube; g.hold = hold; G.add(g.g); modelSpot('howitzer', hold);
+    gridRect(g.x, g.z, 1, 1, 1);
+    for (let k = 0; k < 5; k++) parts.push([tf(new THREE.CylinderGeometry(0.07, 0.08, 0.5, 7), g.x + 2 + rand(-0.4, 0.4), 0.08, g.z + 2 + rand(-0.5, 0.5), 0, rand(0, 3), Math.PI / 2), '#8a7436']); // empty shell cases
+    parts.push([tf(new THREE.BoxGeometry(1.1, 0.5, 0.7), g.x - 2.4, 0.25, g.z + 1.6, 0, 0.3, 0), '#4b4b34']);
+  });
+  // the camp table with the map on it
+  parts.push([tf(new THREE.BoxGeometry(1.1, 0.07, 0.7), MAP_SPOT.x, 0.8, MAP_SPOT.z - 0.9), '#5a4630']); for (const dx of [-0.45, 0.45]) parts.push([tf(new THREE.BoxGeometry(0.07, 0.8, 0.6), MAP_SPOT.x + dx, 0.4, MAP_SPOT.z - 0.9), '#4a3a28']);
+  manorMap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 0.5), new THREE.MeshLambertMaterial({ color: '#e6dcbc', emissive: '#4a4228' })); manorMap.position.set(MAP_SPOT.x, 0.85, MAP_SPOT.z - 0.9); G.add(manorMap);
+  // the manor and its farm beyond the battery, with orchards and poplars out to the horizon
+  const house = (x, z, w, h, d, c) => { parts.push([tf(new THREE.BoxGeometry(w, h, d), x, h / 2, z), c], [tf(new THREE.CylinderGeometry(0.02, 0.72, 1, 4, 1).rotateY(Math.PI / 4).scale(w, h * 0.55, d), x, h * 1.27, z), '#3c3a3e']); for (let k = -2; k <= 2; k++) for (const y of h > 6 ? [2, 5] : [1.8]) parts.push([tf(new THREE.BoxGeometry(0.9, 1.4, 0.06), x + k * w * 0.18, y, z + d / 2 + 0.03), '#1d1c1a']); };
+  house(-30, -122, 26, 8, 10, '#a39a84'); house(-54, -114, 9, 5, 18, '#8f8772'); house(-4, -118, 10, 5, 9, '#948b76'); house(96, 0, 14, 5, 10, '#948b76'); house(-104, 20, 12, 6, 10, '#a39a84');
+  for (let k = 0; k < 60; k++) { const a = rand(0, 6.28), r = rand(95, 260), x = Math.cos(a) * r, z = Math.sin(a) * r - 25; if (Math.abs(x + 30) < 32 && z < -100 && z > -135) continue; const h = rand(6, 13), pop = k % 3 === 0; parts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.5, 5), x, h * 0.25, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.72, z, 0, k, 0, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), pick(['#33481f', '#3d5426', '#2e411d'])]); }
+  for (let k = -70; k <= 70; k += 11) for (const [x, z] of [[k, 45], [k + 4, -99], [-73, k * 0.95 - 27], [73, k * 0.95 - 27]]) { const h = rand(7, 11); parts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.7, 5), x, h * 0.35, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.85, z, 0, k, 0, 2.8, 2.7, 2.8), '#33481f']); }
+  G.add(new THREE.Mesh(mergeColored(parts), tColorMat));
+  Object.assign(GRID, keepGrid);
+}
+
+/* ---------- Switching to this map and back ---------- */
+function enterManor() {
+  if (mapMode === 'manor') return;
+  leaveBeach(); mapMode = 'manor';
+  poolSprites = poolSprites || new Set([...smokePool.list, ...glowPool.list].map(p => p.sp));
+  for (const o of scene.children) { if (!o.visible || o.isLight || o === camera || o === manorGroup || o === shadows || poolSprites.has(o) || o.geometry === tracerGeo) continue; o.visible = false; hiddenForManor.push(o); }
+  manorGroup.visible = true;
+  savedNormandy = { grid: { x0: GRID.x0, z0: GRID.z0, cs: GRID.cs, nx: GRID.nx, nz: GRID.nz, a: GRID.a }, hemi: [hemi.color.clone(), hemi.groundColor.clone()], moon: [moonLight.color.clone(), moonLight.position.clone()] };
+  Object.assign(GRID, MANOR_GRID);
+  scene.background.set('#a9b6bf'); scene.fog.color.set('#a9b6bf'); scene.fog.density = 0.0034;
+  hemi.color.set('#ccd6dc'); hemi.groundColor.set('#5e6244'); hemi.intensity = 0.85; moonLight.color.set('#fff0d4'); moonLight.intensity = 0.75; moonLight.position.set(500, 420, -300);
+}
+function leaveManor() {
+  if (mapMode !== 'manor') return;
+  mapMode = 'normandy';
+  for (const o of hiddenForManor) o.visible = true; hiddenForManor.length = 0; manorGroup.visible = false;
+  Object.assign(GRID, savedNormandy.grid);
+  hemi.color.copy(savedNormandy.hemi[0]); hemi.groundColor.copy(savedNormandy.hemi[1]); moonLight.color.copy(savedNormandy.moon[0]); moonLight.position.copy(savedNormandy.moon[1]);
+  scene.fog.density = 0.00042; clearSoldiers(); clearPools(); groundFires.length = 0; mark.on = mark.always = false; setManorUse(null); manorPlaceT = -1; $('fbUse').classList.remove('show');
+  applyDawn(0);
+}
+
+/* ---------- Starting ---------- */
+const MANOR_SQUAD = [['Sgt. Cole', ''], ['Cpl. Whitaker', ''], ['Pvt. Sandoval', ''], ['Pvt. Brandt', '']];
+function startManor(cp = 'manor') {
+  startGlideIn(); initAudio(); lastPart = 'manor';
+  if (document.pointerLockElement) document.exitPointerLock();
+  buildManor(); clearSoldiers(); hideFootUI();
+  for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0;
+  enterManor(); clearPools(); groundFires.length = 0; fireLights.forEach(l => { l.intensity = 0; }); flare.t = 0;
+  mt = 0; shake = 0; hurt = 0; screenFlash = 0; flashScore = 0;
+  clockAdd = 8 * 60 + (cp === 'manor' ? 30 : 50) - CONFIG.clockStart;
+  Object.assign(player, { hp: GC.health, dead: false, hits: 0, invuln: 0 });
+  const again = cp === 'manorGuns';
+  if (!again) { Object.assign(foot, { score: 0, kills: 0, shots: 0, hits: 0, gotMap: false }); manorGuns.forEach(g => setGun(g, false)); }
+  else { foot.score = foot.manorSaved ? foot.manorSaved.score : 0; foot.gotMap = foot.manorSaved ? foot.manorSaved.map : false; manorGuns.forEach((g, i) => setGun(g, foot.manorSaved ? foot.manorSaved.guns[i] : i < 2)); }
+  manorMap.visible = !foot.gotMap; manorPlaceT = -1; setManorUse(null);
+  phase = 'foot';
+  Object.assign(foot, { stage: again ? 'mguns' : 'min', stageT: 0, checkpoint: cp, crouch: false, aim: 0, ammo: 8, spare: 72, nades: 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65, found: 4, jumpScore: 0, rush: again });
+  if (again) { const live = manorGuns.find(g => !g.dead) || manorGuns[3]; player.pos.set(live.x, 0, -31); for (let r = 0; r < 8 && blocked(player.pos.x, player.pos.z); r += 0.5) player.pos.z = -31 + r; }
+  else player.pos.set(MANOR_START.x, 0, MANOR_START.z);
+  touchLook.yaw = touchLook.pitch = 0; look.yaw = look.pitch = 0; camera.fov = 70; camera.updateProjectionMatrix();
+  MANOR_SQUAD.forEach(([name], k) => { const s = addSoldier(false, 'follow', player.pos.x - 3 + k * 2, player.pos.z + 3 + k % 2, { name, yaw: Math.PI, slot: k }); s.found = true; });
+  if (!again) for (const [x, z] of [[-14, 27], [14, 28]]) { const s = addSoldier(false, 'hold', x, z, { yaw: Math.PI }); s.found = true; s.homeYaw = Math.PI; } // the covering party, firing over the hedge
+  spawnManorGermans();
+  $('phaseName').textContent = 'Brécourt Manor'; $('againBtn').textContent = 'Attack again';
+  show(null); $('hud').classList.remove('hide'); $('status').style.display = 'none'; $('water').style.opacity = 0;
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 80);
+  rifleView.visible = true; setPrompt(null); actBtn.classList.remove('show'); $('fbCricket').style.display = 'none';
+  document.body.classList.add('foot'); objective.style.display = 'block'; $('ammo').style.display = 'block';
+  mark.on = false; mark.always = false;
+  if (!again) {
+    msg('Brécourt Manor · 6 June 1944', 3.5);
+    $('hint').textContent = usingMouse ? 'Find your own way to the guns · C crouch behind banks and in trenches · E to blow up a gun' : 'Find your own way to the guns · CROUCH behind banks and in trenches · USE to blow up a gun';
+  } else { msg('Finish the guns', 3); $('hint').textContent = ''; }
+}
+function spawnManorGermans() {
+  const de = (role, x, z, yaw = 0, o = {}) => addSoldier(true, role, x, z, { yaw, ...o });
+  MANOR_MGS.forEach(([x, z]) => de('mg', x, z - 0.6, 0, { crouch: true }));
+  manorGuns.forEach((g, i) => { if (g.dead) return; de('defend', g.x - 1.9, g.z + 2.6, 0); de('defend', g.x + 2, g.z + 2.4, 0.3); });              // the gun crews
+  if (foot.checkpoint === 'manor') {
+    for (const [x, z] of [[-9, -12], [9, -14], [-8, -27], [9, -27], [-2, -21]]) de('defend', x, z, 0, { crouch: true });                                // the short way: five men dug in along the ditch
+    de('defend', -60, 14, 0.6); de('defend', -64, -17, 0);                                                                                             // the long ways round: two men each
+    de('defend', 56, 6, -0.6); de('patrol', 58, -14, 0, { wps: [V(58, 0, -14), V(62, 0, -26)] });
+    for (const [x, z] of [[-46, -38], [-25, -38], [-4, -36], [26, -39.4], [46, -40]]) de('defend', x, z, 0);                                             // in the trench
+  } else for (const [x, z] of [[-4, -36], [26, -39.4], [46, -40]]) de('defend', x, z, 0);
+}
+function setGun(g, dead) { g.dead = dead; g.fuse = -1; g.kick = 0; g.tube.rotation.x = dead ? -0.28 : 0.32; g.tube.rotation.z = dead ? 0.15 : 0; g.tube.position.z = 0; g.g.scale.y = dead ? 0.88 : 1; g.hold.rotation.z = dead && modelReady.howitzer ? 0.12 : 0; }
+function setManorUse(kind) {
+  if (kind === manorUseKind) return;
+  manorUseKind = kind;
+  if (kind) setPrompt(kind === 'map' ? 'TAKE THE MAP' : 'DROP THE CHARGE DOWN THE BARREL', usingMouse ? 'Press E' : 'Tap USE'); else if (manorPlaceT < 0) setPrompt(null);
+  $('fbUse').classList.toggle('show', !!kind);
+}
+function manorUse() {
+  if (manorUseKind === 'map') {
+    foot.gotMap = true; manorMap.visible = false; foot.score += CB.scoring.map; setManorUse(null); noise(0.1, 'highpass', 2500, 0.2);
+    msg('German map taken', 2); callout("Look at this. Every gun position they've got. Get that back to headquarters!", true, 'Sgt. Cole');
+  } else if (manorUseKind === 'gun' && manorPlaceGun) {
+    manorPlaceT = 0; setManorUse(null); $('fbUse').classList.remove('show'); setPrompt('SETTING THE CHARGE...', 'Stay by the gun', true); noise(0.3, 'bandpass', 400, 0.2);
+  }
+}
+
+/* ---------- The mission ---------- */
+function updateManorStage(dt) {
+  foot.stageT += dt;
+  const P = player.pos, left = manorGuns.filter(g => !g.dead).length;
+  if (foot.stageT > 14 && $('hint').textContent) $('hint').textContent = '';
+  for (const g of manorGuns) if (g.fuse >= 0 && (g.fuse -= dt) < 0) blowGun(g);
+  if (foot.stage === 'min') {
+    if (!foot.said1 && foot.stageT > 1.5) { foot.said1 = true; callout("Four guns past those hedges, and they're hitting the beach road. The ditch goes straight at them. They'll be watching it.", true, 'Sgt. Cole'); }
+    if (foot.said1 && !foot.said2 && foot.stageT > 8) { foot.said2 = true; callout('There has to be a way round the sides. Look for gaps in the hedge.', true, 'Cpl. Whitaker'); }
+    setObjective('Find a way through the hedgerows to the German guns');
+    if (P.z < -27) { foot.stage = 'mguns'; foot.stageT = 0; foot.said1 = foot.said2 = false; msg('Into the trench!', 2); callout('Use the trench! Work your way along to each gun!', true, 'Sgt. Cole'); }
+  } else if (foot.stage === 'mguns') {
+    setObjective(left ? `Destroy the guns: ${left} of 4 still firing` : 'All four guns are silent');
+    let kind = null; manorPlaceGun = manorPlaceT >= 0 ? manorPlaceGun : null;
+    if (manorPlaceT < 0) {
+      const g = manorGuns.find(q => !q.dead && q.fuse < 0 && Math.hypot(P.x - q.x, P.z - q.z) < 4.6);
+      if (g) { manorPlaceGun = g; kind = 'gun'; }
+      else if (!foot.gotMap && Math.hypot(P.x - MAP_SPOT.x, P.z - MAP_SPOT.z) < 1.8) kind = 'map';
+      setManorUse(kind);
+    } else {
+      manorPlaceT += dt; $('cutFill').style.width = Math.min(100, manorPlaceT / CB.chargeTime * 100) + '%';
+      if (Math.hypot(P.x - manorPlaceGun.x, P.z - manorPlaceGun.z) > 5) { manorPlaceT = -1; setPrompt(null); msg('Stay by the gun to set the charge', 1.6); }
+      else if (manorPlaceT >= CB.chargeTime) { manorPlaceT = -1; setPrompt(null); manorPlaceGun.fuse = CB.fuseTime; callout('Fire in the hole!', true, 'You'); msg('Get clear!', 1.5); }
+    }
+    const near = manorGuns.filter(g => !g.dead).sort((a, b) => Math.hypot(P.x - a.x, P.z - a.z) - Math.hypot(P.x - b.x, P.z - b.z))[0];
+    mark.on = !!near; if (near) { mark.p.set(near.x, 1.6, near.z + 2); mark.label = 'Gun'; }
+    if (left <= 2 && !foot.rush && foot.checkpoint === 'manor') {
+      foot.rush = true; foot.checkpoint = 'manorGuns'; foot.manorSaved = { score: foot.score, map: foot.gotMap, guns: manorGuns.map(g => g.dead) };
+      foot.nades = Math.max(foot.nades, 3); foot.spare += 24;
+      for (let k = 0; k < 4; k++) addSoldier(true, 'attack', 25 + k * 1.6, -72 - k * 2, { dest: V(24 + k * 3, 0, -51 + (k % 2) * 2), yaw: 0 }); // men run in from the manor
+      callout("More of them coming through the hedge! Keep going, two guns left!", true, 'Cpl. Whitaker');
+    }
+    if (!left) {
+      foot.stage = 'mout'; foot.stageT = 0; setManorUse(null); msg('The guns are silent!', 3);
+      callout("That's all four! Machine guns are zeroing in. Pull back the way we came!", true, 'Sgt. Cole');
+      mark.on = true; mark.always = false; mark.p.set(MANOR_START.x, 1.5, MANOR_START.z - 4); mark.label = 'Pull back';
+    }
+  } else if (foot.stage === 'mout') {
+    setObjective(`Pull back to the hedge you started from${foot.gotMap ? ', with the map' : ''}`);
+    if (P.z > 25) { foot.stage = 'mwon'; foot.stageT = 0; mark.on = false; foot.score += CB.scoring.out; msg('Back behind the hedge', 2.5); callout("Nobody's shelling that beach now. Good work.", true, 'Sgt. Cole'); }
+  } else if (foot.stage === 'mwon') { setObjective('The battery is destroyed'); if (foot.stageT > 4.5) endManor(true); }
+}
+function blowGun(g) {
+  g.fuse = -1; setGun(g, true); foot.score += CB.scoring.gun;
+  explosion(V(g.x, 1.2, g.z), 7); addGroundFire(g.x, 0.8, g.z, 1.4, null);
+  const d = Math.hypot(player.pos.x - g.x, player.pos.z - g.z); shake = Math.max(shake, 1.3 - d / 30); if (d < 14) muffle(clamp(1 - d / 14, 0.2, 1));
+  if (d < 4) hitPlayerFoot((1 - d / 4) * 60, V(g.x, 0, g.z));
+  for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - g.x, s.pos.z - g.z) < 5) killSoldier(s, true);
+  const n = manorGuns.filter(q => !q.dead).length; msg(n ? `Gun destroyed! ${n} to go` : 'Gun destroyed!', 2.5);
+}
+function updateManorFrame(dt) {
+  if (phase === 'paused' || phase === 'menu') return;
+  mt += dt; player.invuln -= dt; shake = Math.max(0, shake - dt * 2);
+  flashScore *= Math.exp(-dt * 8); flashLight.intensity *= Math.exp(-dt * 9);
+  if (phase !== 'end') {
+    if (phase === 'foot') { updateFoot(dt); if (phase === 'foot') { updateSoldiers(dt); updateNades(dt); } }
+    else if (phase === 'footDead') { updateFootDead(dt); if (phase === 'footDead') updateSoldiers(dt); }
+    for (const g of manorGuns) { // the guns firing at the beach
+      g.tube.visible = !modelReady.howitzer; // (your own model has its own barrel)
+      g.kick = Math.max(0, g.kick - dt * 1.6); if (!g.dead) g.tube.position.z = g.kick * 0.7;
+      if (g.dead || g.fuse >= 0 || (g.t -= dt) > 0) continue;
+      const crew = soldiers.some(s => s.de && s.alive && Math.hypot(s.pos.x - g.x, s.pos.z - g.z) < 5); g.t = CB.gunEvery * rand(0.8, 1.3); if (!crew) continue; // nobody left to load it
+      g.kick = 1; const m = g.tube.localToWorld(V(0, 0, -3.4)); lightFlash(m, 3); sndBoom(clamp(1 - Math.hypot(player.pos.x - g.x, player.pos.z - g.z) / 110, 0.2, 0.9), true);
+      puff(glowPool, m, { life: 0.2, s0: 4, s1: 1, color: '#ffd27a' }); for (let k = 0; k < 4; k++) puff(smokePool, T1.copy(m).add(T2.set(rand(-1, 1), rand(0, 1), rand(-1, 1))), { life: rand(2, 4), s0: 1.2, s1: 4.5, color: '#b9b6ac', op: 0.6, vy: 0.8, vx: 1 });
+      if (Math.hypot(player.pos.x - g.x, player.pos.z - g.z) < 25) shake = Math.max(shake, 0.4);
+    }
+    if ((ambT -= dt) <= 0) { ambT = rand(1.5, 4); sndBoom(rand(0.03, 0.08), true); } // the landings, a few miles off
+    updateHUD(dt);
+  }
+  updateBullets(dt); updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt);
+}
+const MANOR_HISTORY = 'On the morning of 6 June 1944, First Lieutenant Dick Winters led a small party from Easy Company, 506th Parachute Infantry, against a German battery near Brécourt Manor that was shelling a causeway leading off Utah Beach. Outnumbered several times over, they fought from trench to trench and destroyed the guns one by one with explosives and grenades. A map found at the battery showed German gun positions across the area. The attack is still studied as a model of a small unit taking a fixed position. (The voices in this mission are invented.)';
+function endManor(success) {
+  phase = 'end'; document.exitPointerLock?.(); hideFootUI(); setManorUse(null); setPrompt(null); manorPlaceT = -1; $('fbUse').classList.remove('show');
+  camera.fov = 70; camera.updateProjectionMatrix();
+  const n = manorGuns.filter(g => g.dead).length, score = foot.score + (success ? Math.round(player.hp * CB.scoring.healthBonus) : 0);
+  if (score > bestManor) { bestManor = score; try { localStorage.setItem('ww2-dday-manor-best', String(bestManor)); } catch (e) {} }
+  $('endTitle').textContent = success ? 'The guns are silent' : 'Killed in action';
+  $('endText').textContent = success ? 'Four guns wrecked, and the road off Utah Beach is open. You slip back through the hedgerows the way you came.' : n ? `You fell in the trenches with ${n} of the 4 guns destroyed.` : 'You were killed before you could reach the guns.';
+  const acc = foot.shots ? Math.round(foot.hits / foot.shots * 100) : 0;
+  $('endStats').innerHTML = [[score.toLocaleString(), 'Score'], [n + ' of 4', 'Guns destroyed'], [foot.gotMap ? 'Yes' : 'No', 'Map taken'], [foot.kills, 'Germans hit'], [acc + '%', 'Accuracy'], [bestManor.toLocaleString(), 'Best score']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
+  $('endHistory').textContent = MANOR_HISTORY;
+  $('endNext').textContent = success ? 'Coming next: Part 3, Omaha Beach.' : '';
+  $('retryBtn').classList.toggle('hide', success); $('retryBtn').textContent = foot.checkpoint === 'manorGuns' ? 'Try again in the trench' : 'Try again from the hedge';
+  $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
+  show('end'); showBest();
+}
+
+loadModels();
 
 /* ---------- Page updates and reloads ---------- */
 // The mission is short, so after a reload it starts again from the plane.
@@ -4069,7 +4718,12 @@ const H_PAINT = { // what each map's horizon shows: far, middle and near layers,
     near(g) { hHedges(g, 12, HB + 6, 105); g.fillRect(0, HB, HP.W, HP.H); },
     lights(g) { for (const [x, rr] of [[1060, 40], [300, 26], [640, 18], [1500, 30], [1820, 20]]) { const a = g.createRadialGradient(x, HB - 10, 0, x, HB - 10, rr); a.addColorStop(0, 'rgba(255,150,60,0.95)'); a.addColorStop(1, 'rgba(255,90,30,0)'); g.fillStyle = a; g.fillRect(x - rr, HB - 10 - rr, rr * 2, rr * 2); } },
   },
-  beach: { // Part 2: the bluffs inland (the middle of the picture faces inland), the invasion fleet out to sea
+  manor: { // the battery: hedgerow country in the morning, smoke over the beaches
+    far(g) { hRidge(g, HB - 22, 34, 131, 3); hHedges(g, 40, HB - 22, 132); hSmoke(g, 500, 133); hSmoke(g, 640, 134); hSmoke(g, 1500, 135); },
+    mid(g) { hHedges(g, 30, HB - 6, 136); hTrees(g, 40, HB - 4, 137); },
+    near(g) { hHedges(g, 14, HB + 6, 138); g.fillRect(0, HB, HP.W, HP.H); },
+  },
+  beach: { // the bluffs inland (the middle of the picture faces inland), the invasion fleet out to sea
     far(g) { hRidge(g, HB - 60, 70, 111, 2); g.globalCompositeOperation = 'destination-out'; g.fillRect(0, 0, 420, HP.H); g.fillRect(1630, 0, 420, HP.H); g.globalCompositeOperation = 'source-over';
       hShips(g, [[60, 40], [180, 26], [300, 50], [1700, 34], [1830, 56], [1980, 30]]); hSmoke(g, 820, 112); hSmoke(g, 1300, 113); },
     mid(g) { hShips(g, [[110, 18], [240, 14], [360, 20], [1760, 16], [1920, 22]]); },
