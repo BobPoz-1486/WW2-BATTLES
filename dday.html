@@ -57,6 +57,8 @@ body.touch.foot #ammo b{font-size:22px}
 #fbCrouch{right:calc(196px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
 #fbUse{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom));display:none;background:rgba(232,176,74,.75)}
 #fbUse.show{display:block}
+#fbSwap{right:calc(196px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom));display:none}
+#fbSwap.show{display:block}
 /* ---------- Phone text layout: keep messages clear of the buttons and of each other ---------- */
 /* Landscape phones: the buttons fill the bottom right, so talk and tips go in the bottom left, the big prompt just under the crosshair */
 @media (orientation: landscape) {
@@ -96,6 +98,23 @@ body.foot #msg{top:30%}
 .history{border-left:3px solid var(--red);padding-left:12px;font-size:15px}
 .small{font-size:13px;color:#cfc8ae}
 .hide{display:none!important}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film #hud,body.film #hurt{visibility:hidden}
 </style>
 </head>
 <body>
@@ -124,10 +143,11 @@ body.foot #msg{top:30%}
 </div>
 <div id="footBtns">
   <button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button>
-  <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbCricket">CRICKET</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button>
+  <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbCricket">CRICKET</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbSwap">SWAP</button>
 </div>
 <button id="actBtn">JUMP</button>
 <div id="fade"></div>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FIELD ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 
 <!-- Main menu / briefing -->
 <div id="menu" class="screen">
@@ -154,7 +174,8 @@ body.foot #msg{top:30%}
       <button class="btn" id="manorBtn">Part 2: Brécourt Manor</button>
       <button class="btn" id="beachBtn">Part 3: Omaha Beach</button>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
+    <button class="btn alt hide" id="gunOneBtn" style="margin-top:10px"></button> <button class="btn alt hide" id="gunTwoBtn" style="margin-top:10px"></button>
     <p class="small hide" id="modelLine"></p>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
@@ -945,8 +966,15 @@ const CONFIG = {
     folder: '',              // where the files are ('' = next to this page, or a folder like 'models/')
     tank:     { file: 'sherman.glb',  length: 6.2, turn: 0, lift: 0 }, // length in metres; turn in degrees (try 180 if it faces backwards, 90 if sideways); lift in metres
     truck:    { file: 'truck.glb',    length: 6,   turn: 0, lift: 0 },
-    glider:   { file: 'glider.glb',   length: 9,   turn: 0, lift: 0 },
-    howitzer: { file: 'howitzer.glb', length: 5.2, turn: 0, lift: 0 }, // the four guns at Brecourt Manor
+    glider:   { file: 'glider.glb',   length: 12.5,   turn: 0, lift: 0 },
+    howitzer: { file: 'howitzer.glb', length: 5.8, turn: 0, lift: 0 }, // the four guns at Brecourt Manor
+    weapons:       { file: 'ww2weapons.glb' },     // all the guns; without it you carry the built-in Garand
+    trooperUS:     { file: 'trooper_us.glb' },     // American paratroopers
+    trooperGerman: { file: 'trooper_german.glb' }, // German soldiers
+    hedgerow:      { file: 'hedgerow.glb' },       // leafy hedges, banks, posts and trees
+    omaha:         { file: 'omaha.glb' },          // landing craft, beach obstacles, bunkers, sand ridges, men wading in
+    cabin:         { file: 'c47_cabin.glb' },      // the inside of your C-47
+    stalingrad:    { file: 'stalingrad.glb' },     // broken house walls (shared with the other battles)
     heavy: 150000,           // more triangles than this and the menu warns that the model may be slow on a phone
   },
 
@@ -1118,6 +1146,94 @@ function softTexture() { // soft round dot used for smoke, fire, flashes and lig
   return new THREE.CanvasTexture(c);
 }
 const SOFT = softTexture();
+
+/* =====================================================================
+   SCENERY FROM MODEL FILES. The maps are built from simple shapes first.
+   When a .glb file turns up, its pieces take over in the same places, so
+   walls and cover stay exactly where they were. Near things are drawn in
+   full; far things use a simple version. Without the file, nothing changes.
+   ===================================================================== */
+const billowTexture = seed => { // a rolling cloud of smoke, for the smoke and fire puffs
+  let s = seed; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  for (let i = 0; i < 46; i++) {
+    const a = R() * 6.283, d = Math.sqrt(R()) * 36, r = 13 + R() * 14 * (1 - d / 60), x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, v = 150 + i * 2.2 | 0;
+    const q = g.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,.62)`); q.addColorStop(0.55, `rgba(${v},${v},${v},.42)`); q.addColorStop(1, `rgba(${v - 60},${v - 60},${v - 60},0)`);
+    g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  return new THREE.CanvasTexture(c);
+};
+const BILLOWS = [11, 207, 5003].map(billowTexture);
+const LIB = {}, libReady = {}, dressJobs = [], dressLods = [];
+const TINY = new THREE.BufferGeometry(); // an "empty" shape for the things that were replaced
+for (const k of ['position', 'normal', 'color']) TINY.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+TINY.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); TINY.userData.shared = true;
+const FAR_SHAPE = { bush: 'bush_far', crown: 'bush_far', pine_a: 'pine_far', pine_b: 'pine_far', fir: 'fir_far', block_a: 'block_far', block_b: 'block_far', house_a_s: 'house_far_s', house_b_s: 'house_far_s' };
+const FAR_FROM = { bush: 20, crown: 40, pine_a: 34, pine_b: 34, fir: 30, block_a: 70, block_b: 70, house_a_s: 55, house_b_s: 55, rubble: 70, rubble_s: 70, litter: 45, foxhole: 60, hedgehog: 130, stake: 110, post: 60, fence: 80, tuft: 30, bank: 170, mound: 90, mound_sand: 110, mound_snow: 90, mound_ruin: 80, mound_ruin_s: 80, brush: 70 }; // metres (things with no simple version just stop being drawn)
+function libFrom(set, root) { // keep each named piece: its shapes and plain materials that match the game
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material; if (m.map) { m.map.encoding = THREE.LinearEncoding; m.map.anisotropy = 4; }
+    o.geometry.userData.shared = true;
+    const k = o.name.split('__')[0]; (LIB[k] = LIB[k] || []).push({ geo: o.geometry, mat: new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }) });
+  });
+  libReady[set] = true; for (const j of dressJobs) dressNow(j);
+}
+const spot = (n, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => ({ n, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz)) });
+function dress(old, set, list, o = {}) { const j = { old, set, list, o, done: false }; dressJobs.push(j); dressNow(j); } // 'old' (one shape or several) is replaced by the pieces in 'list'
+function dressInstanced(old, set, n, o = {}) { // same places, sizes and turns as before
+  const list = [], S = o.scale ? new THREE.Matrix4().makeScale(...o.scale) : null;
+  for (let i = 0; i < old.count; i++) { const m = new THREE.Matrix4(); old.getMatrixAt(i, m); if (S) m.multiply(S); list.push({ n: Array.isArray(n) ? n[i % n.length] : n, m }); }
+  if (!o.within) return dress(old, set, list, o);
+  // only the ones near the ways you walk are swapped; the thousands far off stay as they are, drawn in one go
+  const near = [], p = new THREE.Vector3(); list.forEach((s, i) => { p.setFromMatrixPosition(s.m); if (o.within(p.x, p.z)) near.push(i); });
+  const host = new THREE.Mesh(TINY, new THREE.MeshLambertMaterial()); host.userData.painted = true; host.frustumCulled = false; (old.parent || scene).add(host);
+  dressJobs.push({ set, done: false, prop: true, run() { const zero = new THREE.Matrix4().makeScale(0, 0, 0); for (const i of near) old.setMatrixAt(i, zero); old.instanceMatrix.needsUpdate = true; } });
+  dressNow(dressJobs[dressJobs.length - 1]); dress(host, set, near.map(i => list[i]), o);
+}
+function dressNow(j) {
+  if (j.done || !libReady[j.set]) return; j.done = true;
+  const olds = Array.isArray(j.old) ? j.old : [j.old], host = olds[0], cell = j.o.cell || 32, groups = new Map(), p = new THREE.Vector3(), col = new THREE.Color(), tint = new THREE.Color(j.o.tint || '#ffffff');
+  for (const m of olds) { if (m.isInstancedMesh) m.count = 0; m.geometry = TINY; m.userData.painted = true; }
+  for (const s of j.list) {
+    if (!LIB[s.n]) continue; p.setFromMatrixPosition(s.m);
+    const k = s.n + ':' + Math.floor(p.x / cell) + ':' + Math.floor(p.z / cell); (groups.get(k) || groups.set(k, []).get(k)).push(s);
+  }
+  for (const list of groups.values()) {
+    const n = list[0].n, b = new THREE.Box3(); for (const s of list) b.expandByPoint(p.setFromMatrixPosition(s.m));
+    const c = b.getCenter(new THREE.Vector3()), make = name => LIB[name].map(({ geo, mat }) => {
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      const g = new THREE.BufferGeometry(); for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); if (geo.index) g.setIndex(geo.index); g.userData.shared = true;
+      const im = new THREE.InstancedMesh(g, mat, list.length); let r = 0;
+      list.forEach((s, i) => {
+        im.setMatrixAt(i, s.m); r = Math.max(r, p.setFromMatrixPosition(s.m).distanceTo(c) + (geo.boundingSphere.radius + geo.boundingSphere.center.length()) * s.m.getMaxScaleOnAxis());
+        const v = 1 + Math.sin(i * 12.9898 + c.x) * (j.o.vary ?? 0.1); im.setColorAt(i, col.copy(tint).multiplyScalar(v));
+      });
+      g.boundingSphere = new THREE.Sphere(c, r); im.userData.painted = true; host.add(im); return im;
+    });
+    const near = make(n), far = FAR_SHAPE[n] && LIB[FAR_SHAPE[n]] ? make(FAR_SHAPE[n]) : [];
+    if (FAR_FROM[n]) dressLods.push({ c, near, far, d: FAR_FROM[n] + cell * 0.5, on: null });
+  }
+  dressTick = 0;
+}
+let dressTick = 0;
+function dressLod(r, s, cam) { // now and then: which patches are near enough to draw in full?
+  if (dressTick-- > 0) return; dressTick = 10;
+  const x = cam.position.x, z = cam.position.z, k = 60 / Math.max(20, cam.fov || 60); // (looking through a sight brings things closer)
+  for (const L of dressLods) { const on = Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
+}
+function swapProp(holder, set, n, o = {}) { // one single object (a boat, a gun): its shapes give way to the model
+  dressJobs.push({ set, done: false, prop: true, run() { const olds = o.only || holder.children.slice(); if (holder.isMesh) { holder.geometry = TINY; holder.userData.painted = true; } for (const c of olds) c.visible = false; for (const { geo, mat } of LIB[n]) { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; if (o.nocull) m.frustumCulled = false; holder.add(m); } if (o.then) o.then(); } });
+  const j = dressJobs[dressJobs.length - 1]; if (libReady[set]) { j.done = true; j.run(); }
+}
+{ const plain = dressNow; dressNow = j => { if (!j.prop) return plain(j); if (!j.done && libReady[j.set]) { j.done = true; j.run(); } }; }
+const TALL_SPOTS = { // what the hidden-route walls turn into: [file, pieces for one step of wall]
+  hedge: ['hedgerow', (x, y, z, yaw) => { const r = () => rand(-0.25, 0.25); return [spot('bank', x, y + 0.5, z, yaw, 2.5, 1.25, 2.1), spot('bush', x + r(), y + 1.5, z + r(), rand(0, 6), rand(1.2, 1.45)), spot('bush', x + r(), y + 2.4, z + r(), rand(0, 6), rand(0.95, 1.25)), ...(Math.random() < 0.6 ? [spot('tuft', x + rand(-1.4, 1.4), y, z + rand(-1.4, 1.4), rand(0, 3), rand(0.8, 1.3))] : [])]; }],
+  bank: ['omaha', (x, y, z, yaw) => [spot('dune', x, y - 0.1, z, yaw + rand(-0.4, 0.4), rand(1, 1.15), rand(0.95, 1.1), rand(1, 1.15))]],
+  ruin: ['stalingrad', (x, y, z, yaw, snow) => { const s = snow ? '_s' : '', n = Math.random(); return [spot(n < 0.4 ? 'wall_w' + s : n < 0.75 || snow ? 'wall_a' + s : 'wall_b', x, y, z, yaw + (Math.random() < 0.5 ? Math.PI : 0), 1.02, rand(0.8, 1.22), 1)]; }],
+  pines: ['bulge', (x, y, z) => [spot('fir', x + rand(-0.3, 0.3), y - 0.1, z + rand(-0.3, 0.3), rand(0, 6), rand(0.62, 0.9)), spot('brush', x + rand(-0.4, 0.4), y, z + rand(-0.4, 0.4), rand(0, 6), rand(0.7, 0.95))]],
+};
+
 const lambert = c => new THREE.MeshLambertMaterial({ color: c });
 const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
 // a glowing dot that stays the same size on screen however far away it is
@@ -1275,12 +1391,18 @@ for (const h of hedges) for (let k = -h.len / 2; k < h.len / 2; k += 12) {
   const hm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lambert('#1f2c18'), hedges.length);
   hedges.forEach((h, i) => hm.setMatrixAt(i, m.compose(V(h.x, 1.4, h.z), q, V(h.ax ? h.len : 2.4, 2.8, h.ax ? 2.4 : h.len))));
   scene.add(hm);
+  { // the field hedges you can walk up to turn into real leaves; the ones far off stay simple
+    const near = hedges.map((h, i) => [h, i]).filter(([h]) => lanesDist(h.x, h.z) < 75), list = [];
+    for (const [h] of near) for (let k = -h.len / 2 + 0.8; k < h.len / 2; k += 1.9) { const x = h.ax ? h.x + k : h.x + rand(-0.2, 0.2), z = h.ax ? h.z + rand(-0.2, 0.2) : h.z + k; list.push(spot('bush', x, 0.9, z, rand(0, 6), rand(1.2, 1.5)), spot('bush', x + rand(-0.4, 0.4), 2.1, z + rand(-0.4, 0.4), rand(0, 6), rand(1, 1.35))); if (Math.random() < 0.16) list.push(spot('post', h.ax ? x : x + 1.5, 0, h.ax ? z + 1.5 : z, h.ax ? Math.PI / 2 : 0)); }
+    dressJobs.push({ set: 'hedgerow', done: false, prop: true, run() { const zero = new THREE.Matrix4().makeScale(0, 0, 0); for (const [, i] of near) hm.setMatrixAt(i, zero); hm.instanceMatrix.needsUpdate = true; } });
+    const host = new THREE.Mesh(TINY, lambert('#ffffff')); host.userData.painted = true; host.frustumCulled = false; scene.add(host); dress(host, 'hedgerow', list, { tint: '#a3b098', cell: 40 });
+  }
   const tm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#1b2816', flatShading: true }), trees.length);
   trees.forEach((t, i) => tm.setMatrixAt(i, m.compose(V(t.x, t.top - t.r, t.z), q, V(t.r, t.r * 1.15, t.r))));
-  scene.add(tm);
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.32, 1, 6), lambert('#2a2219'), trees.length);
+  scene.add(tm); dressInstanced(tm, 'hedgerow', 'crown', { tint: '#98a48e', cell: 64, vary: 0.18, within: (x, z) => lanesDist(x, z) < 90 });
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.32, 1, 4, 1, true), lambert('#2a2219'), trees.length);
   trees.forEach((t, i) => trunks.setMatrixAt(i, m.compose(V(t.x, (t.top - t.r) / 2, t.z), q, V(1, t.top - t.r, 1))));
-  scene.add(trunks);
+  scene.add(trunks); dressInstanced(trunks, 'hedgerow', 'trunk', { tint: '#8a8a84', cell: 160, scale: [0.3, 1, 0.3], within: (x, z) => lanesDist(x, z) < 90 });
 }
 // village: stone houses along the crossroads and a church with a tall steeple
 const houses = [];
@@ -1319,7 +1441,7 @@ for (const [dx, dz] of [[-50, 0], [-25, 0], [0, 0], [0, -22], [0, -44], [0, 22],
 function makePool(n, additive) {
   const list = [];
   for (let i = 0; i < n; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, transparent: true, depthWrite: false,
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: BILLOWS[i % 3], rotation: i * 1.7, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: !additive }));
     sp.visible = false; scene.add(sp);
     list.push({ sp, vel: V(), life: 0, max: 1, s0: 1, s1: 1, op: 1, grav: 0 });
@@ -1475,6 +1597,7 @@ const cabin = new THREE.Group(); plane.add(cabin);
   for (const z of [-3, 0, 3]) add(new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), new THREE.MeshBasicMaterial({ color: '#ff3020' })), 0, 2.15, z);
   add(box(0.06, 0.28, 0.16, darkMat), -0.98, 1.72, 2.08);                  // jump light panel
 }
+swapProp(cabin, 'c47_cabin', 'cabin', { only: cabin.children.slice(), then() { cabinLight.color.set('#e8a45c'); cabinLight.intensity = 1.35; cabinLight.distance = 9; cabinLight.position.set(0.1, 1.95, 0.4); } });
 const jumpRed = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshBasicMaterial({ color: '#3a0a08' }));
 const jumpGreen = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshBasicMaterial({ color: '#0a2a10' }));
 jumpRed.position.set(-0.94, 1.79, 2.08); jumpGreen.position.set(-0.94, 1.65, 2.08); cabin.add(jumpRed, jumpGreen);
@@ -1932,7 +2055,7 @@ canvas.addEventListener('pointerdown', e => {
     usingMouse = true; setMouse(e);
     if (phase === 'foot') { // first click grabs the mouse for free looking; after that, left click shoots and right click aims
       if (e.button === 2) aimMouse = true;
-      else if (e.button === 0) { if (!foot.locked && canvas.requestPointerLock && !lockTried) { lockTried = true; try { canvas.requestPointerLock(); } catch (err) {} } else shoot(); }
+      else if (e.button === 0) { if (!foot.locked && canvas.requestPointerLock && !lockTried) { lockTried = true; try { canvas.requestPointerLock(); } catch (err) {} } else { carry.trigger = true; shoot(); } }
       return;
     }
     if (e.button === 0) action(); return;
@@ -1944,12 +2067,12 @@ canvas.addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
     usingMouse = true; setMouse(e);
-    if (phase === 'foot' && foot.locked) { const k = 0.0022 * CONFIG.ground.mouseSensitivity * (1 - foot.aim * 0.5); foot.yaw -= e.movementX * k; foot.pitch -= e.movementY * k; }
+    if (phase === 'foot' && foot.locked) { const k = 0.0022 * CONFIG.ground.mouseSensitivity * (1 - foot.aim * (gun().scope && gunShapes ? 0.8 : 0.5)); foot.yaw -= e.movementX * k; foot.pitch -= e.movementY * k; }
     return;
   }
   if (e.pointerId === stick.id) { stick.x = clamp((e.clientX - stick.ox) / 60, -1, 1); stick.y = clamp(-(e.clientY - stick.oy) / 60, -1, 1); }
   else if (e.pointerId === lookId && phase === 'foot') { // on foot, dragging turns you all the way round
-    const s = 3.2 * CONFIG.look.touchSensitivity / innerHeight * (1 - foot.aim * 0.5);
+    const s = 3.2 * CONFIG.look.touchSensitivity / innerHeight * (1 - foot.aim * (gun().scope && gunShapes ? 0.8 : 0.5));
     foot.yaw -= (e.clientX - lookX) * s; foot.pitch -= (e.clientY - lookY) * s; lookX = e.clientX; lookY = e.clientY;
   }
   else if (e.pointerId === lookId) {
@@ -1959,7 +2082,10 @@ addEventListener('pointermove', e => {
   }
 });
 let aimMouse = false, lockTried = false;
-addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 2) aimMouse = false; });
+addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 2) aimMouse = false; if (e.pointerType === 'mouse' && e.button === 0) carry.trigger = false; });
+addEventListener('blur', () => { carry.trigger = false; });
+addEventListener('wheel', e => { if (phase === 'foot' && performance.now() - wheelAt > 350 && Math.abs(e.deltaY) > 4) { wheelAt = performance.now(); swapGun(); } }, { passive: true });
+let wheelAt = 0;
 document.addEventListener('pointerlockchange', () => {
   foot.locked = document.pointerLockElement === canvas; lockTried = false;
   if (!foot.locked && phase === 'foot') pauseGame(); // Esc frees the mouse: pause so you aren't shot while away
@@ -1980,6 +2106,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyR') reload();
     if (e.code === 'KeyG') throwNade();
     if (e.code === 'KeyQ') cricket();
+    if (e.code === 'KeyX') swapGun();
     if (e.code === 'KeyC' || e.code === 'ControlLeft') foot.crouch = !foot.crouch;
   }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (phase === 'paused') { if (performance.now() - pausedAt > 400) resumeGame(); } else if (isPlaying()) pauseGame(); }
@@ -1991,7 +2118,7 @@ actBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagat
 $('skipBtn').addEventListener('click', () => phase === 'boat' ? skipBoat() : skipAhead());
 // touch buttons on the ground
 const fbtn = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); initAudio(); if (phase === 'foot') fn(); });
-fbtn('fbFire', () => shoot()); fbtn('fbReload', () => reload()); fbtn('fbNade', () => throwNade()); fbtn('fbCricket', () => cricket());
+fbtn('fbFire', () => { carry.trigger = true; shoot(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('fbFire').addEventListener(ev, () => { carry.trigger = false; }); fbtn('fbSwap', () => swapGun()); fbtn('fbReload', () => reload()); fbtn('fbNade', () => throwNade()); fbtn('fbCricket', () => cricket());
 fbtn('fbUse', () => useAction());
 fbtn('fbAim', () => { foot.aimTouch = !foot.aimTouch; $('fbAim').classList.toggle('on', foot.aimTouch); });
 fbtn('fbCrouch', () => { foot.crouch = !foot.crouch; $('fbCrouch').classList.toggle('on', foot.crouch); });
@@ -2041,7 +2168,7 @@ let lurch = 0;
 function hitDoomedPlane() {
   const o = others[DOOMED]; if (o.doomed) return;
   o.doomed = true; o.doomT = 0; o.pos.copy(o.g.position);
-  explosion(T1.set(-2.9, 0, -3.5).applyMatrix4(o.g.matrixWorld), 5);
+  explosion(T1.set(-2.9, 0, -3.5).applyMatrix4(o.g.matrixWorld), 5); if (phase === 'plane') slowMoment(1.5);
 }
 function skipAhead() { // jump straight to just before the red light
   if (phase !== 'plane' || mt >= TL.redLight - 1.5) return;
@@ -2372,12 +2499,13 @@ function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performan
 function resumeGame() { phase = prevPhase; show(null); }
 function restartGame() { if (mapMode === 'manor') { show(null); startManor(foot.checkpoint); return; } if (mapMode === 'beach') { show(null); startBeach(prevPhase === 'foot' || prevPhase === 'footDead' ? foot.checkpoint : 'boat'); return; } if (prevPhase === 'foot' || prevPhase === 'footDead') { show(null); retryCheckpoint(); } else startMission(); }
 function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); leaveBeach(); clearSoldiers(); hideFootUI(); applyDawn(0); camera.fov = 70; camera.updateProjectionMatrix(); phase = 'menu'; $('hud').classList.add('hide'); actBtn.classList.remove('show'); setSound(0, 0); $('fade').style.opacity = 0; $('water').style.opacity = 0; show('menu'); }
-$('startBtn').onclick = startMission;
-$('manorBtn').onclick = () => startManor('manor');
+$('startBtn').onclick = () => playIntro('para', startMission);
+$('gunOneBtn').onclick = () => nextGun('one'); $('gunTwoBtn').onclick = () => nextGun('two');
+$('manorBtn').onclick = () => playIntro('manor', () => startManor('manor'));
 $('againBtn').onclick = () => lastPart === 'manor' ? startManor('manor') : lastPart === 'beach' ? startBeach('boat') : startMission();
-$('beachBtn').onclick = () => startBeach('boat');
+$('beachBtn').onclick = () => playIntro('beach', () => startBeach('boat'));
 $('restartBtn').onclick = restartGame;
-$('groundBtn').onclick = startOnGround;
+$('groundBtn').onclick = () => playIntro('ground', startOnGround);
 $('retryBtn').onclick = retryCheckpoint;
 $('resumeBtn').onclick = resumeGame;
 $('menuBtn').onclick = toMenu;
@@ -2438,15 +2566,16 @@ function polyDist(pts, x, z) { // how far from a line of points, and how far alo
   }
   return { d: best, at, end };
 }
+const MOUND = o => o.y ? ['omaha', 'mound_sand'] : ['hedgerow', 'mound']; // [file, piece] for the earth banks
 function routeKit(group, o = {}) {
   const cs = GRID.cs, low = o.low || 3, keep = o.keep || [], yAt = o.y || (() => 0), snow = o.snow, earth = o.earth || '#4a3e2e', grass = o.grass || '#2f3b22', stone = o.stone || '#6a635a';
-  const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallParts = [], cells = [], floor = new Set();
+  const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallBy = {}, tallSpots = {}, mounds = [], moundSpots = [], cells = [], floor = new Set();
   const idx = (x, z) => { const i = Math.floor((x - GRID.x0) / cs), j = Math.floor((z - GRID.z0) / cs); return i < 0 || j < 0 || i >= GRID.nx || j >= GRID.nz ? -1 : j * GRID.nx + i; };
   const cx = k => GRID.x0 + (k % GRID.nx + 0.5) * cs, cz = k => GRID.z0 + (Math.floor(k / GRID.nx) + 0.5) * cs;
   const near = (x, z, r) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < (kr || r));
   const mark = (k, v) => { if (k < 0 || floor.has(k) || GRID.a[k]) return false; GRID.a[k] = v; cells.push([k, v]); return true; };
   const dome = (r, h) => new THREE.SphereGeometry(1, 6, 2, rand(0, 6), Math.PI * 2, 0, Math.PI / 2).scale(r, h, r); // half a rough ball: cheap to draw
-  const mound = (x, z, h, r) => { const px = x + rand(-0.12, 0.12), pz = z + rand(-0.12, 0.12), y = yAt(x, z) - 0.05; parts.push([tf(dome(r, h), px, y, pz), pick([earth, earth, earth2])]); if (snow) parts.push([tf(new THREE.ConeGeometry(r * 0.8, h * 0.45, 5, 1, true), px, y + h * 0.86, pz), '#dfe3e8']); };
+  const mound = (x, z, h, r) => { const px = x + rand(-0.12, 0.12), pz = z + rand(-0.12, 0.12), y = yAt(x, z) - 0.05; mounds.push([tf(dome(r, h), px, y, pz), pick([earth, earth, earth2])]); moundSpots.push(spot(MOUND(o)[1], px, y, pz, rand(0, 6), r * 1.06, h * 1.04, r * 1.06)); if (snow) mounds.push([tf(new THREE.ConeGeometry(r * 0.8, h * 0.45, 5, 1, true), px, y + h * 0.86, pz), '#dfe3e8']); };
   const api = {
     trench(pts) { trenches.push(pts); return api; },                       // a zigzag trench: earth banked up on both sides, with ways out
     hole(x, z, face = -1) { holes.push([x, z, face]); return api; },       // a foxhole; face -1 = the bank is to the north (-z), 1 = to the south
@@ -2470,11 +2599,13 @@ function routeKit(group, o = {}) {
         for (const [dx, dz] of [[-1, f], [0, f], [1, f], [-1, 0], [1, 0]]) { const k = idx(x + dx * cs, z + dz * cs); if (k >= 0 && !near(cx(k), cz(k), 1.2) && mark(k, low)) mound(cx(k), cz(k), 0.95, cs === 1 ? 0.78 : 1.25); }
       }
       for (const [kind, pts] of walls) for (let i = 0; i < pts.length - 1; i++) {
+        const tallParts = tallBy[kind] = tallBy[kind] || [], spots = tallSpots[kind] = tallSpots[kind] || [];
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, yaw = Math.atan2(ux, uz);
         for (let d = 0; d <= len; d += 0.45) for (const w of kind === 'ruin' ? [0] : [-0.45, 0.45]) { const x = ax + ux * d - uz * w, z = az + uz * d + ux * w; if (!near(x, z, 1.8)) mark(idx(x, z), 1); }
         const step = kind === 'ruin' ? 2 : 1.5;
         for (let d = step / 2; d < len; d += step) {
           const x = ax + ux * d, z = az + uz * d, y = yAt(x, z); if (near(x, z, 1.8)) continue;
+          spots.push(...TALL_SPOTS[kind][1](x, y, z, yaw, snow));
           if (kind === 'ruin') { // a jagged bit of house wall, some with an empty window
             const h = rand(2.3, 4.4), c = pick([stone, stone, '#5b544c']);
             if (h > 3.5 && Math.random() < 0.5) tallParts.push([tf(new THREE.BoxGeometry(0.75, 1.9, 2.04), x, y + 0.95, z, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 1.9, 0.6), x - ux * 0.72, y + 1.9 + (h - 1.9) / 2, z - uz * 0.72, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 3, 2.04), x, y + 3 + (h - 3) / 2, z, 0, yaw, 0), c]);
@@ -2493,7 +2624,7 @@ function routeKit(group, o = {}) {
         }
       }
       const solid = list => { const m = new THREE.Mesh(mergeColored(list), tColorMat); group.add(m); return m; };
-      if (parts.length) api.lowMesh = solid(parts); if (tallParts.length) api.tallMesh = solid(tallParts);
+      if (parts.length) api.lowMesh = solid(parts); if (mounds.length) dress(solid(mounds), MOUND(o)[0], moundSpots, { tint: o.tallTint }); if (walls.length) { api.tallMesh = new THREE.Group(); group.add(api.tallMesh); for (const kind in tallBy) if (tallBy[kind].length) { const m = new THREE.Mesh(mergeColored(tallBy[kind]), tColorMat); api.tallMesh.add(m); dress(m, TALL_SPOTS[kind][0], tallSpots[kind], { tint: o.tallTint }); } }
       return api;
     },
     flatten(on) { // shelled flat (or standing again): the tall walls become knee-high rubble you can shoot over
@@ -2522,7 +2653,7 @@ const MG_NEST = { x: VX, z: VZ + 12 };
    Every piece fills whole 2 m squares of the blocking map, so what you see is what stops you.
    Tall pieces (1) hide you completely; low ones (2) protect you while you crouch behind them. */
 const COVER_TALL = { tank: 1, truck: 1, hay: 1, glider: 1 };
-const COVER_SIZE = { tank: [2, 4], truck: [1, 3], hay: [1, 1], glider: [1, 4], bags: [2, 1], stone: [2, 1], logs: [2, 1], crates: [1, 1], cart: [1, 2], berm: [2, 1] };
+const COVER_SIZE = { tank: [2, 4], truck: [1, 3], hay: [1, 1], glider: [1, 6], bags: [2, 1], stone: [2, 1], logs: [2, 1], crates: [1, 1], cart: [1, 2], berm: [2, 1] };
 /* ---------- Your own 3D models ----------
    Each big object registers a holder with its built-in shape. When a model file turns up, it's sized to fit and swapped in. */
 const modelSpots = [], modelReady = {}, modelNotes = [];
@@ -2555,7 +2686,8 @@ function fitModel(gltf, set) { // size it to 'length', stand it on the ground, p
 }
 function loadModels() {
   const M = CONFIG.models, kinds = Object.keys(M).filter(k => M[k] && M[k].file);
-  const note = (text) => { modelNotes.push(text); const el = $('modelLine'); if (el) { el.textContent = modelNotes.join(' · '); el.classList.remove('hide'); } };
+  const loaded = [], ok = f => { loaded.push(f.replace('.glb', '')); note(''); };
+  const note = (text) => { if (text) modelNotes.push(text); const el = $('modelLine'); if (el) { el.textContent = [loaded.length ? '3D models loaded: ' + loaded.join(', ') : '', ...modelNotes].filter(Boolean).join(' · '); el.classList.remove('hide'); } };
   Promise.all(kinds.map(k => fetch(M.folder + M[k].file).then(r => r.ok ? r.arrayBuffer() : null).then(buf => buf && { k, buf }).catch(() => null))).then(found => {
     found = found.filter(Boolean); if (!found.length) return;
     const tag = document.createElement('script'); tag.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';
@@ -2563,9 +2695,9 @@ function loadModels() {
     tag.onload = () => { for (const { k, buf } of found) {
       const bad = e => { console.warn(M[k].file, e); note(`${M[k].file}: couldn't be read, using the built-in shape`); };
       try { new THREE.GLTFLoader().parse(buf, M.folder, gltf => {
-        try { modelReady[k] = fitModel(gltf, M[k]); } catch (e) { bad(e); return; }
+        try { if (MODEL_PARTS[k]) { const G = {}; gltf.scene.traverse(o => { if (o.isMesh) { const g = o.geometry; g.userData.shared = true; G[o.name] = g; } }); MODEL_PARTS[k](G, gltf.scene); ok(M[k].file); return; } modelReady[k] = fitModel(gltf, M[k]); } catch (e) { bad(e); return; }
         for (const sp of modelSpots) if (sp.kind === k) swapModel(sp);
-        const t = modelReady[k].userData.tris; note(`${M[k].file} loaded (${t.toLocaleString()} triangles${t > M.heavy ? ', may be slow on a phone' : ''})`);
+        const t = modelReady[k].userData.tris; ok(M[k].file); if (t > M.heavy) note(`${M[k].file} has ${t.toLocaleString()} triangles and may be slow on a phone`);
       }, bad); } catch (e) { bad(e); }
     } };
     document.head.appendChild(tag);
@@ -2614,7 +2746,7 @@ function placeCover(out, kind, x, z, o = {}) { // snaps to the map's squares and
   const parts = turned ? coverParts(kind, nz * cs, nx * cs) : coverParts(kind, nx * cs, nz * cs), y = o.y || 0;
   if (coverGroup && CONFIG.models[kind]) {
     const h = new THREE.Group(); h.position.set(cx, y, cz); if (turned) h.rotation.y = Math.PI / 2;
-    const own = new THREE.Mesh(mergeColored(parts), tColorMat); own.userData.painted = true; h.add(own); coverGroup.add(h); modelSpot(kind, h); return true;
+    const own = new THREE.Mesh(mergeColored(parts), tColorMat); own.userData.painted = true; if (kind === 'glider') own.scale.z = 1.35; h.add(own); coverGroup.add(h); modelSpot(kind, h); return true;
   }
   for (const [g, c] of parts) { if (turned) g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2)); g.applyMatrix4(new THREE.Matrix4().makeTranslation(cx, y, cz)); out.push([g, c]); }
   return true;
@@ -2653,6 +2785,9 @@ const VILLAGE_GUARDS = [[-7, 32, 0], [7, 47, 0], [-7, 63, 0.3], [9, 8, 0.8], [-9
     for (const k of [0, 1]) { const r = rand(1.25, 1.75); bushes.setMatrixAt(i * 2 + k, m4.compose(V(c.x + rand(-0.4, 0.4), 1.5 + k * 1.1, c.z + rand(-0.4, 0.4)), q.setFromEuler(e.set(rand(0, 3), rand(0, 3), 0)), V(r, r * 0.95, r))); }
   });
   banks.frustumCulled = bushes.frustumCulled = false; scene.add(banks, bushes);
+  dressInstanced(bushes, 'hedgerow', 'bush', { tint: '#a3b098', cell: 24, vary: 0.15 }); dressInstanced(banks, 'hedgerow', 'bank', { tint: '#9a9688', cell: 48, scale: [2.5, 1, 2.5] });
+  { const host = new THREE.Mesh(TINY, lambert('#ffffff')), list = []; host.userData.painted = true; host.frustumCulled = false; scene.add(host);
+    bankCells.forEach((c, i) => { for (let k = 0; k < 2; k++) { const a = rand(0, 6.28); list.push(spot('tuft', c.x + Math.cos(a) * 1.5, 0, c.z + Math.sin(a) * 1.5, rand(0, 3), rand(0.7, 1.3))); } }); dress(host, 'hedgerow', list, { tint: '#a3b098', cell: 24 }); }
   // the dirt track
   scene.add(new THREE.Mesh(mergeGeos(trackCells.map(c => tf(new THREE.PlaneGeometry(2.02, 2.02).rotateX(-Math.PI / 2), c.x, 0.05, c.z))), new THREE.MeshLambertMaterial({ color: '#4b4333', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
   // low walls at the gates, and high garden walls joining the houses into streets
@@ -2734,7 +2869,7 @@ function addSoldier(de, role, x, z, o = {}) {
   armL.rotation.set(-1.3, 0, 0.4); armR.rotation.set(-1.0, 0, -0.25); // holding the rifle
   const thighL = limb(-0.1, 0.84), thighR = limb(0.1, 0.84); mesh(S.thigh, thighL); mesh(S.thigh, thighR);
   const shinL = limb(0, -0.44, thighL), shinR = limb(0, -0.44, thighR); mesh(S.shin, shinL); mesh(S.shin, shinR);
-  const rifle = mesh(S.rifle || rifleGeo); rifle.position.set(0.08, 1.2, 0.22);
+  const rifle = mesh(S.rifles ? (de && role === 'mg' ? S.mgGun : pick(S.rifles)) : S.rifle || rifleGeo); rifle.position.set(0.08, 1.2, 0.22);
   if (S.fore) { // the rebuilt soldiers have elbows: bend the arms so the hands hold the rifle
     const P = TROOP_POSE, eL = limb(0, -TROOP_ELBOW, armL), eR = limb(0, -TROOP_ELBOW, armR); mesh(S.fore, eL); mesh(S.fore, eR);
     armL.rotation.set(...P.armL); eL.rotation.x = P.elbowL; armR.rotation.set(...P.armR); eR.rotation.x = P.elbowR;
@@ -2921,7 +3056,7 @@ function updateSoldiers(dt) {
 }
 function joinSquad(s) {
   s.found = true; s.role = 'follow'; s.slot = foot.found; foot.found++; foot.score += GC.scoring.squadMate;
-  foot.spare += 16; // he hands you two clips
+  resupply(2); // he hands you two clips
   callout('Flash!', true, s.name);
   setTimeout(() => { if (phase === 'foot') callout('Thunder!', true, 'You'); }, 900);
   setTimeout(() => { if (phase === 'foot') callout(s.line + ' Here, take some ammo.', true, s.name); }, 1900);
@@ -2949,6 +3084,99 @@ const rifleFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color:
 }
 const RIFLE_HIP = V(0.19, -0.19, -0.42), RIFLE_AIM = V(0, 0, -0.2);
 
+/* ---------- The guns you can carry (from ww2weapons.glb) ----------
+   clip = rounds before reloading, spare = extra rounds you start with, every = seconds between shots, auto = keeps firing while you hold the trigger,
+   aimed / hip = how far shots wander (smaller = straighter), range = metres before it starts missing, weight = walking speed (1 = normal) */
+const ARMS = {
+  garand:      { name: 'M1 Garand', clip: GC_CLIP(), spare: 64, reload: 2.2, every: 0.2, aimed: 0.0015, hip: 0.03, range: 300, kick: 1, sound: 'rifle', L: [0, -0.1, -0.3], R: [0, -0.125, 0.1] },
+  carbine:     { name: 'M1 Carbine', clip: 15, spare: 75, reload: 1.9, every: 0.15, aimed: 0.003, hip: 0.028, range: 150, kick: 0.7, sound: 'light', L: [0, -0.082, -0.2], R: [0, -0.11, 0.08] },
+  springfield: { name: 'M1903 sniper', clip: 5, spare: 40, reload: 3, every: 1.25, aimed: 0.0003, hip: 0.05, range: 400, kick: 1.3, sound: 'rifle', scope: true, L: [0, -0.14, -0.28], R: [0, -0.16, 0.1] },
+  trench:      { name: 'Winchester shotgun', clip: 6, spare: 36, reload: 3.2, every: 0.75, aimed: 0.028, hip: 0.042, pellets: 9, range: 35, kick: 1.5, sound: 'shotgun', L: [0, -0.076, -0.29], R: [0, -0.095, 0.12] },
+  thompson:    { name: 'Thompson', clip: 30, spare: 150, reload: 2.4, every: 0.086, auto: true, aimed: 0.009, hip: 0.034, range: 60, kick: 0.5, sound: 'smg', L: [0, -0.07, -0.25], R: [0, -0.115, 0.06] },
+  greasegun:   { name: 'M3 Grease Gun', clip: 30, spare: 150, reload: 2.4, every: 0.133, auto: true, aimed: 0.01, hip: 0.034, range: 55, kick: 0.45, sound: 'smg', L: [0, -0.15, -0.08], R: [0, -0.125, 0.06] },
+  bar:         { name: 'BAR', clip: 20, spare: 120, reload: 2.8, every: 0.11, auto: true, aimed: 0.005, hip: 0.045, range: 250, kick: 0.8, sound: 'rifle', weight: 0.92, L: [0, -0.09, -0.27], R: [0, -0.105, 0.12] },
+  reising:     { name: 'M50 Reising', clip: 20, spare: 140, reload: 2.2, every: 0.11, auto: true, aimed: 0.008, hip: 0.032, range: 60, kick: 0.45, sound: 'smg', L: [0, -0.088, -0.22], R: [0, -0.105, 0.09] },
+  johnson:     { name: 'Johnson M1941', clip: 20, spare: 120, reload: 2.8, every: 0.1, auto: true, aimed: 0.005, hip: 0.044, range: 250, kick: 0.8, sound: 'rifle', weight: 0.94, L: [0, -0.095, -0.17], R: [0, -0.115, 0.085] },
+  m1919:       { name: 'Browning M1919', clip: 100, spare: 200, reload: 5, every: 0.13, auto: true, aimed: 0.007, hip: 0.055, range: 300, kick: 0.7, sound: 'rifle', weight: 0.78, L: [0, -0.08, -0.33], R: [0, -0.135, 0.18] },
+  m1911:       { name: 'M1911 pistol', clip: 7, spare: 49, reload: 1.5, every: 0.16, aimed: 0.006, hip: 0.024, range: 45, kick: 0.8, sound: 'pistol', aimZ: -0.5, L: [-0.012, -0.1, 0.02], R: [0, -0.078, 0.02] },
+  m1917:       { name: 'M1917 revolver', clip: 6, spare: 48, reload: 2.4, every: 0.32, aimed: 0.005, hip: 0.024, range: 50, kick: 1, sound: 'pistol', aimZ: -0.5, L: [-0.012, -0.105, 0.025], R: [0, -0.08, 0.022] },
+};
+function GC_CLIP() { return GC.clip; }
+const ARM_KEYS = Object.keys(ARMS);
+const carry = { one: 'garand', two: 'thompson', now: 'garand', mags: {}, trigger: false, stabT: 0 };
+try { const c = JSON.parse(localStorage.getItem('ww2-dday-guns') || '{}'); if (ARMS[c.one]) carry.one = c.one; if (ARMS[c.two]) carry.two = c.two; } catch (e) {}
+let gunShapes = null, gunHold = null, knifeHold = null, builtInGun = null;
+const gun = () => ARMS[carry.now];
+function buildGunView() { // your own hands and whichever gun you're holding
+  builtInGun = rifleView.children.filter(o => o !== rifleFlash);
+  const part = k => { const m = new THREE.Mesh(gunShapes[k], tColorMat); m.userData.painted = true; m.frustumCulled = false; return m; };
+  gunHold = new THREE.Group(); gunHold.userData = { left: part('hand_l'), right: part('hand_r'), guns: {} };
+  gunHold.add(gunHold.userData.left, gunHold.userData.right);
+  for (const k of ARM_KEYS) if (gunShapes[k]) { const m = part(k); m.visible = false; gunHold.userData.guns[k] = m; gunHold.add(m); }
+  rifleView.add(gunHold); builtInGun.forEach(o => { o.visible = false; });
+  if (gunShapes.kabar) { knifeHold = new THREE.Group(); const h = part('hand_r'); h.position.set(-0.01, -0.01, 0.06); knifeHold.add(part('kabar'), h); knifeHold.visible = false; camera.add(knifeHold); }
+  if (gunShapes.grenade) nadeShape = gunShapes.grenade;
+  holdGun(carry.now);
+}
+let nadeShape = null;
+function holdGun(k) {
+  carry.now = k; if (!gunHold) return;
+  const u = gunHold.userData, A = ARMS[k];
+  for (const q in u.guns) u.guns[q].visible = q === k;
+  u.left.position.set(...A.L); u.right.position.set(...A.R);
+  const g = gunShapes[k]; g.computeBoundingBox(); rifleFlash.position.set(0, -0.03, g.boundingBox.min.z - 0.07);
+}
+function loadout() { // at the start of a mission (or a retry): full magazines for both guns
+  carry.mags = {}; for (const k of [carry.one, carry.two]) carry.mags[k] = { ammo: ARMS[k].clip, spare: ARMS[k].spare };
+  const k = gunShapes ? carry.one : 'garand'; if (!carry.mags[k]) carry.mags[k] = { ammo: ARMS[k].clip, spare: ARMS[k].spare };
+  holdGun(k); foot.ammo = carry.mags[k].ammo; foot.spare = carry.mags[k].spare; carry.trigger = false; carry.stabT = 0;
+  $('fbSwap').classList.toggle('show', !!gunShapes && carry.one !== carry.two);
+}
+function resupply(clips) { for (const k in carry.mags) if (k !== carry.now) carry.mags[k].spare += ARMS[k].clip * clips; foot.spare += gun().clip * clips; }
+function swapGun() {
+  if (!gunShapes || phase !== 'foot' || carry.one === carry.two || foot.throwT > 0) return;
+  carry.mags[carry.now] = { ammo: foot.ammo, spare: foot.spare };
+  const k = carry.now === carry.one ? carry.two : carry.one; if (!carry.mags[k]) carry.mags[k] = { ammo: ARMS[k].clip, spare: ARMS[k].spare };
+  holdGun(k); foot.ammo = carry.mags[k].ammo; foot.spare = carry.mags[k].spare; foot.reloadT = 0; foot.fireCool = 0.45; foot.throwT = 0.35; carry.trigger = false;
+  noise(0.05, 'bandpass', 1900, 0.2); noise(0.05, 'bandpass', 2600, 0.2, 0.2); msg(gun().name, 1);
+}
+function gunSound(kind) {
+  if (kind === 'rifle') sndGarand();
+  else if (kind === 'shotgun') { noise(0.42, 'lowpass', 720, 0.95); noise(0.06, 'bandpass', 1700, 0.5); noise(0.9, 'lowpass', 220, 0.25, 0.05); noise(0.06, 'bandpass', 1500, 0.22, 0.38); noise(0.05, 'bandpass', 2100, 0.22, 0.52); } // boom, then the pump
+  else if (kind === 'smg') { noise(0.13, 'lowpass', 1300, 0.55); noise(0.035, 'bandpass', 2300, 0.32); }
+  else if (kind === 'pistol') { noise(0.2, 'lowpass', 1200, 0.65); noise(0.04, 'bandpass', 2500, 0.38); }
+  else { noise(0.22, 'lowpass', 1300, 0.6); noise(0.05, 'bandpass', 2600, 0.42); noise(0.7, 'lowpass', 300, 0.14, 0.04); }
+}
+function stab() { // a German within arm's reach: use the knife instead of firing
+  if (!knifeHold) return false;
+  const fx = -Math.sin(foot.yaw), fz = -Math.cos(foot.yaw);
+  const t = soldiers.find(q => { if (!q.de || !q.alive) return false; const dx = q.pos.x - player.pos.x, dz = q.pos.z - player.pos.z, d = Math.hypot(dx, dz); return d < 1.7 && (dx * fx + dz * fz) / (d || 1) > 0.65; });
+  if (!t) return false;
+  carry.stabT = 0.45; foot.fireCool = 0.6; carry.trigger = false; noise(0.12, 'highpass', 1800, 0.18); killSoldier(t, true); foot.hitMarker = 0.25; return true;
+}
+function updateGun(dt) { // called every frame on foot
+  if ((carry.trigger || keys.Space) && gun().auto) shoot();
+  if (carry.stabT > 0) carry.stabT -= dt;
+  const scoped = !!gun().scope && !!gunShapes && foot.aim > 0.85;
+  if (gunHold) { gunHold.visible = carry.stabT <= 0.05 && !scoped; if (knifeHold) { knifeHold.visible = carry.stabT > 0.05; const k = Math.sin(clamp(1 - carry.stabT / 0.45, 0, 1) * Math.PI); knifeHold.position.set(0.16 - k * 0.12, -0.17 + k * 0.05, -0.28 - k * 0.22); knifeHold.rotation.set(0.05, 0.3 - k * 0.2, 0); } }
+}
+function drawScope() { // looking through the sniper sight: a black surround and fine cross-hairs
+  if (!(gun().scope && gunShapes && foot.aim > 0.85)) return;
+  const cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.42;
+  g2.save(); g2.fillStyle = '#050505'; g2.beginPath(); g2.rect(0, 0, W, H); g2.arc(cx, cy, r, 0, Math.PI * 2, true); g2.fill();
+  g2.strokeStyle = 'rgba(0,0,0,.85)'; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(cx - r, cy); g2.lineTo(cx + r, cy); g2.moveTo(cx, cy - r); g2.lineTo(cx, cy + r); g2.stroke();
+  g2.lineWidth = 4; g2.beginPath(); for (const d of [-1, 1]) { g2.moveTo(cx + d * r, cy); g2.lineTo(cx + d * r * 0.45, cy); } g2.moveTo(cx, cy + r); g2.lineTo(cx, cy + r * 0.45); g2.stroke(); g2.restore();
+}
+function showGuns() { // the two gun pickers on the menu
+  for (const [id, slot, label] of [['gunOneBtn', 'one', 'Main gun'], ['gunTwoBtn', 'two', 'Second gun']]) { const b = $(id); b.classList.toggle('hide', !gunShapes); b.textContent = `${label}: ${ARMS[carry[slot]].name}`; }
+}
+function nextGun(slot) { // tap to go to the next one
+  const other = slot === 'one' ? carry.two : carry.one; let i = ARM_KEYS.indexOf(carry[slot]);
+  do i = (i + 1) % ARM_KEYS.length; while (ARM_KEYS[i] === other); carry[slot] = ARM_KEYS[i];
+  try { localStorage.setItem('ww2-dday-guns', JSON.stringify({ one: carry.one, two: carry.two })); } catch (e) {}
+  showGuns();
+}
+
 /* ---------- Grenades and flares ---------- */
 const nades = [];
 const nadeGeo = new THREE.SphereGeometry(0.045, 8, 6), nadeMat = lambert('#3d4430');
@@ -2956,7 +3184,7 @@ function throwNade() {
   if (foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0) return;
   foot.nades--; foot.nadeCool = 1.3; foot.throwT = 0.5;
   camera.getWorldDirection(T1);
-  const mesh = new THREE.Mesh(nadeGeo, nadeMat); scene.add(mesh);
+  const mesh = nadeShape ? new THREE.Mesh(nadeShape, tColorMat) : new THREE.Mesh(nadeGeo, nadeMat); if (nadeShape) mesh.userData.painted = true; scene.add(mesh);
   nades.push({ mesh, pos: camera.position.clone().addScaledVector(T1, 0.5), vel: T1.clone().multiplyScalar(17).add(T2.set(0, 4, 0)), t: 3.4 });
   noise(0.05, 'highpass', 3000, 0.25); noise(0.2, 'bandpass', 500, 0.15, 0.3);
   callout('Grenade out!', false, 'You');
@@ -2970,7 +3198,7 @@ function updateNades(dt) {
     n.pos.y += n.vel.y * dt;
     const ngy = groundY(n.pos.x, n.pos.z);
     if (n.pos.y < ngy + 0.05) { n.pos.y = ngy + 0.05; n.vel.y *= -0.3; n.vel.x *= 0.55; n.vel.z *= 0.55; }
-    n.mesh.position.copy(n.pos);
+    n.mesh.position.copy(n.pos); if (n.vel.lengthSq() > 1) { n.mesh.rotation.x += dt * 9; n.mesh.rotation.z += dt * 5; }
     if ((n.t -= dt) <= 0) {
       explosion(T1.copy(n.pos).setY(groundY(n.pos.x, n.pos.z) + 0.6), 5);
       if (mapMode === 'beach') nadeNearBunker(n.pos);
@@ -3051,7 +3279,7 @@ function startGround(stage) {
   phase = 'foot'; foot.stage = stage; foot.stageT = 0; foot.checkpoint = stage;
   clearSoldiers(); flare.t = 0; flareCool = 8; germanLineT = 0;
   Object.assign(foot, { crouch: false, aim: 0, ammo: 8, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, wave: 0, lastHit: -99, lastShot: -99, aimTouch: false });
-  foot.spare = Math.max(foot.spare, 48); foot.nades = Math.max(foot.nades, stage === 'gather' ? 3 : 2);
+  loadout(); foot.nades = Math.max(foot.nades, stage === 'gather' ? 3 : 2);
   player.hp = GC.health; player.dead = false; hurt = 0; player.pos.y = 0;
   scene.fog.density = 0.0022; // at ground level you can't see far in the dark
   applyDawn(0);
@@ -3076,7 +3304,7 @@ function startGround(stage) {
     village();
     setObjective(`Find your squad (0/${GC.squadNeeded}). ${usingMouse ? 'Press Q to click' : 'Tap CRICKET to click'} your cricket, then listen for an answer`);
     msg('Find a way through the hedgerows, and find your squad', 3.5);
-    $('hint').textContent = usingMouse ? 'WASD move · mouse look (click to grab the mouse) · click shoot · right-click aim · R reload · G grenade · Q cricket · C crouch · Shift run' : 'Left side: move · right side: look · buttons to shoot, aim and click your cricket';
+    $('hint').textContent = usingMouse ? 'WASD move · mouse look (click to grab the mouse) · click shoot · right-click aim · R reload · G grenade · Q cricket · C crouch · Shift run · X or wheel switches guns' : 'Left side: move · right side: look · buttons to shoot, aim and click your cricket';
   } else {
     const start = stage === 'assault' ? V(VX - 1, 0, VZ + 134) : V(VX - 3, 0, VZ + 3);
     player.pos.copy(start); foot.yaw = 0; foot.found = 4;
@@ -3102,7 +3330,7 @@ function nextStage() {
     msg('Crossroads taken!', 3);
     callout("Crossroads is ours! They'll counterattack. Dig in and hold!", true, 'Sgt. Barnes');
     soldiers.filter(s => !s.de && s.found).forEach((s, k) => { s.role = 'hold'; s.home.set(...[[VX + 6, 0, VZ + 5], [VX - 6, 0, VZ - 5], [VX + 7, 0, VZ - 7], [VX - 6, 0, VZ + 8]][k % 4]); });
-    foot.nades = Math.max(foot.nades, 2); foot.spare += 24;
+    foot.nades = Math.max(foot.nades, 2); resupply(3);
   }
 }
 function updateStage(dt) {
@@ -3143,14 +3371,23 @@ function hitPlayerFoot(dmg, from) {
 }
 function shoot() {
   if (phase !== 'foot' || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0) return;
+  if (stab()) return;
   if (foot.ammo <= 0) { reload(); return; }
-  foot.ammo--; foot.fireCool = 0.2; foot.kick = 1; foot.lastShot = mt; foot.shots++;
-  sndGarand(); rifleFlash.visible = true; rifleFlash.material.rotation = rand(0, 6); setTimeout(() => { rifleFlash.visible = false; }, 50);
+  const A = gun(), moving = foot.speedNow > 0.5;
+  foot.ammo--; foot.fireCool = A.every; foot.kick = A.kick; foot.lastShot = mt; foot.shots++;
+  if (A.auto) foot.pitch = clamp(foot.pitch + 0.0035 * A.kick, -1.2, 1.2); // it climbs a little as you hold it down
+  gunSound(A.sound); rifleFlash.visible = true; rifleFlash.material.rotation = rand(0, 6); setTimeout(() => { rifleFlash.visible = false; }, 50);
   camera.getWorldDirection(T1); lightFlash(T2.copy(camera.position).addScaledVector(T1, 1), 1.5);
-  const spread = foot.aim > 0.8 ? 0.0015 + (foot.speedNow > 0.5 ? 0.006 : 0) : 0.03 + (foot.speedNow > 0.5 ? 0.025 : 0);
-  T1.add(T2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(spread)).normalize();
+  const spread = foot.aim > 0.8 ? A.aimed + (moving ? 0.006 : 0) : A.hip + (moving ? 0.025 : 0);
+  let hits = 0; for (let n = 0; n < (A.pellets || 1); n++) if (oneBullet(spread, A.range, n)) hits++;
+  if (hits) { foot.hits++; foot.hitMarker = 0.25; }
+  for (const s of soldiers) if (s.de && s.alive && s.pos.distanceTo(T5.set(player.pos.x, 0, player.pos.z)) < 150) { s.alerted = true; if (!s.target && los(s.pos.x, s.pos.z, player.pos.x, player.pos.z)) { s.target = 'P'; faceTo(s, player.pos.x, player.pos.z); } }
+  if (foot.ammo === 0) { if (carry.now === 'garand') sndPing(); carry.trigger = false; setTimeout(() => { if (phase === 'foot' && foot.ammo === 0) reload(); }, 350); }
+}
+function oneBullet(spread, range, n) { // follow one bullet until it hits a German, a wall, a hedge or the ground
+  camera.getWorldDirection(T1).add(T2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(spread)).normalize();
   const o = camera.position;
-  let endT = 300; // how far until the bullet hits a hedge, wall or the ground
+  let endT = 300;
   for (let t = 1; t < 300; t += 0.8) { const y = o.y + T1.y * t; if (y < groundY(o.x + T1.x * t, o.z + T1.z * t) || (y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1)) { endT = t; break; } }
   let hit = null, ht = endT;
   const dxz = Math.hypot(T1.x, T1.z);
@@ -3161,17 +3398,16 @@ function shoot() {
     const off = Math.hypot(o.x + T1.x * t - s.pos.x, o.z + T1.z * t - s.pos.z), y = o.y + T1.y * t, top = s.crouch ? 1.3 : 1.75;
     if (off < 0.42 && y - groundY(s.pos.x, s.pos.z) > 0.1 && y - groundY(s.pos.x, s.pos.z) < top) { hit = s; ht = t; }
   }
-  if (hit) { killSoldier(hit, true); foot.hits++; foot.hitMarker = 0.25; }
-  else if (endT < 300) { // dust or wood chips where the bullet hits
+  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }
+  if (endT < 300 && n < 4) { // dust or wood chips where the bullet hits
     T3.copy(o).addScaledVector(T1, endT - 0.3);
     puff(smokePool, T3, { life: 0.8, s0: 0.3, s1: 1.2, color: '#5a5446', op: 0.8, vy: 0.6 });
   }
-  for (const s of soldiers) if (s.de && s.alive && s.pos.distanceTo(T5.set(player.pos.x, 0, player.pos.z)) < 150) { s.alerted = true; if (!s.target && los(s.pos.x, s.pos.z, player.pos.x, player.pos.z)) { s.target = 'P'; faceTo(s, player.pos.x, player.pos.z); } }
-  if (foot.ammo === 0) { sndPing(); setTimeout(() => { if (phase === 'foot') reload(); }, 350); }
+  return false;
 }
 function reload() {
-  if (foot.reloadT > 0 || foot.ammo === GC.clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg('Out of ammo!', 1.5); return; }
-  foot.reloadT = GC.reloadTime; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9);
+  if (foot.reloadT > 0 || foot.ammo === gun().clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg(gunShapes ? 'Out of ammo! Switch guns' : 'Out of ammo!', 1.5); return; }
+  const k = gun().reload / 2.2; foot.reloadT = gun().reload; noise(0.05, 'bandpass', 3000, 0.2, 0.3 * k); noise(0.06, 'bandpass', 2200, 0.25, 1.4 * k); noise(0.07, 'bandpass', 1700, 0.3, 1.9 * k);
 }
 function cricket() {
   if (mt - foot.lastClick < 0.8) return;
@@ -3200,7 +3436,7 @@ function updateFoot(dt) {
   const run = (keys.ShiftLeft || keys.ShiftRight || (stick.id !== null && stick.y > 0.92)) && !foot.crouch && !aimingNow && fwd > 0.3;
   const wet = inWater(player.pos.x, player.pos.z);
   let speed = foot.crouch ? GC.crouchSpeed : run ? GC.runSpeed : GC.walkSpeed;
-  if (aimingNow) speed *= 0.6; if (wet) speed *= mapMode === 'beach' ? clamp(1.1 - beachDepth(player.pos.x, player.pos.z) * 0.55, 0.35, 0.9) : GC.waterSlow;
+  speed *= gun().weight || 1; if (aimingNow) speed *= 0.6; if (wet) speed *= mapMode === 'beach' ? clamp(1.1 - beachDepth(player.pos.x, player.pos.z) * 0.55, 0.35, 0.9) : GC.waterSlow;
   const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw);
   const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;
   const nx = player.pos.x + vx * dt, nz = player.pos.z + vz * dt;
@@ -3216,14 +3452,15 @@ function updateFoot(dt) {
   if (mt - foot.lastHit > GC.regenDelay) player.hp = Math.min(GC.health, player.hp + GC.regenPerSecond * dt);
   // rifle
   foot.fireCool -= dt; foot.nadeCool -= dt; foot.throwT -= dt;
-  if (foot.reloadT > 0 && (foot.reloadT -= dt) <= 0) { foot.spare += foot.ammo; foot.ammo = Math.min(GC.clip, foot.spare); foot.spare -= foot.ammo; }
+  if (foot.reloadT > 0 && (foot.reloadT -= dt) <= 0) { foot.spare += foot.ammo; foot.ammo = Math.min(gun().clip, foot.spare); foot.spare -= foot.ammo; }
   foot.aim += ((aimingNow ? 1 : 0) - foot.aim) * Math.min(1, 10 * dt);
   foot.kick = Math.max(0, foot.kick - dt * 6);
-  const lower = foot.reloadT > 0 ? Math.sin(Math.min(1, (GC.reloadTime - foot.reloadT) / GC.reloadTime) * Math.PI) : foot.throwT > 0 ? 0.8 : 0;
+  const lower = foot.reloadT > 0 ? Math.sin(Math.min(1, (gun().reload - foot.reloadT) / gun().reload) * Math.PI) : foot.throwT > 0 ? 0.8 : 0;
+  RIFLE_AIM.z = gun().aimZ || -0.2; updateGun(dt);
   rifleView.position.lerpVectors(RIFLE_HIP, RIFLE_AIM, foot.aim);
   rifleView.position.y += -lower * 0.25 + Math.sin(foot.bobPh) * 0.008 * (1 - foot.aim * 0.7);
   rifleView.position.z += foot.kick * 0.06; rifleView.rotation.set(foot.kick * 0.08 + lower * 0.5, 0, 0);
-  const fov = 70 - foot.aim * 24; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  const fov = 70 - foot.aim * (gun().scope && gunShapes ? 53 : 24); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // camera
   foot.eye += ((foot.crouch ? 1.05 : 1.65) - (wet && mapMode !== 'beach' ? 0.45 : 0) - foot.eye) * Math.min(1, 8 * dt);
   const camY = groundY(player.pos.x, player.pos.z) + foot.eye + Math.abs(Math.sin(foot.bobPh)) * 0.035 * (1 - foot.aim * 0.7);
@@ -3234,7 +3471,7 @@ function updateFoot(dt) {
   setSound(0, 0.015);
   clockAdd += dt * (foot.stage === 'hold' ? 1.9 : 0.5);
   // ammo display
-  $('ammoNum').textContent = foot.reloadT > 0 ? '…' : foot.ammo; $('ammoSpare').textContent = foot.spare; $('nades').textContent = `Grenades ${foot.nades}`;
+  $('ammoNum').textContent = foot.reloadT > 0 ? '…' : foot.ammo; $('ammoSpare').textContent = foot.spare; $('nades').textContent = `${gunShapes ? gun().name + ' · ' : ''}Grenades ${foot.nades}`;
   $('hpBar2').style.width = player.hp + '%';
   $('hpBar2').style.background = player.hp > 50 ? '#9fc46a' : player.hp > 25 ? '#e8b04a' : '#d9534f';
   if (foot.stage === 'gather' && foot.stageT > 15 && $('hint').textContent) $('hint').textContent = '';
@@ -3266,7 +3503,7 @@ function endGround(success) {
   $('retryBtn').textContent = foot.checkpoint === 'gather' ? 'Try again from the lane' : foot.checkpoint === 'assault' ? 'Try again from the village' : 'Try again at the crossroads';
   $('hud').classList.add('hide'); setSound(0, 0);
   $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
-  show('end'); showBest();
+  playOutro(success, () => { show('end'); showBest(); });
 }
 function retryCheckpoint() {
   if (mapMode === 'beach') { show(null); startBeach(foot.checkpoint); return; }
@@ -3357,8 +3594,9 @@ function rampGeo() {
 }
 function makeLCVP(detail) {
   const g = new THREE.Group(); g.rotation.order = 'YXZ';
-  g.add(new THREE.Mesh(lcvpGeo(detail), tColorMat));
-  const ramp = new THREE.Group(); ramp.position.set(0, 0, -5.2); ramp.add(new THREE.Mesh(rampGeo(), tColorMat)); g.add(ramp);
+  const hull = new THREE.Mesh(lcvpGeo(detail), tColorMat); g.add(hull);
+  const ramp = new THREE.Group(), door = new THREE.Mesh(rampGeo(), tColorMat); ramp.position.set(0, 0, -5.2); ramp.add(door); g.add(ramp);
+  if (detail) { swapProp(hull, 'omaha', 'lcvp'); swapProp(door, 'omaha', 'ramp'); }
   beachGroup.add(g);
   return { g, ramp };
 }
@@ -3381,6 +3619,7 @@ const BEACH_LANE = [
   { x: -30, z: BZ(-254), r: 15 }, { x: -36, z: BZ(-270), r: 9 }, { x: -56, z: BZ(-288), r: 8 }, { x: -47, z: BZ(-306), r: 8 }, { x: -68, z: BZ(-325), r: 9 },
 ];
 const BEACH_LANE2 = [{ x: -30, z: BZ(-262), r: 9 }, { x: -6, z: BZ(-278), r: 7 }, { x: -2, z: BZ(-306), r: 7 }, { x: -16, z: BZ(-332), r: 7 }, { x: -38, z: BZ(-350), r: 7 }, { x: -62, z: BZ(-346), r: 7 }, { x: -72, z: BZ(-336), r: 7 }]; // the long way: up the draw and round behind the bunker
+let wadeOn = null; // moves the men wading ashore
 function buildBeachRoute() {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const edge = []; // the squares along both edges
@@ -3402,7 +3641,7 @@ function buildBeachRoute() {
   beachGroup.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#3a3630' })), new THREE.Mesh(mergeColored([...posts, ...signs]), tColorMat));
   const sm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#4b5531', flatShading: true }), scrub.length); sm.frustumCulled = false;
   scrub.forEach((c, i) => { const r = rand(1, 1.4); sm.setMatrixAt(i, m4.compose(V(c.x + rand(-0.3, 0.3), beachGround(c.x, c.z) + 0.35, c.z + rand(-0.3, 0.3)), q.setFromEuler(e.set(rand(0, 3), rand(0, 3), 0)), V(r, r * 0.8, r))); });
-  beachGroup.add(sm);
+  beachGroup.add(sm); dressInstanced(sm, 'hedgerow', 'bush', { tint: '#c9c79a', cell: 40 });
 
   // sand ridges split the beach into three: a trench on the left (long, hidden), the open middle (short, the guns love it), craters on the right
   routeKit(beachGroup, { low: 2, y: beachGround, earth: '#8f8264', grass: '#7c8458', keep: [[BEACH.boatX, BZ(-246), 9]] })
@@ -3432,6 +3671,14 @@ function buildBeachRoute() {
   const men = new THREE.InstancedMesh(man, tColorMat, Math.round(260 * DETAIL)); men.frustumCulled = false;
   for (let i = 0; i < men.count; i++) { const x = (i % 2 ? 1 : -1) * rand(34, 520) + BEACH.boatX, z = Math.random() < 0.5 ? BZ(rand(-236, -230)) : rand(-BC.sandDepth, 0); men.setMatrixAt(i, m4.compose(V(x, beachGround(x, z), z), q.setFromEuler(e.set(0.05, rand(-0.5, 0.5), 0)), V(1, 1, 1))); }
   beachGroup.add(craft, men);
+  // men of the first waves wading in on both sides of you, rifles held clear of the water
+  const waders = []; for (let k = 0; k < Math.round(84 * DETAIL); k++) waders.push({ x: BEACH.boatX + (k % 2 ? 1 : -1) * (6 + Math.pow(Math.random(), 1.7) * 110), z: rand(4, 46), v: rand(0.35, 0.8), yaw: Math.PI + rand(-0.35, 0.35), ph: rand(0, 6), k: k % 3 });
+  const bones = ['wader_a', 'wader_b', 'wader_c'];
+  dressJobs.push({ set: 'omaha', done: false, prop: true, run() {
+    const im = bones.map((n, i) => LIB[n].map(({ geo, mat }) => { const m = new THREE.InstancedMesh(geo, mat, waders.filter(w => w.k === i).length); m.frustumCulled = false; m.userData.painted = true; beachGroup.add(m); return m; }));
+    wadeOn = dt => { const at = [0, 0, 0]; for (const w of waders) { w.z -= w.v * dt; w.ph += dt * w.v * 3.4; if (w.z < 5) { w.z = rand(38, 50); w.x = BEACH.boatX + (Math.random() < 0.5 ? 1 : -1) * rand(7, 90); }
+      const gy = Math.max(beachGround(w.x, w.z), -0.85); m4.compose(V(w.x, gy + Math.abs(Math.sin(w.ph)) * 0.06, w.z), q.setFromEuler(e.set(-0.12, w.yaw, Math.sin(w.ph) * 0.05)), V(1, 1, 1)); for (const m of im[w.k]) m.setMatrixAt(at[w.k], m4); at[w.k]++; }
+      for (const l of im) for (const m of l) m.instanceMatrix.needsUpdate = true; }; wadeOn(0); } }); dressNow(dressJobs[dressJobs.length - 1]);
 }
 function buildBeach() {
   if (beachBuilt) return; beachBuilt = true;
@@ -3470,7 +3717,8 @@ function buildBeach() {
   const post = mergeColored([[tf(new THREE.CylinderGeometry(0.14, 0.16, 3.4, 6), 0, 1.5, 0, 0.5, 0, 0), '#5a4a36'], [tf(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 8), 0, 2.95, 0.83, 0.5, 0, 0), '#3e3e36']]);
   const hhList = [], postList = [];
   for (const rz of [-95, -60, -28, 4, 32]) for (let x = -620; x < 620; x += rand(7, 16)) {
-    const z = rz + rand(-6, 6); if (Math.abs(x - BEACH.boatX) < 6 && z > 20) continue; // a gap where your boat comes in
+    const z = rz + rand(-6, 6); if ((Math.abs(x - BEACH.boatX) < 6 && z > 20) || (z < 0 && x > -64 && x < -44)) continue; // (the left-hand trench stays clear)
+    // a gap where your boat comes in
     (Math.random() < 0.7 ? hhList : postList).push({ x, z, r: rand(0, 6) });
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -3478,7 +3726,7 @@ function buildBeach() {
   hhList.forEach((o, i) => { hm.setMatrixAt(i, m4.compose(V(o.x, beachGround(o.x, o.z), o.z), q.setFromEuler(e.set(0, o.r, 0)), V(1, 1, 1))); obstacles.push({ x: o.x, z: o.z }); gridRect(o.x, o.z, 0.9, 0.9, 2); });
   const pm = new THREE.InstancedMesh(post, tColorMat, postList.length);
   postList.forEach((o, i) => { pm.setMatrixAt(i, m4.compose(V(o.x, beachGround(o.x, o.z) - 0.3, o.z), q.setFromEuler(e.set(0, rand(-0.3, 0.3), 0)), V(1, 1, 1))); obstacles.push({ x: o.x, z: o.z }); gridRect(o.x, o.z, 0.5, 0.5, 2); });
-  beachGroup.add(hm, pm);
+  beachGroup.add(hm, pm); dressInstanced(hm, 'omaha', 'hedgehog', { cell: 90 }); dressInstanced(pm, 'omaha', 'stake', { cell: 120 });
 
   // round stones on the shingle bank, and barbed wire along its top
   const stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.28), lambert('#8a877e'), Math.round(900 * DETAIL));
@@ -3498,9 +3746,9 @@ function buildBeach() {
   beachGroup.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#3a3630' })));
 
   // German bunkers on the bluffs, each with a machine gun firing from its slit
-  const concrete = [], slits = [];
+  const concrete = [], slits = [], bunkers = [];
   const addBunker = (x, z, w, d, h, west) => {
-    const y = beachGround(x, z);
+    const y = beachGround(x, z); bunkers.push(spot(west ? 'casemate' : 'bunker', x, y - 0.05, z, west ? -Math.PI / 2 : 0, 1, west ? 1 : 1.12, 1));
     concrete.push(tf(new THREE.BoxGeometry(w, h, d), x, y + h / 2 - 0.6, z));
     concrete.push(tf(new THREE.BoxGeometry(w + 0.6, 0.35, d + 0.6), x, y + h - 0.45, z));
     const sp = west ? V(x - w / 2 - 0.02, y + h * 0.45, z) : V(x, y + h * 0.45, z + d / 2 + 0.02);
@@ -3511,7 +3759,10 @@ function buildBeach() {
   };
   addBunker(28, BZ(-296), 9, 7, 3.4, true);   // a casemate at the mouth of the draw, firing along the beach
   for (const [x, z] of [[-290, -312], [-175, -318], [-75, -326], [105, -330], [215, -318]]) addBunker(x, BZ(z), 5, 4, 2.6, false);
-  beachGroup.add(new THREE.Mesh(mergeGeos(concrete), lambert('#8d8a7f')), new THREE.Mesh(mergeGeos(slits), new THREE.MeshBasicMaterial({ color: '#111' })));
+  const conMesh = new THREE.Mesh(mergeGeos(concrete), lambert('#8d8a7f')); beachGroup.add(conMesh, new THREE.Mesh(mergeGeos(slits), new THREE.MeshBasicMaterial({ color: '#111' })));
+  for (const [x, z, k] of [[-128, -334, 1.5], [62, -338, 1.6], [150, -342, 1.3], [-215, -338, 1.5]]) bunkers.push(spot('casemate', x, beachGround(x, BZ(z)) - 0.4, BZ(z), 0, k, k * 1.25, k)); // the big casemates on the skyline
+  dress(conMesh, 'omaha', bunkers, { cell: 400, tint: '#c9c6ba' });
+  for (let i = 0; i < 18; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: BILLOWS[i % 3], color: '#2a2c2e', rotation: i, depthWrite: false, transparent: true, opacity: rand(0.55, 0.85) })), r = rand(9, 24); s.scale.set(r * 1.2, r, 1); s.position.set(BEACH.boatX + rand(-330, 330), rand(70, 150), BZ(rand(-420, -300))); beachGroup.add(s); } // flak bursts hanging over the bluff
   for (const [x, z] of [[-120, -312], [60, -345], [170, -306], [-250, -332], [5, -365], [-40, -300]]) smokeVents.push(V(x, beachGround(x, BZ(z)) + 1, BZ(z))); // grass fires on the bluffs
 
   // wrecks: a sunk tank and a burnt-out landing craft at the water's edge
@@ -3828,6 +4079,7 @@ function updateBeachDead(dt) {
 function startWade(stage = 'wade') {
   phase = 'foot'; foot.stage = stage; foot.stageT = 0; foot.checkpoint = stage; wadeStart = mt;
   Object.assign(foot, { crouch: false, aim: 0, ammo: 8, spare: 40, nades: 2, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65 });
+  loadout();
   rifleView.visible = true; setPrompt(null); actBtn.classList.remove('show'); $('fbCricket').style.display = 'none'; // no cricket needed on the beach
   document.body.classList.add('foot'); objective.style.display = 'block'; $('ammo').style.display = 'block';
   $('hint').textContent = usingMouse ? 'WASD move · click to grab the mouse · C crouch to keep low in the water · hide behind the steel obstacles' : 'Left side: move · right side: look · CROUCH to keep low in the water';
@@ -3958,7 +4210,7 @@ function blowGap(gx) { // remove the wire where the Bangalore went off
 function blowWire() {
   bs.fuseT = -1; const gx = bs.bang.x; bs.gapX = gx;
   explosion(V(gx, beachGround(gx, BZ(-249)) + 0.5, BZ(-249)), 9);
-  blowGap(gx);
+  blowGap(gx); slowMoment(1.2);
   const d = Math.hypot(player.pos.x - gx, player.pos.z - BZ(-249));
   if (d < 30) { shake = Math.max(shake, 1.4 - d / 30); muffle(clamp(1 - d / 30, 0.3, 1)); }
   for (const s of soldiers) if (!s.de && s.alive && Math.hypot(s.pos.x - gx, s.pos.z - BZ(-249)) < 5) killSoldier(s, false);
@@ -3968,7 +4220,7 @@ function blowWire() {
 function destroyBunker() {
   const mg = beachMGs[TARGET_MG]; if (mg.dead) return;
   mg.dead = true; mg.burst = 0; mg.flash.material.opacity = 0; bs.bunkerDead = true; bs.bunkerT = -1;
-  explosion(T1.copy(mg.pos), 6); shake = Math.max(shake, 1.2); muffle(0.6);
+  explosion(T1.copy(mg.pos), 6); shake = Math.max(shake, 1.2); muffle(0.6); slowMoment(1.6);
   for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - mg.pos.x, s.pos.z - mg.pos.z) < 14) killSoldier(s, true);
   foot.score += BC.scoring.bunker; mark.on = false; setUse(null); $('hint').textContent = '';
   msg('Bunker destroyed!', 3); callout("That's it! We're off the beach!", true, 'Sgt. Novak');
@@ -4177,6 +4429,7 @@ function updateBeachFrame(dt) {
   wet = Math.max(0, wet - dt * 0.35);
   updateSea();
   if (phase !== 'end') {
+    if (wadeOn && mapMode === 'beach') wadeOn(dt);
     if (phase === 'boat') updateBoat(dt);
     else if (phase === 'over') updateOver(dt);
     else if (phase === 'under') updateUnder(dt);
@@ -4225,7 +4478,7 @@ function endBeach(success) {
   $('retryBtn').textContent = { wade: 'Try again from the water', shingle: 'Try again at the shingle', bluff: 'Try again at the gap in the wire' }[foot.checkpoint] || 'Try again';
   $('hud').classList.add('hide'); setSound(0, 0);
   $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
-  show('end'); showBest();
+  playOutro(success, () => { show('end'); showBest(); });
 }
 
 /* ---------- HUD ---------- */
@@ -4280,6 +4533,7 @@ function screenMark(p, label, color) { // a label over a point, or an arrow at t
 function drawFootOverlay() {
   const cx = W / 2, cy = H / 2;
   if (phase === 'foot') {
+    drawScope();
     if (foot.aim < 0.5 && foot.reloadT <= 0) { // small hip-fire crosshair (when aiming you use the rifle's own sights)
       const gap = 6 + (foot.speedNow > 0.5 ? 6 : 0) + foot.kick * 8;
       g2.strokeStyle = 'rgba(240,235,220,.7)'; g2.lineWidth = 2; g2.beginPath();
@@ -4312,7 +4566,7 @@ function drawFootOverlay() {
   drawStick();
 }
 function drawOverlay() {
-  g2.clearRect(0, 0, W, H);
+  g2.clearRect(0, 0, W, H); if (film.mode) return;
   if (mapMode === 'manor') { if (phase === 'foot' || phase === 'footDead') drawFootOverlay(); else drawStick(); return; }
   if (mapMode === 'beach') { drawWet(); if (phase === 'foot' || phase === 'footDead') drawFootOverlay(); else drawStick(); return; }
   if (phase === 'foot' || phase === 'footDead') { drawFootOverlay(); return; }
@@ -4355,10 +4609,11 @@ addEventListener('resize', resize); resize();
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const real = Math.min(0.05, (now - last) / 1000), opening = updateFilm(real), dt = filmTime(real); last = now;
   pathBudget = COZY.pathsPerFrame;
-  if (phase !== 'menu' && phase !== 'end' && phase !== 'paused') quality.update(dt); // (only judged while you're playing)
-  if (mapMode === 'beach') updateBeachFrame(dt); // the beach and the manor run their own worlds
+  if (phase !== 'menu' && phase !== 'end' && phase !== 'paused' && phase !== 'film') quality.update(real); // (only judged while you're playing)
+  if (opening) {} // (the opening shots: the mission hasn't started yet)
+  else if (mapMode === 'beach') updateBeachFrame(dt); // the beach and the manor run their own worlds
   else if (mapMode === 'manor') updateManorFrame(dt);
   else if (phase === 'menu' || phase === 'end') { // slow drifting view of the burning countryside behind the menu
     mt += dt; updatePlane(dt); updateGuns(dt); updateFlak(dt); updateBullets(dt); updateChutes(dt); updateFires(dt); updateHorizon(dt);
@@ -4385,7 +4640,7 @@ function loop(now) {
   // sky follows the camera
   moon.position.copy(camera.position).addScaledVector(MOON_DIR, 5000); moonHalo.position.copy(moon.position);
   stars.position.copy(camera.position);
-  if (phase !== 'menu' && phase !== 'paused') updateGlideIn(dt); // (after the game has put the camera at your eyes)
+  if (film.mode === 'outro') updateOutro(real); else if (phase !== 'menu' && phase !== 'paused' && !film.mode) updateGlideIn(dt); // (after the game has put the camera at your eyes)
   updateBackdrop(); updatePolish(dt); // (painted surfaces, shadows, far-away soldiers)
   camera.updateMatrixWorld();
   renderer.render(scene, camera);
@@ -4415,6 +4670,7 @@ try { bestManor = +localStorage.getItem('ww2-dday-manor-best') || 0; } catch (e)
 const gunBreech = g => V(g.x, 0, g.z + 3.4); // where you stand to blow it up
 
 function buildManor() {
+  const treeParts = [], treeSpots = [];
   if (manorBuilt) return; manorBuilt = true;
   const keepGrid = { x0: GRID.x0, z0: GRID.z0, cs: GRID.cs, nx: GRID.nx, nz: GRID.nz, a: GRID.a };
   MANOR_GRID.a = new Uint8Array(MANOR_GRID.nx * MANOR_GRID.nz); Object.assign(GRID, MANOR_GRID);
@@ -4444,7 +4700,7 @@ function buildManor() {
     for (const w of [-1, 1]) { L.push([tf(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 12), w * 1.1, 0.62, 0, 0, 0, Math.PI / 2), d], [tf(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 8), w * 1.12, 0.62, 0, 0, 0, Math.PI / 2), o], [tf(new THREE.BoxGeometry(0.16, 0.18, 3), w * 0.75, 0.35, 1.8, 0.12, w * 0.24, 0), o]); }
     const tube = new THREE.Group(); tube.position.set(0, 1.15, 0);
     tube.add(new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.1, 0.13, 3, 9), 0, 0, -1.5, Math.PI / 2), d], [tf(new THREE.CylinderGeometry(0.16, 0.16, 0.35, 9), 0, 0, -3, Math.PI / 2), d], [tf(new THREE.BoxGeometry(0.4, 0.4, 0.7), 0, 0, 0.3), d]]), tColorMat)); tube.rotation.x = 0.32;
-    g.g = new THREE.Group(); g.g.position.set(g.x, 0, g.z); g.g.rotation.y = -0.5; const hold = new THREE.Group(); hold.rotation.y = Math.PI; g.g.add(hold); hold.add(new THREE.Mesh(mergeColored(L).rotateY(Math.PI), tColorMat)); g.g.add(tube); g.tube = tube; g.hold = hold; G.add(g.g); modelSpot('howitzer', hold);
+    g.g = new THREE.Group(); g.g.position.set(g.x, 0, g.z); g.g.rotation.y = -0.5; const hold = new THREE.Group(); g.g.add(hold); hold.add(new THREE.Mesh(mergeColored(L), tColorMat)); g.g.add(tube); g.tube = tube; g.hold = hold; G.add(g.g); modelSpot('howitzer', hold);
     gridRect(g.x, g.z, 1, 1, 1);
     for (let k = 0; k < 5; k++) parts.push([tf(new THREE.CylinderGeometry(0.07, 0.08, 0.5, 7), g.x + 2 + rand(-0.4, 0.4), 0.08, g.z + 2 + rand(-0.5, 0.5), 0, rand(0, 3), Math.PI / 2), '#8a7436']); // empty shell cases
     parts.push([tf(new THREE.BoxGeometry(1.1, 0.5, 0.7), g.x - 2.4, 0.25, g.z + 1.6, 0, 0.3, 0), '#4b4b34']);
@@ -4455,9 +4711,10 @@ function buildManor() {
   // the manor and its farm beyond the battery, with orchards and poplars out to the horizon
   const house = (x, z, w, h, d, c) => { parts.push([tf(new THREE.BoxGeometry(w, h, d), x, h / 2, z), c], [tf(new THREE.CylinderGeometry(0.02, 0.72, 1, 4, 1).rotateY(Math.PI / 4).scale(w, h * 0.55, d), x, h * 1.27, z), '#3c3a3e']); for (let k = -2; k <= 2; k++) for (const y of h > 6 ? [2, 5] : [1.8]) parts.push([tf(new THREE.BoxGeometry(0.9, 1.4, 0.06), x + k * w * 0.18, y, z + d / 2 + 0.03), '#1d1c1a']); };
   house(-30, -122, 26, 8, 10, '#a39a84'); house(-54, -114, 9, 5, 18, '#8f8772'); house(-4, -118, 10, 5, 9, '#948b76'); house(96, 0, 14, 5, 10, '#948b76'); house(-104, 20, 12, 6, 10, '#a39a84');
-  for (let k = 0; k < 60; k++) { const a = rand(0, 6.28), r = rand(95, 260), x = Math.cos(a) * r, z = Math.sin(a) * r - 25; if (Math.abs(x + 30) < 32 && z < -100 && z > -135) continue; const h = rand(6, 13), pop = k % 3 === 0; parts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.5, 5), x, h * 0.25, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.72, z, 0, k, 0, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), pick(['#33481f', '#3d5426', '#2e411d'])]); }
-  for (let k = -70; k <= 70; k += 11) for (const [x, z] of [[k, 45], [k + 4, -99], [-73, k * 0.95 - 27], [73, k * 0.95 - 27]]) { const h = rand(7, 11); parts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.7, 5), x, h * 0.35, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.85, z, 0, k, 0, 2.8, 2.7, 2.8), '#33481f']); }
+  for (let k = 0; k < 60; k++) { const a = rand(0, 6.28), r = rand(95, 260), x = Math.cos(a) * r, z = Math.sin(a) * r - 25; if (Math.abs(x + 30) < 32 && z < -100 && z > -135) continue; const h = rand(6, 13), pop = k % 3 === 0; treeSpots.push(spot('trunk', x, h * 0.5 / 2, z, k, 0.28, h * 0.5, 0.28), spot('crown', x, h * 0.72, z, k, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), ...(h > 9 ? [spot('crown', x + 1.5, h * 0.72 - 1.6, z - 1, k + 2, 2, 1.7, 2)] : [])); treeParts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.5, 5), x, h * 0.25, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.72, z, 0, k, 0, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), pick(['#33481f', '#3d5426', '#2e411d'])]); }
+  for (let k = -70; k <= 70; k += 11) for (const [x, z] of [[k, 45], [k + 4, -99], [-73, k * 0.95 - 27], [73, k * 0.95 - 27]]) { const h = rand(7, 11); treeSpots.push(spot('trunk', x, h * 0.7 / 2, z, k, 0.28, h * 0.7, 0.28), spot('crown', x, h * 0.85, z, k, 2.8, 2.7, 2.8), ...(h > 9 ? [spot('crown', x + 1.5, h * 0.85 - 1.6, z - 1, k + 2, 2, 1.7, 2)] : [])); treeParts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.7, 5), x, h * 0.35, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.85, z, 0, k, 0, 2.8, 2.7, 2.8), '#33481f']); }
   G.add(new THREE.Mesh(mergeColored(parts), tColorMat));
+  const treeMesh = new THREE.Mesh(mergeColored(treeParts), tColorMat); G.add(treeMesh); dress(treeMesh, 'hedgerow', treeSpots, { cell: 50, vary: 0.16 });
   Object.assign(GRID, keepGrid);
 }
 
@@ -4500,6 +4757,7 @@ function startManor(cp = 'manor') {
   manorMap.visible = !foot.gotMap; manorPlaceT = -1; setManorUse(null);
   phase = 'foot';
   Object.assign(foot, { stage: again ? 'mguns' : 'min', stageT: 0, checkpoint: cp, crouch: false, aim: 0, ammo: 8, spare: 72, nades: 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65, found: 4, jumpScore: 0, rush: again });
+  loadout();
   if (again) { const live = manorGuns.find(g => !g.dead) || manorGuns[3]; player.pos.set(live.x, 0, -31); for (let r = 0; r < 8 && blocked(player.pos.x, player.pos.z); r += 0.5) player.pos.z = -31 + r; }
   else player.pos.set(MANOR_START.x, 0, MANOR_START.z);
   touchLook.yaw = touchLook.pitch = 0; look.yaw = look.pitch = 0; camera.fov = 70; camera.updateProjectionMatrix();
@@ -4572,7 +4830,7 @@ function updateManorStage(dt) {
     mark.on = !!near; if (near) { mark.p.set(near.x, 1.6, near.z + 2); mark.label = 'Gun'; }
     if (left <= 2 && !foot.rush && foot.checkpoint === 'manor') {
       foot.rush = true; foot.checkpoint = 'manorGuns'; foot.manorSaved = { score: foot.score, map: foot.gotMap, guns: manorGuns.map(g => g.dead) };
-      foot.nades = Math.max(foot.nades, 3); foot.spare += 24;
+      foot.nades = Math.max(foot.nades, 3); resupply(3);
       for (let k = 0; k < 4; k++) addSoldier(true, 'attack', 25 + k * 1.6, -72 - k * 2, { dest: V(24 + k * 3, 0, -51 + (k % 2) * 2), yaw: 0 }); // men run in from the manor
       callout("More of them coming through the hedge! Keep going, two guns left!", true, 'Cpl. Whitaker');
     }
@@ -4592,7 +4850,7 @@ function blowGun(g) {
   const d = Math.hypot(player.pos.x - g.x, player.pos.z - g.z); shake = Math.max(shake, 1.3 - d / 30); if (d < 14) muffle(clamp(1 - d / 14, 0.2, 1));
   if (d < 4) hitPlayerFoot((1 - d / 4) * 60, V(g.x, 0, g.z));
   for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - g.x, s.pos.z - g.z) < 5) killSoldier(s, true);
-  const n = manorGuns.filter(q => !q.dead).length; msg(n ? `Gun destroyed! ${n} to go` : 'Gun destroyed!', 2.5);
+  const n = manorGuns.filter(q => !q.dead).length; if (!n) slowMoment(1.6); msg(n ? `Gun destroyed! ${n} to go` : 'Gun destroyed!', 2.5);
 }
 function updateManorFrame(dt) {
   if (phase === 'paused' || phase === 'menu') return;
@@ -4629,9 +4887,39 @@ function endManor(success) {
   $('endNext').textContent = success ? 'Coming next: Part 3, Omaha Beach.' : '';
   $('retryBtn').classList.toggle('hide', success); $('retryBtn').textContent = foot.checkpoint === 'manorGuns' ? 'Try again in the trench' : 'Try again from the hedge';
   $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
-  show('end'); showBest();
+  playOutro(success, () => { show('end'); showBest(); });
 }
 
+/* ---------- Soldiers and guns from the model files ---------- */
+const lightShapes = new Map(); // the simple built-in shape for each detailed one: far-off men are drawn with these so phones keep up
+function swapGeometry(map) { // put new shapes on everyone already standing on a map, or sitting in the plane
+  const fix = o => { if (o.isMesh && map.has(o.geometry)) o.geometry = map.get(o.geometry); };
+  scene.traverse(fix); for (const s of soldiers) s.g.traverse(fix); farShapes.clear();
+}
+function trooperParts(side, G, n) {
+  const S = SG[side], map = new Map(), body = []; for (let i = 0; i < n; i++) body.push(G['body' + i]);
+  if (body.some(b => !b) || !G.arm || !G.fore || !G.thigh || !G.shin) throw new Error('parts missing');
+  S.body.forEach((g, i) => map.set(g, body[i % n])); S.body = body;
+  for (const k of ['arm', 'fore', 'thigh', 'shin']) { map.set(S[k], G[k]); if (side === 'us') { map.set(TG[k], G[k]); TG[k] = G[k]; } S[k] = G[k]; }
+  if (side === 'us' && G.para0 && G.para1) TG.body = TG.body.map((g, i) => { const n = i % 2 ? G.para1 : G.para0; map.set(g, n); return n; }); // the men in the plane, wearing parachutes
+  map.forEach((now, old) => lightShapes.set(now, old)); swapGeometry(map);
+}
+const forHands = g => { const t = g.clone().rotateY(Math.PI); t.computeBoundingBox(); t.translate(0, 0.075, -0.29 - t.boundingBox.min.z); t.userData.shared = true; return t; }; // turned round and set in a soldier's hands
+const MODEL_PARTS = {
+  hedgerow: (G, root) => libFrom('hedgerow', root), omaha: (G, root) => libFrom('omaha', root), cabin: (G, root) => libFrom('c47_cabin', root), stalingrad: (G, root) => libFrom('stalingrad', root),
+  trooperUS: G => trooperParts('us', G, 4),
+  trooperGerman: G => trooperParts('de', G, 2),
+  weapons: G => {
+    if (!G.garand) throw new Error('parts missing');
+    gunShapes = G; const H = k => forHands(G[k]);
+    const us = ['garand', 'thompson', 'bar', 'carbine'].map(H), de = ['kar98k', 'mp40'].map(H), oldUS = SG.us.rifle, oldDE = SG.de.rifle;
+    SG.us.rifles = [us[0], us[0], us[0], us[1], us[2], us[3]]; SG.de.rifles = [de[0], de[0], de[0], de[1]]; SG.de.mgGun = H('mg42');
+    for (const g of us) lightShapes.set(g, oldUS); for (const g of [...de, SG.de.mgGun]) lightShapes.set(g, oldDE);
+    for (const s of soldiers) s.g.traverse(o => { if (o.isMesh && (o.geometry === oldUS || o.geometry === oldDE)) o.geometry = s.de ? (s.role === 'mg' ? SG.de.mgGun : pick(SG.de.rifles)) : pick(SG.us.rifles); });
+    farShapes.clear(); buildGunView(); showGuns();
+  },
+};
+scene.onBeforeRender = dressLod;
 loadModels();
 
 /* ---------- Page updates and reloads ---------- */
@@ -4930,7 +5218,7 @@ function bakeFar(s) { // melt the man's body, arms, legs and rifle (standing pos
   const pos = [], nor = [], col = [];
   for (const top of std) top.traverse(o => {
     if (!o.isMesh) return;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld);
+    const src = lightShapes.get(o.geometry) || o.geometry, g = src.index ? src.toNonIndexed() : src.clone(); g.applyMatrix4(o.matrixWorld);
     pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
     if (g.attributes.color) col.push(...g.attributes.color.array); else for (let i = 0; i < g.attributes.position.count; i++) col.push(0.4, 0.4, 0.35);
   });
@@ -4991,6 +5279,145 @@ function updatePolish(dt) { // called once a frame, just before drawing
   if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
   updateFarSoldiers(); updateShadows();
 }
+
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-dday-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+const inPlane = (x, y, z) => plane.localToWorld(V(x, y, z));
+const FILM_PARTS = { // [three opening shots, orders]. Each shot: { move(k 0-1), start() }
+  para: { shots: () => [
+      { move: k => filmLook(inPlane(-17 + k * 3, 3.4, -17), inPlane(2, 0.6, 2)) },
+      { move: k => filmLook(inPlane(0.12, 1.42, 4.3 - k * 0.9), inPlane(-0.1, 1.05, -4)) },
+      { move: k => filmLook(inPlane(-26, 7 + k * 2, 30), inPlane(60, -34, -70)), start: () => { for (let i = 0; i < 5; i++) flakBurst(inPlane(rand(-10, 90), rand(-10, 26), rand(-150, -70)), i === 0); } }],
+    orders: ['5-6 JUNE 1944, BY NIGHT', 'OVER NORMANDY, FRANCE', '', 'JUMP BEHIND THE GERMAN LINES.', 'FIND YOUR SQUAD IN THE DARK.', 'TAKE THE CROSSROADS AND HOLD IT.'] },
+  ground: { shots: () => [
+      { move: moveShot(V(LANE_START.x - 6, 11, LANE_START.z + 9), V(LANE_START.x - 2, 8, LANE_START.z + 4), V(LANE_START.x + 30, 0, LANE_START.z - 32)) },
+      { move: moveShot(V(VX - 3.4, 1.5, VZ + 41), V(VX - 4, 1.6, VZ + 38), V(VX - 7, 1.5, VZ + 32)) },
+      { move: moveShot(V(VX, 2.2, VZ + 52), V(VX, 3.6, VZ + 46), V(STEEPLE.x, 16, STEEPLE.z), V(STEEPLE.x, 21, STEEPLE.z)) }],
+    orders: ['6 JUNE 1944, AFTER MIDNIGHT', 'NORMANDY, BEHIND THE LINES', '', 'YOUR SQUAD IS SCATTERED. FIND IT.', 'KEEP TO THE HEDGEROWS.', 'TAKE THE CROSSROADS AND HOLD IT.'] },
+  manor: { shots: () => { const g = manorGuns[0];
+    return [
+      { move: moveShot(V(g.x + 7.5, 1.25, g.z - 5.5), V(g.x + 6.4, 1.35, g.z - 5), V(g.x, 1.3, g.z - 0.5)), start: () => { film.bang = 0.55; } },
+      { move: moveShot(V(27, 3.4, -31), V(24, 3, -32), V(8, 0.9, -39)) },
+      { move: moveShot(V(player.pos.x + 1.4, 1.5, player.pos.z - 2.3), V(player.pos.x + 0.5, 1.5, player.pos.z - 1.7), V(player.pos.x - 0.6, 1.32, player.pos.z + 3)) }]; },
+    orders: ['6 JUNE 1944, 8:30 AM', 'BRECOURT MANOR, NEAR UTAH BEACH', '', 'FOUR GERMAN GUNS ARE SHELLING', 'THE ROAD OFF THE BEACH.', 'KNOCK OUT ALL FOUR.'] },
+  beach: { shots: () => { const m = beachMGs[TARGET_MG].pos;
+    let sx = BEACH.boatX + 12, clear = -1; for (let x = BEACH.boatX - 8; x < BEACH.boatX + 17; x++) { const d = Math.min(9, ...obstacles.filter(o => o.z > -3 && o.z < 17).map(o => Math.abs(o.x - (x - Math.max(0, o.z - 2) * 0.16)))); if (d > clear) { clear = d; sx = x; } } // a spot with no beach obstacle in front of the lens
+    return [
+      { move: moveShot(V(m.x - 7, m.y + 3.4, m.z - 8), V(m.x - 6, m.y + 3, m.z - 7), V(m.x + 34, -6, 60)) },
+      { move: moveShot(V(sx + 1, 1.15, 0), V(sx, 1.05, 4), V(sx - 6, 0.95, 40)) },
+      { move: k => filmLook(V(myBoat.g.position.x + 3.2 - k * 0.8, myBoat.g.position.y + 3.3, myBoat.g.position.z - 9.5 + k), V(myBoat.g.position.x, myBoat.g.position.y + 1.3, myBoat.g.position.z + 1.5)) }]; },
+    orders: ['6 JUNE 1944, 6:31 AM', 'OMAHA BEACH, FIRST WAVE', '', 'CROSS THE SAND TO THE SHINGLE.', 'BLOW A GAP IN THE WIRE.', 'SILENCE THE BUNKER ON THE BLUFF.'] },
+};
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; phase = film.back; mt = film.mt; if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = 70; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false; carry.trigger = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  if (ac) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion()) { film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; mt = film.mt + film.clock;
+  if (mapMode === 'beach') { updateSea(); if (wadeOn) wadeOn(dt); if (film.back === 'boat') placeBoat(myBoat.g, BEACH.boatX, myBoat.z || BC.rideStart, 1); myBoat.g.updateMatrixWorld(); }
+  else if (film.back === 'plane') { updatePlane(dt); updateTroopers(dt); plane.updateMatrixWorld(true); }
+  if (film.bang > 0 && (film.bang -= dt) <= 0) { // one of the four guns fires
+    const g = manorGuns[0], m = g.g.localToWorld(V(0, 1.6, -4)); lightFlash(m, 3); sndBoom(0.9, true); g.kick = 1; explosionFlash(m);
+  }
+  updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); flashLight.intensity *= Math.exp(-dt * 9);
+}
+function explosionFlash(m) { puff(glowPool, m, { life: 0.25, s0: 5, s1: 1.5, color: '#ffd27a' }); for (let k = 0; k < 9; k++) puff(smokePool, T1.copy(m).add(T2.set(rand(-1.4, 1.4), rand(-0.3, 1.2), rand(-2, 0.5))), { life: rand(1.6, 3), s0: 1.2, s1: 4.6, color: '#b9b6ac', op: 0.6, vy: 0.9, vx: rand(-1, 1), vz: -1.5 }); }
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = phase; phase = 'film'; film.mt = mt; handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = mapMode === 'normandy' ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0 });
+  film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  const me = addSoldier(false, 'hold', player.pos.x, player.pos.z, { yaw: Math.atan2(f.x, f.z) }); animateSoldier(me, 0); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') setTouchMode(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-dday-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
 
 window.claude?.hot?.snapshot?.(() => ({}));
 window.claude?.hot?.ready?.(() => {});

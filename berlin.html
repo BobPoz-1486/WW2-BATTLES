@@ -1374,6 +1374,87 @@ function los(ax, az, bx, bz) { // can you see from a to b, or is a hedge or wall
   return true;
 }
 
+/* =====================================================================
+   ROUTES: walls, trenches and foxholes that turn open ground into a few
+   hidden ways through. Each map lists its own (search for "routeKit(").
+   Short ways are held by more Germans; the long ways round by fewer.
+   ===================================================================== */
+function polyDist(pts, x, z) { // how far from a line of points, and how far along it
+  let best = 1e9, at = 0, along = 0, end = false;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz) || 1, t = ((x - ax) * dx + (z - az) * dz) / (len * len), k = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(x - ax - dx * k, z - az - dz * k);
+    if (d < best) { best = d; at = along + k * len; end = (i === 0 && t < 0) || (i === pts.length - 2 && t > 1); }
+    along += len;
+  }
+  return { d: best, at, end };
+}
+function routeKit(group, o = {}) {
+  const cs = GRID.cs, low = o.low || 3, keep = o.keep || [], yAt = o.y || (() => 0), snow = o.snow, earth = o.earth || '#4a3e2e', grass = o.grass || '#2f3b22', stone = o.stone || '#6a635a';
+  const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallParts = [], cells = [], floor = new Set();
+  const idx = (x, z) => { const i = Math.floor((x - GRID.x0) / cs), j = Math.floor((z - GRID.z0) / cs); return i < 0 || j < 0 || i >= GRID.nx || j >= GRID.nz ? -1 : j * GRID.nx + i; };
+  const cx = k => GRID.x0 + (k % GRID.nx + 0.5) * cs, cz = k => GRID.z0 + (Math.floor(k / GRID.nx) + 0.5) * cs;
+  const near = (x, z, r) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < (kr || r));
+  const mark = (k, v) => { if (k < 0 || floor.has(k) || GRID.a[k]) return false; GRID.a[k] = v; cells.push([k, v]); return true; };
+  const dome = (r, h) => new THREE.SphereGeometry(1, 6, 2, rand(0, 6), Math.PI * 2, 0, Math.PI / 2).scale(r, h, r); // half a rough ball: cheap to draw
+  const mound = (x, z, h, r) => { const px = x + rand(-0.12, 0.12), pz = z + rand(-0.12, 0.12), y = yAt(x, z) - 0.05; parts.push([tf(dome(r, h), px, y, pz), pick([earth, earth, earth2])]); if (snow) parts.push([tf(new THREE.ConeGeometry(r * 0.8, h * 0.45, 5, 1, true), px, y + h * 0.86, pz), '#dfe3e8']); };
+  const api = {
+    trench(pts) { trenches.push(pts); return api; },                       // a zigzag trench: earth banked up on both sides, with ways out
+    hole(x, z, face = -1) { holes.push([x, z, face]); return api; },       // a foxhole; face -1 = the bank is to the north (-z), 1 = to the south
+    wall(kind, ...pts) { walls.push([kind, pts]); return api; },           // tall: you can't see past it. hedge, ruin, bank, pines
+    done() {
+      const T = cs === 1 ? [1.25, 2.4] : [1.7, 3.6], all = cb => { for (let k = 0; k < GRID.a.length; k++) cb(k); };
+      for (const pts of trenches) {
+        const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]), list = [];
+        for (let x = Math.min(...xs) - 4; x <= Math.max(...xs) + 4; x += cs) for (let z = Math.min(...zs) - 4; z <= Math.max(...zs) + 4; z += cs) { const k = idx(x, z); if (k < 0) continue; const p = polyDist(pts, cx(k), cz(k)); if (p.d < T[1]) list.push([k, p]); }
+        for (const [k, p] of list) if (p.d < T[0]) { floor.add(k); if (!GRID.a[k]) parts.push([tf(new THREE.BoxGeometry(cs * 1.02, 0.05, cs * 1.02), cx(k), yAt(cx(k), cz(k)) + 0.03, cz(k)), '#2a231a']); }
+        pts.list = list;
+      }
+      for (const [x, z] of holes) floor.add(idx(x, z));
+      for (const pts of trenches) for (const [k, p] of pts.list) {
+        const x = cx(k), z = cz(k); if (p.d < T[0] || p.end || near(x, z, 1.8)) continue;
+        const side = Math.floor(p.at / 13) % 2, s = (p.at % 13); if (s < 2.4 && p.at > 3 && ((x + z * 3) % 2 < 1 || cs === 1) && (side ? x : -x) > (side ? 1 : -1) * pts.reduce((a, q) => a + q[0], 0) / pts.length) continue; // a way out
+        if (mark(k, low)) { mound(x, z, 1.12, cs === 1 ? 0.82 : 1.35); }
+      }
+      for (const [x, z, f] of holes) {
+        parts.push([tf(new THREE.CircleGeometry(0.85, 10).rotateX(-Math.PI / 2), x, yAt(x, z) + 0.05, z), '#1a150f']);
+        for (const [dx, dz] of [[-1, f], [0, f], [1, f], [-1, 0], [1, 0]]) { const k = idx(x + dx * cs, z + dz * cs); if (k >= 0 && !near(cx(k), cz(k), 1.2) && mark(k, low)) mound(cx(k), cz(k), 0.95, cs === 1 ? 0.78 : 1.25); }
+      }
+      for (const [kind, pts] of walls) for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, yaw = Math.atan2(ux, uz);
+        for (let d = 0; d <= len; d += 0.45) for (const w of kind === 'ruin' ? [0] : [-0.45, 0.45]) { const x = ax + ux * d - uz * w, z = az + uz * d + ux * w; if (!near(x, z, 1.8)) mark(idx(x, z), 1); }
+        const step = kind === 'ruin' ? 2 : 1.5;
+        for (let d = step / 2; d < len; d += step) {
+          const x = ax + ux * d, z = az + uz * d, y = yAt(x, z); if (near(x, z, 1.8)) continue;
+          if (kind === 'ruin') { // a jagged bit of house wall, some with an empty window
+            const h = rand(2.3, 4.4), c = pick([stone, stone, '#5b544c']);
+            if (h > 3.5 && Math.random() < 0.5) tallParts.push([tf(new THREE.BoxGeometry(0.75, 1.9, 2.04), x, y + 0.95, z, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 1.9, 0.6), x - ux * 0.72, y + 1.9 + (h - 1.9) / 2, z - uz * 0.72, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 3, 2.04), x, y + 3 + (h - 3) / 2, z, 0, yaw, 0), c]);
+            else tallParts.push([tf(new THREE.BoxGeometry(0.75, h, 2.04), x, y + h / 2, z, 0, yaw, 0), c]);
+            if (Math.random() < 0.6) tallParts.push([tf(new THREE.DodecahedronGeometry(rand(0.4, 0.8), 0), x + rand(-0.6, 0.6), y + 0.15, z + rand(-0.6, 0.6), 0, rand(0, 3), 0, 1.3, 0.6, 1), c]);
+            if (snow) tallParts.push([tf(new THREE.BoxGeometry(0.85, 0.12, 2.06), x, y + h + 0.05, z, 0, yaw, 0), '#e4e6ea']);
+          } else if (kind === 'pines') { // young firs growing close together, with brush under them
+            const h = rand(4, 7);
+            tallParts.push([tf(new THREE.CylinderGeometry(0.1, 0.16, h, 5), x, y + h / 2, z), '#3e3228'], [tf(dome(1.25, 2), x, y, z), '#2a3524']);
+            for (let k = 0; k < 3; k++) { const r = 1.5 - k * 0.38, yy = y + h * (0.38 + k * 0.22), ch = h * 0.34; tallParts.push([tf(new THREE.ConeGeometry(r, ch, 6), x, yy, z, 0, rand(0, 3), 0), '#24321f']); if (snow) tallParts.push([tf(new THREE.ConeGeometry(r * 0.78, ch * 0.45, 6), x, yy + ch * 0.18, z), '#e2e6ea']); }
+          } else { // hedge or bank: earth below, bushes (or rough grass) on top
+            const c = kind === 'bank' ? earth : grass, r = rand(1, 1.3);
+            tallParts.push([tf(dome(1.4, 1.5), x, y, z), earth], [tf(new THREE.IcosahedronGeometry(1, 0), x + rand(-0.25, 0.25), y + 1.5, z + rand(-0.25, 0.25), rand(0, 3), rand(0, 3), 0, r * 1.12, kind === 'bank' ? 0.8 : 1.25, r * 1.12), c]);
+            if (snow) tallParts.push([tf(new THREE.DodecahedronGeometry(1, 0), x, y + 2.3, z, 0, rand(0, 3), 0, r * 0.8, 0.35, r * 0.8), '#e2e6ea']);
+          }
+        }
+      }
+      const solid = list => { const m = new THREE.Mesh(mergeColored(list), tColorMat); group.add(m); return m; };
+      if (parts.length) api.lowMesh = solid(parts); if (tallParts.length) api.tallMesh = solid(tallParts);
+      return api;
+    },
+    flatten(on) { // shelled flat (or standing again): the tall walls become knee-high rubble you can shoot over
+      if (api.tallMesh) api.tallMesh.scale.y = on ? 0.3 : 1;
+      for (const [k, v] of cells) if (v === 1) o.grid.a[k] = on ? low : 1;
+    },
+  };
+  return api;
+}
+
 const preMap = scene.children.length;
 /* =====================================================================
    THE MAP: the Seelow Heights, 16 April 1945. Your trench on the flooded
@@ -1412,6 +1493,8 @@ const COMM = [[8, -248], [7, -262], [8, -270]]; // a communication trench back t
 function segDist(x, z, a, b) { const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); }
 function lineDist(x, z, pts) { let d = 1e9; for (let i = 1; i < pts.length; i++) d = Math.min(d, segDist(x, z, pts[i - 1], pts[i])); return d; }
 
+// your side's old trenches across the valley (shallow, or they'd flood): two hidden ways round the farm and its machine gun
+const VALLEY_TRENCHES = [[[31, 18], [38, 4], [33, -14], [40, -32], [34, -48], [40, -66], [34, -92], [22, -104]], [[-8, 18], [-16, 2], [-10, -14], [-18, -34], [-6, -50], [-12, -72], [-4, -92]]];
 function groundY(x, z) { // height of the ground anywhere on the map
   if (mapMode !== 'city') return 0;                       // Parts 2 and 3 are flat
   let y = landY(x, z);
@@ -1427,6 +1510,7 @@ function groundY(x, z) { // height of the ground anywhere on the map
     const d = Math.min(lineDist(x, z, GTRENCH), lineDist(x, z, COMM));
     if (d < 1.4) y -= 1.3 * smooth01((1.4 - d) / 0.5);
   }
+  if (z < 20 && z > CANAL_Z + 8) for (const T of VALLEY_TRENCHES) if (polyDist(T, x, z).d < 1.3) y -= 0.38;
   const band = craterBands.get(Math.floor(z / 10));
   if (band) for (const c of band) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.r) y -= c.depth * (1 - (d / c.r) * (d / c.r)); }
   return y;
@@ -1635,6 +1719,12 @@ function updateCity(dt) { for (const g of cityGlows) g.sp.material.opacity = 0.5
 scene.add(new THREE.AmbientLight('#4a3a34', 0.2));
 
 
+{
+  const K = routeKit(scene, { y: landY, earth: '#3a3124', grass: '#3c3a28', keep: [[6, TRENCH_Z, 4], [FARM_NEST.x, FARM_NEST.z, 5], [-24.5, 10, 3], [18.7, -108, 5], [-24.5, -108, 5], [6, -97, 4], [-11, -32, 5]] });
+  for (const T of VALLEY_TRENCHES) K.trench(T);
+  K.wall('bank', [-2, 10], [14, 8]).wall('bank', [22, 2], [22, -16]).wall('bank', [-34, 6], [-34, -12]).wall('bank', [0, -18], [12, -22]).wall('bank', [-40, -28], [-30, -30]).wall('bank', [24, -46], [30, -58]).wall('bank', [-34, -50], [-30, -66]).wall('bank', [-2, -60], [4, -72]).wall('bank', [-22, -86], [-12, -88]).wall('bank', [4, -96], [12, -98])
+    .hole(8, -8).hole(4, -36).hole(18, -30).hole(-36, -44).hole(28, -98).hole(-32, -94).done();
+}
 const volgaMapObjs = scene.children.slice(preMap); // everything that belongs to Part 1's map
 /* ---------- Soldiers: your squad and the Germans ---------- */
 const DEC = { uni: '#5b5f52', web: '#2a2622', helm: '#4b4e46', boot: '#1a1917', bread: '#6a654e', skin: '#8a6a52' };
@@ -2267,7 +2357,7 @@ function updateSetPieces(dt) { updateSeelow(dt); updateStuka(dt); updateKatyusha
 /* ---------- Germans ---------- */
 const deS = (role, x, z, o = {}) => addSoldier(true, role, x, z, { yaw: 0, ...o });
 function spawnPlain() { // in shell holes across the valley, and in the farm with the machine gun
-  for (const [x, z] of [[-30, -20], [4, -30], [24, -38], [-16, -56], [33, -62], [-36, -80], [10, -70], [24, -70], [20, -84]]) deS('defend', x, z);
+  for (const [x, z] of [[4, -35], [18, -29], [8, -7], [-30, -40], [2, -54], [-36, -80], [10, -70], [24, -70], [20, -84], [12, -90], [39, -56]]) deS('defend', x, z);
   const mg = mgs[0]; mg.crew = deS('crew', FARM_NEST.x, FARM_NEST.z - 0.8, { crouch: true }); mg.burst = 0; mg.t = 2;
 }
 function spawnCanal() { for (const [x, z] of [[-30, -124], [-18, -123], [-6, -125], [8, -123], [19, -124.5], [30, -123]]) deS('defend', x, z); } // on the far bank
@@ -2765,6 +2855,13 @@ function buildReichstag() {
   const hm = new THREE.Mesh(ht, tColorMat); hm.position.set(-18, 0, 64); hm.rotation.set(0, 0.5, 0.06); G.add(hm); cellsRect(-21, -15, 61, 67, 1);
   const tk = new THREE.Mesh(t34Geo, burntT34); tk.position.set(24, 0, 80); tk.rotation.y = -0.4; G.add(tk);
   const tt = new THREE.Mesh(t34TurretGeo, burntT34); tt.position.set(24, 2.0, 80); tt.rotation.set(0.15, 1.1, 0.2); G.add(tt); cellsRect(21, 27, 77, 83, 1);
+  // trenches wander out to the left and right crossings of the ditch; broken walls hide them from the start and from each other
+  routeKit(G, { keep: [[0, 156, 6], [-24, 101.5, 4.5], [3, 101.5, 4.5], [29, 101.5, 4.5], [0, 26, 3], [0, 3, 4], [24, 80, 5], [-18, 64, 5], [16, 22, 4]] })
+    .trench([[-14, 154], [-34, 146], [-44, 132], [-36, 118], [-25, 107]]).trench([[-24, 96], [-40, 84], [-46, 66], [-38, 50], [-44, 38], [-29, 28]])
+    .trench([[14, 154], [34, 148], [44, 134], [38, 118], [30, 107]]).trench([[30, 96], [44, 88], [48, 70], [42, 52], [46, 38], [29, 28]])
+    .wall('ruin', [-14, 142], [-14, 118]).wall('ruin', [14, 146], [14, 122]).wall('ruin', [-6, 134], [6, 134]).wall('ruin', [-30, 128], [-22, 128]).wall('ruin', [24, 128], [32, 128]).wall('ruin', [-8, 114], [2, 114])
+    .wall('ruin', [-14, 94], [-14, 72]).wall('ruin', [12, 94], [12, 74]).wall('ruin', [-4, 84], [6, 82]).wall('ruin', [-32, 76], [-24, 76]).wall('ruin', [30, 64], [38, 64]).wall('ruin', [-12, 52], [2, 50]).wall('ruin', [16, 54], [28, 54]).wall('ruin', [-32, 58], [-32, 44]).wall('ruin', [34, 48], [34, 38]).wall('ruin', [10, 48], [10, 34])
+    .hole(3, 124, 1).hole(-7, 90, 1).hole(7, 70, 1).hole(-6, 66, 1).hole(4, 58, 1).hole(-20, 140).hole(22, 138).done();
   // the German trench in front of the steps: sandbags, with gaps
   for (const [x0, x1] of [[-46, -30], [-27, -1], [3, 27], [30, 46]]) {
     for (let x = x0 + 0.45; x < x1; x += 0.9) for (const y of [0.22, 0.64]) bags.push(tf(new THREE.BoxGeometry(0.85, 0.42, 0.55), x, y, STEPS_TRENCH_Z + 0.5, 0, rand(-0.06, 0.06), 0));
@@ -2887,7 +2984,7 @@ const reichMGs = [winMG, trenchMG]; for (const r of reichMGs) r.flash.visible = 
 /* ---------- The Germans ---------- */
 function atLevel(s, f) { s.elev = f * FLOOR_H; s.noFall = true; return s; }
 function spawnSquare() { // out on the square, and in the trench
-  for (const [x, z] of [[-10, 77.5], [14, 62], [-22, 44], [6, 36]]) deS('defend', x, z, { crouch: true, yaw: Math.PI }); // (each just behind a rubble heap)
+  for (const [x, z] of [[-10, 77.5], [7, 70], [-6, 66], [6, 36], [3, 124], [4, 58], [-7, 90], [-40, 60]]) deS('defend', x, z, { crouch: true, yaw: Math.PI }); // (each just behind a rubble heap)
   for (const x of [-38, -20, -8, 8, 36]) { const s = deS('defend', x, STEPS_TRENCH_Z - 1.2, { crouch: true, yaw: Math.PI }); s.homeYaw = Math.PI; }
   trenchMG.crew = deS('crew', 16, STEPS_TRENCH_Z - 1.6, { crouch: true, yaw: Math.PI }); trenchMG.crew.homeYaw = Math.PI; trenchMG.t = 4;
 }
@@ -3164,7 +3261,11 @@ function buildPush() {
   };
   // 1. the street (x -8..8, z 45 to the barricade, then on to the river)
   cellsRect(-ST_W, ST_W, -165, 45, 0);
-  block(-24, -ST_W, -95, 45, -1); block(ST_W, 24, -165, 45, 1); block(-24, -ST_W, -165, -139, -1);
+  block(-24, -ST_W, -95, 45, -1); block(-24, -ST_W, -165, -139, -1);
+  for (const [a, b] of [[-165, -92], [-86, -50], [-44, 22], [28, 45]]) block(ST_W, 24, a, b, 1);
+  // the way round: through three archways on the right into the yards behind the flats
+  for (const [a, b] of [[-92, -86], [-50, -44], [22, 28]]) cellsRect(ST_W, 24, a, b, 0);
+  cellsRect(24, 34, -92, 28, 0); block(34, 50, -98, 34, -1); block(24, 34, 28, 34, 1); block(24, 34, -98, -92, 1);
   for (let z = 40; z > -165; z -= 14) { // pavement edges, lamp posts, tram rails
     stone.push(tf(new THREE.BoxGeometry(0.3, 0.15, 14), -ST_W + 2.5, 0.07, z - 7), tf(new THREE.BoxGeometry(0.3, 0.15, 14), ST_W - 2.5, 0.07, z - 7));
     metal.push(tf(new THREE.BoxGeometry(0.08, 0.03, 14), -0.7, 0.02, z - 7), tf(new THREE.BoxGeometry(0.08, 0.03, 14), 0.7, 0.02, z - 7));
@@ -3175,6 +3276,9 @@ function buildPush() {
   // a burnt car and an abandoned German half-track
   burnt.push(tf(new THREE.BoxGeometry(1.8, 1.0, 4.2), 6, 0.7, -16, 0, 0.2, 0), tf(new THREE.BoxGeometry(1.6, 0.7, 2), 6, 1.5, -16.3, 0, 0.2, 0)); cellsRect(4.8, 7.2, -18.2, -13.8, 1);
   burnt.push(tf(new THREE.BoxGeometry(2.2, 1.6, 5.5), -5.6, 1.0, -66, 0, -0.15, 0), tf(new THREE.BoxGeometry(2.3, 0.6, 2.6), -5.6, 2.0, -64.8, 0, -0.15, 0)); cellsRect(-7, -4.2, -69, -63, 1);
+  routeKit(G, { stone: '#7a7266', keep: [[-2.5, 36, 5], [STREET_NEST.x, STREET_NEST.z, 4], [16, -89, 3], [16, -47, 3], [16, 25, 3]] })
+    .wall('ruin', [24, 12], [30, 12]).wall('ruin', [34, -2], [28, -2]).wall('ruin', [24, -18], [30, -18]).wall('ruin', [34, -34], [28, -34]).wall('ruin', [24, -58], [30, -58]).wall('ruin', [34, -72], [28, -72])
+    .hole(31, 4).hole(27, -27).hole(31, -64).done();
   // the sandbagged machine gun halfway down the street (a half-ring of bags)
   const bags = (cx, cz, r, from = Math.PI, to = 2 * Math.PI) => { for (let k = 0; k <= 6; k++) { const a = from + k / 6 * (to - from), bx = cx + Math.cos(a) * r, bz = cz - Math.sin(a) * r; for (const y of [0.22, 0.64]) rub.push(tf(new THREE.BoxGeometry(0.85, 0.42, 0.5), bx, y, bz, 0, a, 0)); cellsRect(bx - 0.4, bx + 0.4, bz - 0.4, bz + 0.4, 3); } };
   bags(STREET_NEST.x, STREET_NEST.z, 1.8);
@@ -3458,6 +3562,7 @@ function startPush(cp) {
 }
 const streetMG = makeMG(STREET_NEST.x, STREET_NEST.z, 0, false); streetMG.flash.visible = false; mgs.push(streetMG); pushMGs.push(streetMG); // (shown only on this map)
 function spawnStreet() {
+  for (const [x, z] of [[30, -24], [28, -68]]) deS('defend', x, z); // only two men in the yards behind the flats
   // stretch 1 (the tank waits at z 16): a Panzerfaust man upstairs on the right, one behind the rubble
   makePF(7.4, -36, 3.4, 1); makePF(-5.5, -32, 0, 1);
   for (const [x, z] of [[4.5, -46], [-7.4, -40]]) deS('defend', x, z, { crouch: true });
@@ -4310,6 +4415,8 @@ function drawStick() {
   g2.beginPath(); g2.arc(stick.ox, stick.oy, 60, 0, Math.PI * 2); g2.fill(); g2.stroke();
   g2.beginPath(); g2.arc(stick.ox + stick.x * 60, stick.oy - stick.y * 60, 24, 0, Math.PI * 2); g2.fillStyle = 'rgba(255,255,255,.35)'; g2.fill();
 }
+const MARK_NEAR = 30, MARK_LOST = 100; // metres: how close you must be before a waypoint shows; and after how many seconds in one stage it shows anyway
+function markShows() { return mark.p.y > 6 || foot.stageT > MARK_LOST || Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z) < MARK_NEAR; }
 function screenMark(p, label, color) { // a label over a point, or an arrow at the edge of the screen if it's behind you or off to the side
   T2.copy(p).applyMatrix4(camera.matrixWorldInverse); T3.copy(p).project(camera);
   g2.fillStyle = color; g2.textAlign = 'center'; g2.font = '500 14px Oswald, sans-serif';
@@ -4343,7 +4450,7 @@ function drawFootOverlay() {
       const d = Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z);
       if (s.name && d < 30 && inView(s.pos)) screenMark(T1.copy(s.pos).setY(baseY(s) + 2), s.name, 'rgba(160,210,255,.75)');
     }
-    if (mark.on) screenMark(mark.p, `${mark.label} ${Math.round(Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z))} m`, 'rgba(255,200,90,.9)');
+    if (mark.on && markShows()) screenMark(mark.p, `${mark.label} ${Math.round(Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z))} m`, 'rgba(255,200,90,.9)');
     if (mapMode === 'push') drawStreetMarks();
   }
   for (const h of foot.hitDirs) { // red marks showing which way the shot came from

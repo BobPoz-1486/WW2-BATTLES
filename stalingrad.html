@@ -150,6 +150,7 @@ body.foot #msg{top:30%}
       <button class="btn" id="part3Btn">Part 3: The Last Push</button>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <p class="small hide" id="modelLine"></p>
     <p class="small">More battles coming</p>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
@@ -1053,6 +1054,94 @@ function softTexture() { // soft round dot used for smoke, fire, flashes and lig
   return new THREE.CanvasTexture(c);
 }
 const SOFT = softTexture();
+
+/* =====================================================================
+   SCENERY FROM MODEL FILES. The maps are built from simple shapes first.
+   When a .glb file turns up, its pieces take over in the same places, so
+   walls and cover stay exactly where they were. Near things are drawn in
+   full; far things use a simple version. Without the file, nothing changes.
+   ===================================================================== */
+const billowTexture = seed => { // a rolling cloud of smoke, for the smoke and fire puffs
+  let s = seed; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  for (let i = 0; i < 46; i++) {
+    const a = R() * 6.283, d = Math.sqrt(R()) * 36, r = 13 + R() * 14 * (1 - d / 60), x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, v = 150 + i * 2.2 | 0;
+    const q = g.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,.62)`); q.addColorStop(0.55, `rgba(${v},${v},${v},.42)`); q.addColorStop(1, `rgba(${v - 60},${v - 60},${v - 60},0)`);
+    g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  return new THREE.CanvasTexture(c);
+};
+const BILLOWS = [11, 207, 5003].map(billowTexture);
+const LIB = {}, libReady = {}, dressJobs = [], dressLods = [];
+const TINY = new THREE.BufferGeometry(); // an "empty" shape for the things that were replaced
+for (const k of ['position', 'normal', 'color']) TINY.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+TINY.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); TINY.userData.shared = true;
+const FAR_SHAPE = { bush: 'bush_far', crown: 'bush_far', pine_a: 'pine_far', pine_b: 'pine_far', fir: 'fir_far', block_a: 'block_far', block_b: 'block_far', house_a_s: 'house_far_s', house_b_s: 'house_far_s' };
+const FAR_FROM = { bush: 20, crown: 40, pine_a: 34, pine_b: 34, fir: 30, block_a: 70, block_b: 70, house_a_s: 55, house_b_s: 55, rubble: 70, rubble_s: 70, litter: 45, foxhole: 60, hedgehog: 130, stake: 110, post: 60, fence: 80, tuft: 30, bank: 170, mound: 90, mound_sand: 110, mound_snow: 90, mound_ruin: 80, mound_ruin_s: 80, brush: 70 }; // metres (things with no simple version just stop being drawn)
+function libFrom(set, root) { // keep each named piece: its shapes and plain materials that match the game
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material; if (m.map) { m.map.encoding = THREE.LinearEncoding; m.map.anisotropy = 4; }
+    o.geometry.userData.shared = true;
+    const k = o.name.split('__')[0]; (LIB[k] = LIB[k] || []).push({ geo: o.geometry, mat: new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }) });
+  });
+  libReady[set] = true; for (const j of dressJobs) dressNow(j);
+}
+const spot = (n, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => ({ n, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz)) });
+function dress(old, set, list, o = {}) { const j = { old, set, list, o, done: false }; dressJobs.push(j); dressNow(j); } // 'old' (one shape or several) is replaced by the pieces in 'list'
+function dressInstanced(old, set, n, o = {}) { // same places, sizes and turns as before
+  const list = [], S = o.scale ? new THREE.Matrix4().makeScale(...o.scale) : null;
+  for (let i = 0; i < old.count; i++) { const m = new THREE.Matrix4(); old.getMatrixAt(i, m); if (S) m.multiply(S); list.push({ n: Array.isArray(n) ? n[i % n.length] : n, m }); }
+  if (!o.within) return dress(old, set, list, o);
+  // only the ones near the ways you walk are swapped; the thousands far off stay as they are, drawn in one go
+  const near = [], p = new THREE.Vector3(); list.forEach((s, i) => { p.setFromMatrixPosition(s.m); if (o.within(p.x, p.z)) near.push(i); });
+  const host = new THREE.Mesh(TINY, new THREE.MeshLambertMaterial()); host.userData.painted = true; host.frustumCulled = false; (old.parent || scene).add(host);
+  dressJobs.push({ set, done: false, prop: true, run() { const zero = new THREE.Matrix4().makeScale(0, 0, 0); for (const i of near) old.setMatrixAt(i, zero); old.instanceMatrix.needsUpdate = true; } });
+  dressNow(dressJobs[dressJobs.length - 1]); dress(host, set, near.map(i => list[i]), o);
+}
+function dressNow(j) {
+  if (j.done || !libReady[j.set]) return; j.done = true;
+  const olds = Array.isArray(j.old) ? j.old : [j.old], host = olds[0], cell = j.o.cell || 32, groups = new Map(), p = new THREE.Vector3(), col = new THREE.Color(), tint = new THREE.Color(j.o.tint || '#ffffff');
+  for (const m of olds) { if (m.isInstancedMesh) m.count = 0; m.geometry = TINY; m.userData.painted = true; }
+  for (const s of j.list) {
+    if (!LIB[s.n]) continue; p.setFromMatrixPosition(s.m);
+    const k = s.n + ':' + Math.floor(p.x / cell) + ':' + Math.floor(p.z / cell); (groups.get(k) || groups.set(k, []).get(k)).push(s);
+  }
+  for (const list of groups.values()) {
+    const n = list[0].n, b = new THREE.Box3(); for (const s of list) b.expandByPoint(p.setFromMatrixPosition(s.m));
+    const c = b.getCenter(new THREE.Vector3()), make = name => LIB[name].map(({ geo, mat }) => {
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      const g = new THREE.BufferGeometry(); for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); if (geo.index) g.setIndex(geo.index); g.userData.shared = true;
+      const im = new THREE.InstancedMesh(g, mat, list.length); let r = 0;
+      list.forEach((s, i) => {
+        im.setMatrixAt(i, s.m); r = Math.max(r, p.setFromMatrixPosition(s.m).distanceTo(c) + (geo.boundingSphere.radius + geo.boundingSphere.center.length()) * s.m.getMaxScaleOnAxis());
+        const v = 1 + Math.sin(i * 12.9898 + c.x) * (j.o.vary ?? 0.1); im.setColorAt(i, col.copy(tint).multiplyScalar(v));
+      });
+      g.boundingSphere = new THREE.Sphere(c, r); im.userData.painted = true; host.add(im); return im;
+    });
+    const near = make(n), far = FAR_SHAPE[n] && LIB[FAR_SHAPE[n]] ? make(FAR_SHAPE[n]) : [];
+    if (FAR_FROM[n]) dressLods.push({ c, near, far, d: FAR_FROM[n] + cell * 0.5, on: null });
+  }
+  dressTick = 0;
+}
+let dressTick = 0;
+function dressLod(r, s, cam) { // now and then: which patches are near enough to draw in full?
+  if (dressTick-- > 0) return; dressTick = 10;
+  const x = cam.position.x, z = cam.position.z, k = 60 / Math.max(20, cam.fov || 60); // (looking through a sight brings things closer)
+  for (const L of dressLods) { const on = Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
+}
+function swapProp(holder, set, n, o = {}) { // one single object (a boat, a gun): its shapes give way to the model
+  dressJobs.push({ set, done: false, prop: true, run() { const olds = o.only || holder.children.slice(); if (holder.isMesh) { holder.geometry = TINY; holder.userData.painted = true; } for (const c of olds) c.visible = false; for (const { geo, mat } of LIB[n]) { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; if (o.nocull) m.frustumCulled = false; holder.add(m); } if (o.then) o.then(); } });
+  const j = dressJobs[dressJobs.length - 1]; if (libReady[set]) { j.done = true; j.run(); }
+}
+{ const plain = dressNow; dressNow = j => { if (!j.prop) return plain(j); if (!j.done && libReady[j.set]) { j.done = true; j.run(); } }; }
+const TALL_SPOTS = { // what the hidden-route walls turn into: [file, pieces for one step of wall]
+  hedge: ['hedgerow', (x, y, z, yaw) => { const r = () => rand(-0.25, 0.25); return [spot('bank', x, y + 0.5, z, yaw, 2.5, 1.25, 2.1), spot('bush', x + r(), y + 1.5, z + r(), rand(0, 6), rand(1.2, 1.45)), spot('bush', x + r(), y + 2.4, z + r(), rand(0, 6), rand(0.95, 1.25)), ...(Math.random() < 0.6 ? [spot('tuft', x + rand(-1.4, 1.4), y, z + rand(-1.4, 1.4), rand(0, 3), rand(0.8, 1.3))] : [])]; }],
+  bank: ['omaha', (x, y, z, yaw) => [spot('dune', x, y - 0.1, z, yaw + rand(-0.4, 0.4), rand(1, 1.15), rand(0.95, 1.1), rand(1, 1.15))]],
+  ruin: ['stalingrad', (x, y, z, yaw, snow) => { const s = snow ? '_s' : '', n = Math.random(); return [spot(n < 0.4 ? 'wall_w' + s : n < 0.75 || snow ? 'wall_a' + s : 'wall_b', x, y, z, yaw + (Math.random() < 0.5 ? Math.PI : 0), 1.02, rand(0.8, 1.22), 1)]; }],
+  pines: ['bulge', (x, y, z) => [spot('fir', x + rand(-0.3, 0.3), y - 0.1, z + rand(-0.3, 0.3), rand(0, 6), rand(0.62, 0.9)), spot('brush', x + rand(-0.4, 0.4), y, z + rand(-0.4, 0.4), rand(0, 6), rand(0.7, 0.95))]],
+};
+
 const lambert = c => new THREE.MeshLambertMaterial({ color: c });
 const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
 // a glowing dot that stays the same size on screen however far away it is
@@ -1101,7 +1190,7 @@ fireLights.forEach(l => scene.add(l));
 function makePool(n, additive) {
   const list = [];
   for (let i = 0; i < n; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, transparent: true, depthWrite: false,
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: BILLOWS[i % 3], rotation: i * 1.7, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: !additive }));
     sp.visible = false; scene.add(sp);
     list.push({ sp, vel: V(), life: 0, max: 1, s0: 1, s1: 1, op: 1, grav: 0 });
@@ -1374,6 +1463,90 @@ function los(ax, az, bx, bz) { // can you see from a to b, or is a hedge or wall
   return true;
 }
 
+/* =====================================================================
+   ROUTES: walls, trenches and foxholes that turn open ground into a few
+   hidden ways through. Each map lists its own (search for "routeKit(").
+   Short ways are held by more Germans; the long ways round by fewer.
+   ===================================================================== */
+function polyDist(pts, x, z) { // how far from a line of points, and how far along it
+  let best = 1e9, at = 0, along = 0, end = false;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz) || 1, t = ((x - ax) * dx + (z - az) * dz) / (len * len), k = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(x - ax - dx * k, z - az - dz * k);
+    if (d < best) { best = d; at = along + k * len; end = (i === 0 && t < 0) || (i === pts.length - 2 && t > 1); }
+    along += len;
+  }
+  return { d: best, at, end };
+}
+const MOUND = o => ['stalingrad', o.snow ? 'mound_ruin_s' : 'mound_ruin']; // [file, piece] for the earth banks
+function routeKit(group, o = {}) {
+  const cs = GRID.cs, low = o.low || 3, keep = o.keep || [], yAt = o.y || (() => 0), snow = o.snow, earth = o.earth || '#4a3e2e', grass = o.grass || '#2f3b22', stone = o.stone || '#6a635a';
+  const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallBy = {}, tallSpots = {}, mounds = [], moundSpots = [], cells = [], floor = new Set();
+  const idx = (x, z) => { const i = Math.floor((x - GRID.x0) / cs), j = Math.floor((z - GRID.z0) / cs); return i < 0 || j < 0 || i >= GRID.nx || j >= GRID.nz ? -1 : j * GRID.nx + i; };
+  const cx = k => GRID.x0 + (k % GRID.nx + 0.5) * cs, cz = k => GRID.z0 + (Math.floor(k / GRID.nx) + 0.5) * cs;
+  const near = (x, z, r) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < (kr || r));
+  const mark = (k, v) => { if (k < 0 || floor.has(k) || GRID.a[k]) return false; GRID.a[k] = v; cells.push([k, v]); return true; };
+  const dome = (r, h) => new THREE.SphereGeometry(1, 6, 2, rand(0, 6), Math.PI * 2, 0, Math.PI / 2).scale(r, h, r); // half a rough ball: cheap to draw
+  const mound = (x, z, h, r) => { const px = x + rand(-0.12, 0.12), pz = z + rand(-0.12, 0.12), y = yAt(x, z) - 0.05; mounds.push([tf(dome(r, h), px, y, pz), pick([earth, earth, earth2])]); moundSpots.push(spot(MOUND(o)[1], px, y, pz, rand(0, 6), r * 1.06, h * 1.04, r * 1.06)); if (snow) mounds.push([tf(new THREE.ConeGeometry(r * 0.8, h * 0.45, 5, 1, true), px, y + h * 0.86, pz), '#dfe3e8']); };
+  const api = {
+    trench(pts) { trenches.push(pts); return api; },                       // a zigzag trench: earth banked up on both sides, with ways out
+    hole(x, z, face = -1) { holes.push([x, z, face]); return api; },       // a foxhole; face -1 = the bank is to the north (-z), 1 = to the south
+    wall(kind, ...pts) { walls.push([kind, pts]); return api; },           // tall: you can't see past it. hedge, ruin, bank, pines
+    done() {
+      const T = cs === 1 ? [1.25, 2.4] : [1.7, 3.6], all = cb => { for (let k = 0; k < GRID.a.length; k++) cb(k); };
+      for (const pts of trenches) {
+        const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]), list = [];
+        for (let x = Math.min(...xs) - 4; x <= Math.max(...xs) + 4; x += cs) for (let z = Math.min(...zs) - 4; z <= Math.max(...zs) + 4; z += cs) { const k = idx(x, z); if (k < 0) continue; const p = polyDist(pts, cx(k), cz(k)); if (p.d < T[1]) list.push([k, p]); }
+        for (const [k, p] of list) if (p.d < T[0]) { floor.add(k); if (!GRID.a[k]) parts.push([tf(new THREE.BoxGeometry(cs * 1.02, 0.05, cs * 1.02), cx(k), yAt(cx(k), cz(k)) + 0.03, cz(k)), '#2a231a']); }
+        pts.list = list;
+      }
+      for (const [x, z] of holes) floor.add(idx(x, z));
+      for (const pts of trenches) for (const [k, p] of pts.list) {
+        const x = cx(k), z = cz(k); if (p.d < T[0] || p.end || near(x, z, 1.8)) continue;
+        const side = Math.floor(p.at / 13) % 2, s = (p.at % 13); if (s < 2.4 && p.at > 3 && ((x + z * 3) % 2 < 1 || cs === 1) && (side ? x : -x) > (side ? 1 : -1) * pts.reduce((a, q) => a + q[0], 0) / pts.length) continue; // a way out
+        if (mark(k, low)) { mound(x, z, 1.12, cs === 1 ? 0.82 : 1.35); }
+      }
+      for (const [x, z, f] of holes) {
+        parts.push([tf(new THREE.CircleGeometry(0.85, 10).rotateX(-Math.PI / 2), x, yAt(x, z) + 0.05, z), '#1a150f']);
+        for (const [dx, dz] of [[-1, f], [0, f], [1, f], [-1, 0], [1, 0]]) { const k = idx(x + dx * cs, z + dz * cs); if (k >= 0 && !near(cx(k), cz(k), 1.2) && mark(k, low)) mound(cx(k), cz(k), 0.95, cs === 1 ? 0.78 : 1.25); }
+      }
+      for (const [kind, pts] of walls) for (let i = 0; i < pts.length - 1; i++) {
+        const tallParts = tallBy[kind] = tallBy[kind] || [], spots = tallSpots[kind] = tallSpots[kind] || [];
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, yaw = Math.atan2(ux, uz);
+        for (let d = 0; d <= len; d += 0.45) for (const w of kind === 'ruin' ? [0] : [-0.45, 0.45]) { const x = ax + ux * d - uz * w, z = az + uz * d + ux * w; if (!near(x, z, 1.8)) mark(idx(x, z), 1); }
+        const step = kind === 'ruin' ? 2 : 1.5;
+        for (let d = step / 2; d < len; d += step) {
+          const x = ax + ux * d, z = az + uz * d, y = yAt(x, z); if (near(x, z, 1.8)) continue;
+          spots.push(...TALL_SPOTS[kind][1](x, y, z, yaw, snow));
+          if (kind === 'ruin') { // a jagged bit of house wall, some with an empty window
+            const h = rand(2.3, 4.4), c = pick([stone, stone, '#5b544c']);
+            if (h > 3.5 && Math.random() < 0.5) tallParts.push([tf(new THREE.BoxGeometry(0.75, 1.9, 2.04), x, y + 0.95, z, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 1.9, 0.6), x - ux * 0.72, y + 1.9 + (h - 1.9) / 2, z - uz * 0.72, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 3, 2.04), x, y + 3 + (h - 3) / 2, z, 0, yaw, 0), c]);
+            else tallParts.push([tf(new THREE.BoxGeometry(0.75, h, 2.04), x, y + h / 2, z, 0, yaw, 0), c]);
+            if (Math.random() < 0.6) tallParts.push([tf(new THREE.DodecahedronGeometry(rand(0.4, 0.8), 0), x + rand(-0.6, 0.6), y + 0.15, z + rand(-0.6, 0.6), 0, rand(0, 3), 0, 1.3, 0.6, 1), c]);
+            if (snow) tallParts.push([tf(new THREE.BoxGeometry(0.85, 0.12, 2.06), x, y + h + 0.05, z, 0, yaw, 0), '#e4e6ea']);
+          } else if (kind === 'pines') { // young firs growing close together, with brush under them
+            const h = rand(4, 7);
+            tallParts.push([tf(new THREE.CylinderGeometry(0.1, 0.16, h, 5), x, y + h / 2, z), '#3e3228'], [tf(dome(1.25, 2), x, y, z), '#2a3524']);
+            for (let k = 0; k < 3; k++) { const r = 1.5 - k * 0.38, yy = y + h * (0.38 + k * 0.22), ch = h * 0.34; tallParts.push([tf(new THREE.ConeGeometry(r, ch, 6), x, yy, z, 0, rand(0, 3), 0), '#24321f']); if (snow) tallParts.push([tf(new THREE.ConeGeometry(r * 0.78, ch * 0.45, 6), x, yy + ch * 0.18, z), '#e2e6ea']); }
+          } else { // hedge or bank: earth below, bushes (or rough grass) on top
+            const c = kind === 'bank' ? earth : grass, r = rand(1, 1.3);
+            tallParts.push([tf(dome(1.4, 1.5), x, y, z), earth], [tf(new THREE.IcosahedronGeometry(1, 0), x + rand(-0.25, 0.25), y + 1.5, z + rand(-0.25, 0.25), rand(0, 3), rand(0, 3), 0, r * 1.12, kind === 'bank' ? 0.8 : 1.25, r * 1.12), c]);
+            if (snow) tallParts.push([tf(new THREE.DodecahedronGeometry(1, 0), x, y + 2.3, z, 0, rand(0, 3), 0, r * 0.8, 0.35, r * 0.8), '#e2e6ea']);
+          }
+        }
+      }
+      const solid = list => { const m = new THREE.Mesh(mergeColored(list), tColorMat); group.add(m); return m; };
+      if (parts.length) api.lowMesh = solid(parts); if (mounds.length) dress(solid(mounds), MOUND(o)[0], moundSpots, { tint: o.tallTint }); if (walls.length) { api.tallMesh = new THREE.Group(); group.add(api.tallMesh); for (const kind in tallBy) if (tallBy[kind].length) { const m = new THREE.Mesh(mergeColored(tallBy[kind]), tColorMat); api.tallMesh.add(m); dress(m, TALL_SPOTS[kind][0], tallSpots[kind], { tint: o.tallTint }); } }
+      return api;
+    },
+    flatten(on) { // shelled flat (or standing again): the tall walls become knee-high rubble you can shoot over
+      if (api.tallMesh) api.tallMesh.scale.y = on ? 0.3 : 1;
+      for (const [k, v] of cells) if (v === 1) o.grid.a[k] = on ? low : 1;
+    },
+  };
+  return api;
+}
+
 const preMap = scene.children.length;
 /* =====================================================================
    THE MAP: the Volga at night, the landing beach, a ravine up the bluff,
@@ -1438,8 +1611,9 @@ const cityObjs = {}; // things the mission changes later (the collapsing wall, t
 /* ---------- The burning city on the skyline ---------- */
 const CITY_FIRES = [];
 {
-  const ruins = [], dark = [];
-  const jagged = (x, z, w, d, h) => { // a gutted building: walls with a broken, uneven top
+  const ruins = [], dark = [], blocks = [];
+  const jagged = (x, z, w, d, h) => {
+    blocks.push(spot(pick(['block_a', 'block_a', 'block_b']), x, 0, z, pick([0, Math.PI]), w / 16, h / 14, d / 12)); // a gutted building: walls with a broken, uneven top
     const n = Math.max(2, Math.round(w / 4));
     for (let k = 0; k < n; k++) { const hh = h * rand(0.55, 1); ruins.push(tf(new THREE.BoxGeometry(w / n + 0.05, hh, d), x - w / 2 + (k + 0.5) * w / n, hh / 2, z)); }
   };
@@ -1452,7 +1626,9 @@ const CITY_FIRES = [];
   // the big grain elevator to the south, and factory chimneys to the north
   dark.push(tf(new THREE.BoxGeometry(40, 46, 20), -260, 23, -150), tf(new THREE.BoxGeometry(12, 54, 22), -236, 27, -150));
   for (const [x, z] of [[230, -260], [250, -300], [290, -240]]) dark.push(tf(new THREE.CylinderGeometry(2.2, 3, 50, 8), x, 25, z));
-  scene.add(new THREE.Mesh(mergeGeos(ruins), lambert('#4a4540')), new THREE.Mesh(mergeGeos(dark), lambert('#34302c')));
+  const ruinMesh = new THREE.Mesh(mergeGeos(ruins), lambert('#4a4540')); scene.add(ruinMesh, new THREE.Mesh(mergeGeos(dark), lambert('#34302c')));
+  for (let z = -140; z > -262; z -= 19) blocks.push(spot(pick(['block_a', 'block_b']), -33, 0, z, Math.PI / 2, 1.1, rand(0.9, 1.3), 1.2), spot(pick(['block_a', 'block_b']), 33.5, 0, z - 6, -Math.PI / 2, 1.1, rand(0.9, 1.3), 1.2)); // close behind the street
+  dress(ruinMesh, 'stalingrad', blocks, { cell: 60, tint: '#a89c92' });
   // burning oil tanks on the bank, upriver to the right
   const tanks = [];
   for (const [x, z] of [[150, -20], [175, -30], [160, -48]]) { tanks.push(tf(new THREE.CylinderGeometry(9, 9, 10, 16), x, 5, z)); CITY_FIRES.push([x, 11, z, 9]); }
@@ -1518,17 +1694,27 @@ const STREET_NEST = { x: -2, z: -203 };
 
 /* ---------- The street: gutted houses either side, rubble, a burnt tram, a barricade ---------- */
 {
-  const walls = [], dark = [], rub = [], bags = [];
+  const walls = [], dark = [], rub = [], bags = [], fac = [], facDark = [], facSpots = [], heaps = [], extras = [];
   const W = 9; // the street runs between x -9 and 9
   const facade = (side, z0, z1, h) => { // a burnt front wall with empty windows, and the dark inside showing through
-    walls.push(tf(new THREE.BoxGeometry(0.6, h, z1 - z0), side * (W + 0.3), h / 2, (z0 + z1) / 2));
+    fac.push(tf(new THREE.BoxGeometry(0.6, h, z1 - z0), side * (W + 0.3), h / 2, (z0 + z1) / 2));
+    { const n = Math.max(1, Math.round((z1 - z0) / 4)), l = (z1 - z0) / n; for (let k = 0; k < n; k++) facSpots.push(spot(pick(['facade_a', 'facade_b', 'facade_c']), side * (W + 0.3), 0, z0 + (k + 0.5) * l, side < 0 ? Math.PI / 2 : -Math.PI / 2, l / 4, h / 11 * rand(0.92, 1.12), 1)); }
     for (let z = z0 + 2.5; z < z1 - 1.5; z += 4) for (let y = 2; y < h - 1.5; y += 3.4)
-      dark.push(tf(new THREE.BoxGeometry(0.1, 1.6, 1.3), side * (W - 0.02), y, z));
+      facDark.push(tf(new THREE.BoxGeometry(0.1, 1.6, 1.3), side * (W - 0.02), y, z));
     // the broken top: chunks of wall at different heights
-    for (let z = z0; z < z1; z += 3) walls.push(tf(new THREE.BoxGeometry(0.6, rand(0, 3), 3), side * (W + 0.3), h, z + 1.5));
+    for (let z = z0; z < z1; z += 3) fac.push(tf(new THREE.BoxGeometry(0.6, rand(0, 3), 3), side * (W + 0.3), h, z + 1.5));
   };
   // left side: one long row of ruins
-  facade(-1, -262, -130, 11); cellsRect(-60, -W, -262, -128, 1);
+  for (const [a, b] of [[-262, -240], [-235, -146], [-141, -130]]) facade(-1, a, b, 11);
+  cellsRect(-60, -W, -262, -128, 1);
+  // ...but two of its doorways are blown open: a way through the gutted rooms behind (longer, and hardly guarded)
+  cellsRect(-22, -W - 1, -242, -139, 0); cellsRect(-W - 1, -W, -146, -141, 0); cellsRect(-W - 1, -W, -240, -235, 0);
+  walls.push(tf(new THREE.BoxGeometry(0.6, 6, 104), -22.3, 3, -190.5), tf(new THREE.BoxGeometry(13, 6, 0.6), -15.8, 3, -138.7), tf(new THREE.BoxGeometry(13, 6, 0.6), -15.8, 3, -242.3));
+  for (const [z, g0, g1] of [[-156, -21, -18], [-172, -13, -10], [-188, -21, -18], [-204, -14, -11], [-222, -21, -18]]) { // inner walls, each with its gap on the other side
+    walls.push(tf(new THREE.BoxGeometry(g0 + 22, 4, 0.5), (-22 + g0) / 2, 2, z), tf(new THREE.BoxGeometry(-9.5 - g1, 4, 0.5), (g1 - 9.5) / 2, 2, z));
+    cellsRect(-22, g0, z, z + 1, 1); cellsRect(g1, -W - 1, z, z + 1, 1);
+  }
+  for (const [x, z] of [[-14, -150], [-18, -164], [-12, -180], [-17, -196], [-13, -213], [-18, -230]]) { rub.push(tf(new THREE.DodecahedronGeometry(1.1, 0), x, 0.25, z, 0, rand(0, 3), 0, 1.4, 0.7, 1)); heaps.push(spot('rubble', x, 0, z, rand(-0.2, 0.2), 0.8, 1, 0.9)); cellsRect(x - 1, x + 1, z - 0.6, z + 0.6, 3); }
   // right side: ruins, except one gutted house you can run through (the way round the barricade)
   facade(1, -152, -130, 12); facade(1, -262, -214, 10); cellsRect(W, 60, -152, -128, 1); cellsRect(W, 60, -262, -214, 1);
   const IN = { x0: W, x1: 22, z0: -214, z1: -152 }; // inside the gutted house
@@ -1541,12 +1727,17 @@ const STREET_NEST = { x: -2, z: -203 };
     cellsRect(W, gx0, z, z + 1, 1); cellsRect(gx1, 22, z, z + 1, 1);
   }
   walls.push(tf(new THREE.BoxGeometry(0.6, 5, 62), 22.3, 2.5, -183)); // its back wall
-  for (let k = 0; k < 6; k++) rub.push(tf(new THREE.DodecahedronGeometry(rand(0.6, 1.2), 0), rand(11, 21), 0.2, rand(-212, -154)));
+  for (let k = 0; k < 6; k++) { const x = rand(11, 21), z = rand(-212, -154); rub.push(tf(new THREE.DodecahedronGeometry(rand(0.6, 1.2), 0), x, 0.2, z)); heaps.push(spot('rubble', x, 0, z, rand(0, 6), 0.45, 0.4, 0.45)); }
   // rubble heaps in the street to hide behind
   for (const [x, z, r] of [[-5, -146, 1.6], [5.5, -168, 1.8], [-6, -193, 1.7], [3, -218, 1.4]]) {
     rub.push(tf(new THREE.DodecahedronGeometry(r, 0), x, 0.2, z, 0, rand(0, 3), 0, 1.4, 0.7, 1), tf(new THREE.DodecahedronGeometry(r * 0.6, 0), x + 0.8, 0.9, z + 0.3));
+    heaps.push(spot('rubble', x, 0, z, rand(-0.15, 0.15), r * 0.78, 1.15, r * 0.85));
     cellsRect(x - r, x + r, z - r * 0.7, z + r * 0.7, 3);
   }
+  // loose bricks along the walls, drifts of rubble against them, bent lamp posts and a telegraph pole
+  for (let z = -134; z > -260; z -= 4.5) for (const s of [-1, 1]) { extras.push(spot('litter', s * rand(5.6, 7.4), 0, z, rand(0, 6))); if (z % 3) extras.push(spot('rubble', s * 8.8, -0.15, z + rand(-1.5, 1.5), Math.PI / 2, rand(0.7, 1.2), rand(0.45, 0.8), 0.5)); }
+  for (const [x, z, a] of [[-7.8, -150, 0], [7.9, -164, 3.1], [-7.8, -216, 0], [7.9, -236, 3.1]]) extras.push(spot('lamp', x, 0, z, a));
+  extras.push(spot('pole', 7.6, 0, -142, 0.4), spot('pole', -7.6, 0, -248, 1.2));
   // the burnt-out tram, on its side across half the street
   const tram = mergeColored([[tf(new THREE.BoxGeometry(2.6, 3, 11), 0, 1.5, 0), '#3b2a22'], [tf(new THREE.BoxGeometry(2.7, 0.6, 11.2), 0, 3.1, 0), '#2a201b'],
     ...[-3, 0, 3].map(z => [tf(new THREE.BoxGeometry(2.62, 1.2, 1.6), 0, 2, z), '#121010'])]);
@@ -1563,8 +1754,10 @@ const STREET_NEST = { x: -2, z: -203 };
     for (const y of [0.22, 0.64]) bags.push(tf(new THREE.BoxGeometry(0.95, 0.42, 0.55), bx, y, bz, 0, Math.PI / 2 - a, 0));
     cellsRect(bx - 0.4, bx + 0.4, bz - 0.4, bz + 0.4, 3);
   }
-  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#5e5650')), new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#0d0b0a' })),
-    new THREE.Mesh(mergeGeos(rub), new THREE.MeshLambertMaterial({ color: '#4d453c', flatShading: true })), new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')));
+  const facMesh = new THREE.Mesh(mergeGeos(fac), lambert('#5e5650')), facDarkMesh = new THREE.Mesh(mergeGeos(facDark), new THREE.MeshBasicMaterial({ color: '#0d0b0a' })), rubMesh = new THREE.Mesh(mergeGeos(rub), new THREE.MeshLambertMaterial({ color: '#4d453c', flatShading: true }));
+  dress([facMesh, facDarkMesh], 'stalingrad', facSpots, { tint: '#b8aca0', cell: 48 }); dress(rubMesh, 'stalingrad', [...heaps, ...extras], { tint: '#b8aca0', cell: 64 });
+  scene.add(facMesh, facDarkMesh, rubMesh, new THREE.Mesh(mergeGeos(walls), lambert('#5e5650')), new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#0d0b0a' })),
+    new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')));
   // the wall that falls down (a set piece): a tall slab of the left facade
   const slab = new THREE.Mesh(new THREE.BoxGeometry(0.7, 12, 10), lambert('#5a524b'));
   slab.geometry.translate(0, 6, 0); slab.position.set(-W - 0.4, 0, -190); scene.add(slab); cityObjs.slab = slab;
@@ -1647,7 +1840,7 @@ function addSoldier(de, role, x, z, o = {}) {
   armL.rotation.set(-1.3, 0, 0.4); armR.rotation.set(-1.0, 0, -0.25); // holding the rifle
   const thighL = limb(-0.1, 0.84), thighR = limb(0.1, 0.84); mesh(S.thigh, thighL); mesh(S.thigh, thighR);
   const shinL = limb(0, -0.44, thighL), shinR = limb(0, -0.44, thighR); mesh(S.shin, shinL); mesh(S.shin, shinR);
-  const rifle = mesh(Array.isArray(S.rifle) ? pick(S.rifle) : S.rifle || rifleGeo); rifle.position.set(0.08, 1.2, 0.22);
+  const rifle = mesh(role === 'mg' && S.mgGun ? S.mgGun : Array.isArray(S.rifle) ? pick(S.rifle) : S.rifle || rifleGeo); rifle.position.set(0.08, 1.2, 0.22);
   if (S.fore) { // the rebuilt soldiers have elbows: bend the arms so the hands hold the rifle
     const P = TROOP_POSE, eL = limb(0, -TROOP_ELBOW, armL), eR = limb(0, -TROOP_ELBOW, armR); mesh(S.fore, eL); mesh(S.fore, eR);
     armL.rotation.set(...P.armL); eL.rotation.x = P.elbowL; armR.rotation.set(...P.armR); eR.rotation.x = P.elbowR;
@@ -2282,7 +2475,7 @@ function spawnRavine() {
 }
 function spawnStreet() {
   for (const [x, z] of [[-8.5, -158], [-8.5, -212], [8.5, -140], [8.5, -238]]) { const s = deS('defend', x, z); s.elev = 3.4; s.crouch = false; } // at upstairs windows
-  for (const [x, z] of [[-5, -149], [5.5, -170.5], [-6, -195.5], [16, -165], [12, -200], [3, -204], [-7, -204], [3, -219.8]]) deS('defend', x, z);
+  for (const [x, z] of [[-5, -149], [5.5, -170.5], [-6, -195.5], [16, -165], [12, -200], [3, -204], [-7, -204], [3, -219.8], [-2, -160], [6, -184], [-14, -208]]) deS('defend', x, z); // (the last one is alone in the left-hand ruins)
   const mg = mgs[3]; mg.crew = deS('crew', STREET_NEST.x, STREET_NEST.z - 0.8, { crouch: true }); mg.burst = 0; mg.t = 2;
 }
 function spawnHouse() { for (const [x, z] of [[-12, -270.5], [12, -271], [0, -274], [-13, -290], [13, -292], [0, -296]]) deS('defend', x, z); }
@@ -2673,10 +2866,15 @@ const volgaObjs = [...volgaMapObjs, ...boats.map(b => b.mesh), beachBags, stuka.
 const houseGroup = new THREE.Group(); houseGroup.visible = false; scene.add(houseGroup);
 houseGroup.add(new THREE.AmbientLight('#5a4a50', 0.4)); // (enough to see inside the dark rooms)
 const FRONT_WIN = [-12.5, -5.5, 5.5, 12.5];        // window centres along the front, 3 m wide (and the door at x 0)
-const UP_SPOT = V(-1.2, 0, -11.8), DOWN_SPOT = V(1.2, 0, -11.8); // the stairs (in the middle back room)
+const UP_SPOT = V(-1.1, 0, -10.9), DOWN_SPOT = V(1.1, 0, -10.9); // the stairs (in the middle back room): up on the left, down on the right
+const stairKind = P => { // which flight you're standing at: the left half goes up, the right half goes down (on the top floor everything goes down, on the ground floor up)
+  if (P.x < -2 || P.x > 2 || P.z > -9.2 || P.z < -13) return null;
+  return pfloor === 0 ? 'up' : pfloor === TOP_FLOOR ? 'down' : P.x < -0.15 ? 'up' : P.x > 0.15 ? 'down' : null;
+};
 const AMMO_SPOTS = [V(-12, 0, -12), V(12, 0, -12)];           // ammo boxes in the back rooms (on every floor)
 const PTRD_SPOT = V(12, 0, -10), PTRD_FLOOR = 2;             // the anti-tank rifle
 const MG2 = { x: -82, z: 48 };                                // the German machine gun across the square
+let squareRoutes = null;
 let pfloor = 0, pfy = 0, squareBuilt = false, ptrdItem = null;
 const timers = [];
 const later = (t, fn) => timers.push({ t, fn });
@@ -2719,7 +2917,8 @@ function buildSquare() {
   }
   // everything outside the square is blocked: ruins behind and beside the house, and around the square
   cellsRect(-110, 65, -30, 0, 1); cellsRect(40, 65, 0, 95, 1); cellsRect(-110, 65, 84, 95, 1);
-  const jagged = (x, z, w, d, h) => { const n = Math.max(2, Math.round(w / 4)); for (let k = 0; k < n; k++) { const hh = h * rand(0.5, 1); ruins.push(tf(new THREE.BoxGeometry(w / n + 0.05, hh, d), x - w / 2 + (k + 0.5) * w / n, hh / 2, z)); } };
+  const blocks = [], heaps = [], cover = [];
+  const jagged = (x, z, w, d, h) => { blocks.push(spot(pick(['block_a', 'block_a', 'block_b']), x, 0, z, pick([0, Math.PI]), w / 16, h / 14, d / 12)); const n = Math.max(2, Math.round(w / 4)); for (let k = 0; k < n; k++) { const hh = h * rand(0.5, 1); ruins.push(tf(new THREE.BoxGeometry(w / n + 0.05, hh, d), x - w / 2 + (k + 0.5) * w / n, hh / 2, z)); } };
   for (let x = -100; x < 60; x += 22) { jagged(x, 92, 20, 12, rand(8, 18)); }                       // the ruins you start in (south)
   for (let z = 6; z < 84; z += 20) jagged(52, z, 22, 18, rand(9, 20));                              // east side
   for (const x of [-95, -70, -45, -24, 28, 50]) jagged(x, -18, 20, 18, rand(10, 22));               // behind the house
@@ -2758,6 +2957,8 @@ function buildSquare() {
     innerZ(-7.5, -5.4, -1, y0); innerZ(7.5, -5.4, -1, y0); innerZ(-2.5, -13.4, -8.6, y0); innerZ(2.5, -13.4, -8.6, y0);
     if (f > 0) for (const [x0, x1, z0, z1] of [[-16, 16, -9, 0], [-16, -2, -14, -9], [2, 16, -14, -9]]) slabs.push(tf(new THREE.BoxGeometry(x1 - x0, 0.3, z1 - z0), (x0 + x1) / 2, y0 - 0.15, (z0 + z1) / 2)); // floors, with the stairwell open
     if (f < TOP_FLOOR) for (let i = 0; i < 8; i++) wood.push(tf(new THREE.BoxGeometry(1.6, 0.3, 0.5), -1.1, y0 + 0.2 + i * 0.42, -9.4 - i * 0.45)); // the stairs up
+    if (f > 0) for (let i = 0; i < 8; i++) wood.push(tf(new THREE.BoxGeometry(1.6, 0.3, 0.5), 1.1, y0 - 0.25 - i * 0.42, -9.4 - i * 0.45)); // the stairs down, beside them
+    stairSigns(G, f, y0);
     for (const a of AMMO_SPOTS) wood.push(tf(new THREE.BoxGeometry(0.9, 0.5, 0.6), a.x, y0 + 0.25, a.z), tf(new THREE.BoxGeometry(0.9, 0.5, 0.6), a.x + 0.2, y0 + 0.75, a.z, 0, 0.3, 0)); // ammo boxes
     for (let k = 0; k < 6; k++) rub.push(tf(new THREE.BoxGeometry(rand(0.4, 1.2), rand(0.2, 0.5), rand(0.4, 1)), rand(-15, 15), y0 + 0.15, rand(-13, -1), 0, rand(0, 3), 0)); // broken furniture
   }
@@ -2773,7 +2974,7 @@ function buildSquare() {
   cellsRect(-8, -7, -5, -1, 1); cellsRect(7, 8, -5, -1, 1); cellsRect(-3, -2, -13, -9, 1); cellsRect(2, 3, -13, -9, 1);
   // the square: heaps of rubble to hide behind, a burnt-out lorry, the German machine gun's sandbags
   for (const [x, z, r] of [[-6, 58, 1.4], [5, 48, 1.5], [-5, 36, 1.4], [6, 25, 1.5], [-4, 14, 1.3], [9, 8, 1.2], [-70, 30, 1.5], [-72, 62, 1.5], [-50, 20, 1.4], [-48, 50, 1.6], [-30, 14, 1.4], [-28, 58, 1.5], [-20, 32, 1.4], [-38, 70, 1.5], [-58, 40, 1.4], [20, 20, 1.3], [24, 60, 1.5]]) {
-    rub.push(tf(new THREE.DodecahedronGeometry(r, 0), x, 0.2, z, 0, rand(0, 3), 0, 1.5, 0.7, 1), tf(new THREE.DodecahedronGeometry(r * 0.6, 0), x + 0.7, 0.85, z + 0.2));
+    cover.push(tf(new THREE.DodecahedronGeometry(r, 0), x, 0.2, z, 0, rand(0, 3), 0, 1.5, 0.7, 1), tf(new THREE.DodecahedronGeometry(r * 0.6, 0), x + 0.7, 0.85, z + 0.2)); heaps.push(spot('rubble', x, 0, z, rand(-0.15, 0.15), r * 0.78, 1.1, r * 0.75));
     cellsRect(x - r, x + r, z - r * 0.6, z + r * 0.6, 3);
   }
   const lorry = mergeColored([[tf(new THREE.BoxGeometry(2.3, 1.2, 6), 0, 1, 0), '#262320'], [tf(new THREE.BoxGeometry(2.2, 1.5, 1.9), 0, 1.6, 3), '#1e1c19'], [tf(new THREE.BoxGeometry(2.4, 0.15, 6), 0, 1.65, -0.9), '#2e2a24']]);
@@ -2782,12 +2983,35 @@ function buildSquare() {
   for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 + k / 8 * Math.PI, bx = MG2.x + Math.cos(a) * 2, bz = MG2.z + Math.sin(a) * 2; for (const y of [0.22, 0.64]) bags.push(tf(new THREE.BoxGeometry(0.85, 0.42, 0.5), bx, y, bz, 0, Math.PI / 2 - a, 0)); cellsRect(bx - 0.4, bx + 0.4, bz - 0.4, bz + 0.4, 3); }
   G.add(new THREE.Mesh(mergeGeos(walls), lambert('#665e54')), new THREE.Mesh(mergeGeos(inner), lambert('#5a534a')), new THREE.Mesh(mergeGeos(slabs), lambert('#4a443e')),
 new THREE.Mesh(mergeGeos(rub), lambert('#4d453c')),
-    new THREE.Mesh(mergeGeos(ruins), lambert('#46413c')), new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')), new THREE.Mesh(mergeGeos(wood), lambert('#4a3a2a')));
+    new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')), new THREE.Mesh(mergeGeos(wood), lambert('#4a3a2a')));
+  const ruinMesh = new THREE.Mesh(mergeGeos(ruins), lambert('#46413c')), coverMesh = new THREE.Mesh(mergeGeos(cover), lambert('#4d453c')); G.add(ruinMesh, coverMesh);
+  for (let k = 0; k < 60; k++) heaps.push(spot('litter', rand(-80, 36), 0, rand(4, 80), rand(0, 6)));
+  for (const [x, z, a] of [[-18, 60, 0], [25, 52, 3], [-40, 12, 0], [22, 14, 2]]) heaps.push(spot('lamp', x, 0, z, a)); heaps.push(spot('pole', -52, 0, 36, 0.5), spot('pole', 34, 0, 74, 1));
+  for (let x = -15; x < 16; x += 3) if (Math.abs(x) > 2) heaps.push(spot('rubble', x, -0.2, 0.5, 0, rand(0.7, 1), rand(0.35, 0.6), 0.45)); // fallen brick along the foot of the house
+  dress(ruinMesh, 'stalingrad', blocks, { cell: 60, tint: '#a89c92' }); dress(coverMesh, 'stalingrad', heaps, { tint: '#b8aca0' });
+  // three ways across: straight up the middle (short, and watched), a trench round the west, ruined yards round the east
+  squareRoutes = routeKit(G, { grid: HOUSE_GRID, keep: [[0, 74, 5], [0, 0.5, 3], [-14, 42, 4]] })
+    .wall('ruin', [-20, 66], [-5, 66]).wall('ruin', [5, 67], [17, 67]).wall('ruin', [17, 67], [17, 57]).wall('ruin', [27, 78], [27, 64])
+    .wall('ruin', [12, 46], [12, 34]).wall('ruin', [12, 40], [22, 40]).wall('ruin', [30, 46], [30, 30]).wall('ruin', [20, 30], [30, 30]).wall('ruin', [16, 22], [16, 12])
+    .wall('ruin', [-8, 45], [4, 45]).wall('ruin', [-4, 30], [-4, 22]).wall('ruin', [4, 33], [10, 33]).wall('ruin', [-16, 22], [-8, 22])
+    .trench([[-12, 74], [-24, 70], [-32, 60], [-29, 47], [-34, 36], [-26, 24], [-22, 12], [-10, 6]])
+    .trench([[34, 62], [35, 48], [33, 26], [26, 16], [22, 6], [8, 3.5]])
+    .hole(2, 54, 1).hole(8, 28, 1).hole(-10, 34, 1).hole(1, 18, 1).hole(-40, 28, 1).hole(-46, 62, 1).done();
   // the anti-tank rifle, leaning on a table upstairs
   ptrdItem = new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.025, 0.03, 1.9, 6), 0, 0, 0), '#2a2b27'], [tf(new THREE.BoxGeometry(0.08, 0.5, 0.12), 0, -0.9, 0.03), '#5a3a24'], [tf(new THREE.BoxGeometry(0.1, 0.06, 0.12), 0, 0.92, 0), '#2a2b27']]), tColorMat);
   ptrdItem.position.set(PTRD_SPOT.x, PTRD_FLOOR * FLOOR_H + 1, PTRD_SPOT.z); ptrdItem.rotation.set(0.25, 0, 0.3); G.add(ptrdItem);
   // fires glowing in the ruins
   for (let k = 0; k < 14; k++) { const sp = glowSprite('#ff7a2a', rand(8, 16)); sp.material.opacity = 0.6; sp.position.set(rand(-250, 200), rand(4, 14), rand(-180, -60)); G.add(sp); }
+}
+function stairSigns(G, f, y0) { // painted boards over the stairs: UP on the left, DOWN on the right
+  const board = (text, x, w) => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
+    g.fillStyle = '#d8cfb4'; g.fillRect(0, 0, 256, 96); g.strokeStyle = '#5a1a14'; g.lineWidth = 8; g.strokeRect(4, 4, 248, 88);
+    g.fillStyle = '#7a1c14'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.fillText(text, 128, 67);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.375), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })); m.position.set(x, y0 + 2.45, -8.3); G.add(m);
+  };
+  if (f < TOP_FLOOR) board('\u25B2 UP', f ? -1.05 : 0, 1.5);
+  if (f > 0) board('\u25BC DOWN', f < TOP_FLOOR ? 1.05 : 0, 1.5);
 }
 function setMap(m) { // 'city' (Part 1, the river and the street), 'house' (Part 2, the square) or 'push' (Part 3, the snowy centre)
   if (m === mapMode) return;
@@ -2918,6 +3142,7 @@ function startHouse(cp) {
   addGroundFire(38, 2, 30, 2.4, fireLights[1]);   // a building burning on the east side
   addGroundFire(-60, 0.4, 70, 1.4, null);
   ptrdItem.visible = !foot.hasPtrd;
+  squareRoutes.flatten(cp !== 'square'); // (by the time you hold the house, shelling has brought the ruins down)
   if (cp === 'square') {
     clockAdd = 300; foot.tanks = 0; // (the clock reads about 2:30 AM) foot.hasPtrd = false; ptrdItem.visible = true;
     player.pos.set(0, 0, 74); spawnSquad(0, 74);
@@ -2925,11 +3150,12 @@ function startHouse(cp) {
     for (const [x, z, f] of [[-12.5, -1.6, 0], [5.5, -1.6, 0], [-11, -11, 0], [-5.5, -1.6, 1], [12.5, -1.6, 1], [-12.5, -1.6, 2], [5.5, -1.6, 2], [-5.5, -1.6, 3], [11, -11, 3]]) {
       const s = deS('defend', x, z); s.elev = f * FLOOR_H; s.crouch = false; s.noFall = true;
     }
+    for (const [x, z] of [[2, 54], [8, 28], [-10, 34], [1, 18], [6, 44], [33, 30]]) deS('defend', x, z, { crouch: true }); // the middle is held; one man covers the yards
     msg('The square · Night of 27 September 1942', 3.5);
-    setHint(usingMouse ? 'Cross the square from cover to cover · inside, E at the stairs to go up or down' : 'Cross the square from cover to cover · inside, USE at the stairs to go up or down', 12);
+    setHint(usingMouse ? 'Find your own way across · inside, E at the stairs: UP on the left, DOWN on the right' : 'Find your own way across · inside, USE at the stairs: UP on the left, DOWN on the right', 12);
   } else {
     clockAdd = cp === 'hold' ? 320 : 470;
-    player.pos.set(cp === 'hold' ? 0 : 10, 0, cp === 'hold' ? -3 : -9); pfloor = pfy = cp === 'hold' ? 1 : 2;
+    player.pos.set(cp === 'hold' ? 0 : 9, 0, cp === 'hold' ? -3 : -9); pfloor = pfy = cp === 'hold' ? 1 : 2;
     if (cp === 'tanks') { foot.hasPtrd = true; ptrdItem.visible = false; selectWeapon('ptrd', true); }
     manTheHouse();
     msg(cp === 'hold' ? 'The house is yours. Hold it.' : 'Dawn · The tanks are coming', 3);
@@ -2947,6 +3173,7 @@ function manTheHouse() { // your squad and the men who came in after you take up
   }
 }
 function enterHold() {
+  squareRoutes.flatten(true); explosion(V(14, 1, 40), 6); explosion(V(-6, 1, 45), 6);
   foot.stage = 'hold'; foot.stageT = 0; foot.checkpoint = 'hold';
   foot.score += CH2.scoring.house; resupply(); saved.hold = snapshot();
   manTheHouse();
@@ -2964,7 +3191,7 @@ function resupply() { foot.mags.ppsh.spare += CS.resupplyPPSh; foot.mags.mosin.s
 /* ---------- Things you can use: the stairs, ammo boxes, the anti-tank rifle ---------- */
 function houseUse(kind) {
   if (kind === 'up' || kind === 'down') {
-    pfloor += kind === 'up' ? 1 : -1; player.pos.set(0, 0, -10); foot.yaw = Math.PI; // (facing the front of the house)
+    pfloor += kind === 'up' ? 1 : -1; player.pos.set(0, 0, -7); foot.yaw = Math.PI; // (you step out into the corridor, clear of the stairs)
     noise(0.12, 'lowpass', 300, 0.25); noise(0.12, 'lowpass', 280, 0.25, 0.25); noise(0.12, 'lowpass', 300, 0.25, 0.5); // footsteps on the stairs
     msg(['Ground floor', '1st floor', '2nd floor', '3rd floor (top)'][pfloor], 1.2);
     for (const s of soldiers) if (!s.de && s.alive && s.role === 'follow') { s.pos.set(rand(-1, 1), 0, -10.5 - rand(0, 1.5)); s.elev = pfloor * FLOOR_H; s.noFall = true; } // your squad comes with you
@@ -2982,8 +3209,7 @@ function houseUse(kind) {
 function houseUseKind() {
   const P = player.pos, near = (v, r) => Math.hypot(P.x - v.x, P.z - v.z) < r;
   if (!foot.hasPtrd && pfloor === PTRD_FLOOR && near(PTRD_SPOT, 1.6) && (foot.stage === 'tanks')) return 'ptrd';
-  if (near(UP_SPOT, 0.9) && pfloor < TOP_FLOOR) return 'up';
-  if (near(DOWN_SPOT, 0.9) && pfloor > 0) return 'down';
+  if (playerLevel() >= 0 && stairKind(P)) return stairKind(P);
   if (playerLevel() >= 0 && !(foot.ammoCool > 0) && AMMO_SPOTS.some(a => near(a, 1.6))) return 'ammo';
   return null;
 }
@@ -3006,7 +3232,7 @@ function updateHouseStage(dt) {
     else if (per.some((n, f) => n && f > pfloor)) { mark.p.set(UP_SPOT.x, pfy + 1.2, UP_SPOT.z); mark.label = 'Stairs up'; }
     else if (per.some((n, f) => n && f < pfloor)) { mark.p.set(DOWN_SPOT.x, pfy + 1.2, DOWN_SPOT.z); mark.label = 'Stairs down'; }
     else mark.on = false;
-    say('a', 2, "That's the house. Four floors, and the Germans are in every one. Rubble to rubble, then in through the door!");
+    say('a', 2, "That's the house. Four floors, Germans in every one, and more dug in across the middle. There's a trench on the left and yards on the right, if you can find them.");
     say('b', 14, 'Watch the windows! Muzzle flashes, top floor!', 'Pvt. Akhmedov');
     if (lvl >= 0 && !foot.said.in) { foot.said.in = 1; callout('Inside! Clear it room by room, then up the stairs!', true, 'Sgt. Orlov'); }
     if (!inside.length) enterHold();
@@ -3093,29 +3319,34 @@ function buildPush() {
   if (pushBuilt) return; pushBuilt = true;
   PUSH_GRID.a = new Uint8Array(PUSH_GRID.nx * PUSH_GRID.nz);
   Object.assign(GRID, PUSH_GRID);
-  const G = pushGroup, ruins = [], caps = [], walls = [], rub = [], wood = [], dark = [], metal = [];
+  const G = pushGroup, ruins = [], rcaps = [], blocks = [], heaps = [], piles = [], caps = [], walls = [], rub = [], wood = [], dark = [], metal = [];
   const gr = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2), lambert('#c9ccd2')); gr.position.set(0, 0, -100); G.add(gr); // snow
   // everything is blocked to start with; the route is opened up piece by piece
   cellsRect(-40, 40, -260, 50, 1);
   const ruin = (x, z, w, d, h) => { // a snowy ruin: jagged walls with snow on top
+    if (Math.min(w, d) < 3) { for (let t = -Math.max(w, d) / 2 + 1; t < Math.max(w, d) / 2; t += 2) blocks.push(spot(pick(['wall_a_s', 'wall_w_s']), w > d ? x + t : x, 0, w > d ? z : z + t, w > d ? Math.PI / 2 : 0, 1.05, rand(1, 1.45), 1)); }
+    else blocks.push(spot(pick(['house_a_s', 'house_a_s', 'house_b_s']), x, 0, z, pick([0, Math.PI]), w / 8, h / 9, d / 8));
     const n = Math.max(1, Math.round(w / 4));
-    for (let k = 0; k < n; k++) { const hh = h * rand(0.45, 1), cx = x - w / 2 + (k + 0.5) * w / n; ruins.push(tf(new THREE.BoxGeometry(w / n + 0.05, hh, d), cx, hh / 2, z)); caps.push(tf(new THREE.BoxGeometry(w / n + 0.1, 0.18, d + 0.1), cx, hh + 0.05, z)); }
+    for (let k = 0; k < n; k++) { const hh = h * rand(0.45, 1), cx = x - w / 2 + (k + 0.5) * w / n; ruins.push(tf(new THREE.BoxGeometry(w / n + 0.05, hh, d), cx, hh / 2, z)); rcaps.push(tf(new THREE.BoxGeometry(w / n + 0.1, 0.18, d + 0.1), cx, hh + 0.05, z)); }
   };
   // 1. the street (x -6..6, from z 40 to -90)
   cellsRect(-6, 6, -90, 40, 0);
-  for (let z = 36; z > -92; z -= 8) { ruin(-10, z, 8, 8, rand(7, 13)); if (!(z < -34 && z > -82)) ruin(10, z, 8, 8, rand(7, 13)); }
-  for (let z = 34; z > -92; z -= 6) dark.push(tf(new THREE.BoxGeometry(0.1, 1.3, 1.2), -5.98, rand(2.5, 4.5), z), tf(new THREE.BoxGeometry(0.1, 1.3, 1.2), 5.98, rand(2.5, 4.5), z)); // empty windows
+  for (let z = 36; z > -92; z -= 8) { if (z !== 20 && z !== -28) ruin(-10, z, 8, 8, rand(7, 13)); if (!(z < -34 && z > -82)) ruin(10, z, 8, 8, rand(7, 13)); }
+  for (let z = 34; z > -92; z -= 6) ruins.push(tf(new THREE.BoxGeometry(0.1, 1.3, 1.2), -5.98, rand(2.5, 4.5), z), tf(new THREE.BoxGeometry(0.1, 1.3, 1.2), 5.98, rand(2.5, 4.5), z)); // empty windows
+  // a back alley on the left: in through a gap at z 20, out through another at z -28
+  cellsRect(-14, -6, 16, 24, 0); cellsRect(-14, -6, -32, -24, 0); cellsRect(-24, -14, -32, 24, 0);
+  for (let z = 26; z > -36; z -= 8) ruin(-28, z - 4, 8, 8, rand(6, 11)); ruin(-19, 27, 10, 5, 8); ruin(-19, -35, 10, 5, 8);
   // the courtyard on the right: in at z -40, out behind the tram gun at z -76
   cellsRect(6, 20, -80, -34, 0); cellsRect(6, 7, -74, -40, 1); // its wall along the street
   for (const z of [-46, -58, -70]) ruin(22, z, 4, 12, rand(8, 12));
   ruin(13, -32, 14, 4, 9); ruin(13, -82, 14, 4, 9); ruin(6.5, -57, 1, 34, 5);
-  for (const [x, z] of [[10, -50], [15, -62], [11, -68]]) { rub.push(tf(new THREE.DodecahedronGeometry(1.2, 0), x, 0.3, z, 0, rand(0, 3), 0, 1.5, 0.6, 1)); cellsRect(x - 1, x + 1, z - 0.6, z + 0.6, 3); }
+  for (const [x, z] of [[10, -50], [15, -62], [11, -68]]) { heaps.push(spot('rubble_s', x, 0, z, rand(-0.15, 0.15), 1.2 * 0.8, 1.1, 1.2 * 0.8)); piles.push(tf(new THREE.DodecahedronGeometry(1.2, 0), x, 0.3, z, 0, rand(0, 3), 0, 1.5, 0.6, 1)); cellsRect(x - 1, x + 1, z - 0.6, z + 0.6, 3); }
   // the burnt tram across the left of the street, the gun behind it
   metal.push(tf(new THREE.BoxGeometry(5.6, 2.6, 9), -3, 1.6, -60), tf(new THREE.BoxGeometry(5.8, 0.2, 9.2), -3, 3, -60));
   caps.push(tf(new THREE.BoxGeometry(5.8, 0.15, 9.2), -3, 3.15, -60));
   cellsRect(-6, 0, -65, -55, 1);
   for (let k = 0; k <= 6; k++) { const a = Math.PI + k / 6 * Math.PI, bx = TRAM_NEST.x + Math.cos(a) * 1.8, bz = TRAM_NEST.z - Math.sin(a) * 1.8; for (const y of [0.22, 0.64]) rub.push(tf(new THREE.BoxGeometry(0.85, 0.42, 0.5), bx, y, bz, 0, a, 0)); cellsRect(bx - 0.4, bx + 0.4, bz - 0.4, bz + 0.4, 3); }
-  for (const [x, z] of [[3, 20], [-3, 6], [4, -8], [-3, -20], [3, -38], [4, -50], [-3, -80]]) { rub.push(tf(new THREE.DodecahedronGeometry(1.3, 0), x, 0.25, z, 0, rand(0, 3), 0, 1.6, 0.6, 1)); caps.push(tf(new THREE.DodecahedronGeometry(1.0, 0), x, 0.55, z, 0, 0, 0, 1.6, 0.25, 1)); cellsRect(x - 1.3, x + 1.3, z - 0.7, z + 0.7, 3); }
+  for (const [x, z] of [[3, 20], [-3, 6], [4, -8], [-3, -20], [3, -38], [4, -50], [-3, -80]]) { heaps.push(spot('rubble_s', x, 0, z, rand(-0.15, 0.15), 1.3 * 0.8, 1.1, 1.3 * 0.8)); piles.push(tf(new THREE.DodecahedronGeometry(1.3, 0), x, 0.25, z, 0, rand(0, 3), 0, 1.6, 0.6, 1)); rcaps.push(tf(new THREE.DodecahedronGeometry(1.0, 0), x, 0.55, z, 0, 0, 0, 1.6, 0.25, 1)); cellsRect(x - 1.3, x + 1.3, z - 0.7, z + 0.7, 3); }
   // the German strongpoint the T-34 blows apart: a ruin with a sandbagged window on the left
   dark.push(tf(new THREE.BoxGeometry(0.2, 1.6, 3), -5.95, 3.8, -50));
   // 2. the square (x -32..32, z -90..-177)
@@ -3125,8 +3356,15 @@ function buildPush() {
   for (let z = -95; z > -178; z -= 10) { ruin(-36, z, 8, 10, rand(8, 14)); ruin(36, z, 8, 10, rand(8, 14)); }
   { const f = []; for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; f.push(tf(new THREE.BoxGeometry(1.3, 0.7, 0.4), Math.cos(a) * 3.2, 0.35, -130 + Math.sin(a) * 3.2, 0, -a, 0)); } walls.push(...f); cellsRect(-3.5, 3.5, -133.5, -126.5, 3); } // the fountain
   for (const [x, z] of [[-14, -104], [12, -108], [-22, -118], [20, -122], [-8, -140], [10, -138], [-20, -148], [22, -150], [-4, -156], [8, -160], [-14, -164], [16, -166], [-26, -132], [26, -104]]) {
-    rub.push(tf(new THREE.DodecahedronGeometry(1.4, 0), x, 0.25, z, 0, rand(0, 3), 0, 1.6, 0.65, 1)); caps.push(tf(new THREE.DodecahedronGeometry(1.1, 0), x, 0.6, z, 0, 0, 0, 1.6, 0.25, 1)); cellsRect(x - 1.4, x + 1.4, z - 0.8, z + 0.8, 3);
+    heaps.push(spot('rubble_s', x, 0, z, rand(-0.15, 0.15), 1.4 * 0.8, 1.1, 1.4 * 0.8)); piles.push(tf(new THREE.DodecahedronGeometry(1.4, 0), x, 0.25, z, 0, rand(0, 3), 0, 1.6, 0.65, 1)); rcaps.push(tf(new THREE.DodecahedronGeometry(1.1, 0), x, 0.6, z, 0, 0, 0, 1.6, 0.25, 1)); cellsRect(x - 1.4, x + 1.4, z - 0.8, z + 0.8, 3);
   }
+  routeKit(G, { snow: true, keep: [[0, -86, 5], [0, -176, 4], [MANHOLE.x, MANHOLE.z, 3], [SEWER_EXIT.x, SEWER_EXIT.z, 3], [-6, 20, 2.5], [-6, -28, 3], [24, -174, 3]] })
+    .wall('ruin', [-19, 12], [-24, 12]).wall('ruin', [-14, 0], [-19, 0]).wall('ruin', [-19, -13], [-24, -13]).hole(-17, -6).hole(-21, 6)
+    .wall('ruin', [-18, -98], [-5, -98]).wall('ruin', [6, -99], [18, -99]).wall('ruin', [-12, -109], [-12, -124]).wall('ruin', [12, -112], [12, -127])
+    .wall('ruin', [-24, -128], [-15, -128]).wall('ruin', [15, -133], [24, -133]).wall('ruin', [-9, -146], [4, -146]).wall('ruin', [-18, -154], [-18, -142]).wall('ruin', [15, -142], [15, -156])
+    .trench([[-26, -94], [-29, -106], [-26, -124], [-29, -142], [-24, -156], [-12, -172]])
+    .trench([[25, -94], [30, -112], [26, -132], [29, -146], [22, -160], [8, -172]])
+    .hole(-4, -116).hole(5, -138).hole(-3, -168, 1).hole(4, -151, 1).done();
   // the manhole into the sewer, and where it comes up
   metal.push(tf(new THREE.CylinderGeometry(0.6, 0.6, 0.06, 12), MANHOLE.x, 0.03, MANHOLE.z), tf(new THREE.CylinderGeometry(0.6, 0.6, 0.06, 12), SEWER_EXIT.x + 1.2, 0.03, SEWER_EXIT.z));
   // the sniper's tower beside the store, with a little balcony
@@ -3163,7 +3401,11 @@ function buildPush() {
   caps.push(tf(new THREE.BoxGeometry(1.6, 0.02, 1), -13, 0.82, -239.5));
   // the tram gun and store gun's sandbags are in "rub"; meshes:
   const snowMat = lambert('#e4e6ea');
-  G.add(new THREE.Mesh(mergeGeos(ruins), lambert('#6a655e')), new THREE.Mesh(mergeGeos(caps), snowMat), new THREE.Mesh(mergeGeos(walls), lambert('#7a7268')),
+  const ruinMesh = new THREE.Mesh(mergeGeos(ruins), lambert('#6a655e')), rcapMesh = new THREE.Mesh(mergeGeos(rcaps), snowMat), pileMesh = new THREE.Mesh(mergeGeos(piles), lambert('#6a6258')); G.add(ruinMesh, rcapMesh, pileMesh);
+  for (let z = 34; z > -90; z -= 9) for (const e of [-1, 1]) heaps.push(spot('rubble_s', e * 5.7, -0.15, z + rand(-2, 2), Math.PI / 2, rand(0.6, 1.1), rand(0.4, 0.7), 0.42));
+  for (const [x, z, a] of [[-5.2, 28, 0], [5.3, -14, 3], [-5.2, -44, 0], [-26, -112, 0], [27, -152, 3]]) heaps.push(spot('lamp', x, 0, z, a)); heaps.push(spot('pole', 5.2, 0, 10, 0.8), spot('pole', 24, 0, -98, 0.3));
+  dress([ruinMesh, rcapMesh], 'stalingrad', blocks, { cell: 40 }); dress(pileMesh, 'stalingrad', heaps, { cell: 64 });
+  G.add(new THREE.Mesh(mergeGeos(caps), snowMat), new THREE.Mesh(mergeGeos(walls), lambert('#7a7268')),
     new THREE.Mesh(mergeGeos(rub), lambert('#6a6258')), new THREE.Mesh(mergeGeos(wood), lambert('#4a3a2a')), new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#141210' })),
     new THREE.Mesh(mergeGeos(metal), lambert('#3a3633')));
   // the city beyond
@@ -3304,10 +3546,10 @@ function startPush(cp) {
     for (const [x, z] of [[-4, -30], [4, -34], [-4.5, -44]]) deS('defend', x, z, { crouch: true });
     for (const [x, z] of [[-5.5, -48], [-5.5, -51.5]]) { const s = deS('defend', x, z); s.elev = 3.4; s.strong = true; } // in the strongpoint
     pushMGs[0].crew = deS('crew', TRAM_NEST.x, TRAM_NEST.z - 0.8, { crouch: true });
-    for (const [x, z] of [[-3, -72], [4, -78], [14, -66]]) deS('defend', x, z);
+    for (const [x, z] of [[-3, -72], [4, -78], [14, -66], [3, 2], [-4, -14]]) deS('defend', x, z);
   } else pushMGs[0].crew = null;
   if (cp === 'snow' || cp === 'plaza') {
-    for (const [x, z] of [[-14, -151], [-4, -159], [8, -163], [16, -152], [-12, -166], [2, -170], [24, -165]]) deS('defend', x, z, { crouch: true }); // (none right by the sewer exit at x -26)
+    for (const [x, z] of [[-6, -150], [-4, -159], [8, -163], [5, -138], [-12, -166], [2, -170], [24, -165], [-3, -168], [4, -151], [-5, -124]]) deS('defend', x, z, { crouch: true }); // (none right by the sewer exit at x -26)
     sniper.warned = false; sniper.s = deS('sniper', SNIPER_POS.x, SNIPER_POS.z); sniper.s.elev = SNIPER_ELEV; sniper.s.crouch = false;
   } else sniper.s = null;
   if (cp !== 'cellar') {
@@ -3861,7 +4103,7 @@ function bakeFar(s) { // melt the man's body, arms, legs and rifle (standing pos
   const pos = [], nor = [], col = [];
   for (const top of std) top.traverse(o => {
     if (!o.isMesh) return;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld);
+    const src = lightShapes.get(o.geometry) || o.geometry, g = src.index ? src.toNonIndexed() : src.clone(); g.applyMatrix4(o.matrixWorld);
     pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
     if (g.attributes.color) col.push(...g.attributes.color.array); else for (let i = 0; i < g.attributes.position.count; i++) col.push(0.4, 0.4, 0.35);
   });
@@ -3962,6 +4204,8 @@ function drawStick() {
   g2.beginPath(); g2.arc(stick.ox, stick.oy, 60, 0, Math.PI * 2); g2.fill(); g2.stroke();
   g2.beginPath(); g2.arc(stick.ox + stick.x * 60, stick.oy - stick.y * 60, 24, 0, Math.PI * 2); g2.fillStyle = 'rgba(255,255,255,.35)'; g2.fill();
 }
+const MARK_NEAR = 30, MARK_LOST = 100; // metres: how close you must be before a waypoint shows; and after how many seconds in one stage it shows anyway
+function markShows() { return mark.p.y > 6 || foot.stageT > MARK_LOST || Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z) < MARK_NEAR; }
 function screenMark(p, label, color) { // a label over a point, or an arrow at the edge of the screen if it's behind you or off to the side
   T2.copy(p).applyMatrix4(camera.matrixWorldInverse); T3.copy(p).project(camera);
   g2.fillStyle = color; g2.textAlign = 'center'; g2.font = '500 14px Oswald, sans-serif';
@@ -3995,7 +4239,11 @@ function drawFootOverlay() {
       const d = Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z);
       if (s.name && d < 30 && inView(s.pos)) screenMark(T1.copy(s.pos).setY(baseY(s) + 2), s.name, 'rgba(160,210,255,.75)');
     }
-    if (mark.on) screenMark(mark.p, `${mark.label} ${Math.round(Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z))} m`, 'rgba(255,200,90,.9)');
+    if (mapMode === 'house' && playerLevel() >= 0 && player.pos.z < -4.5 && Math.abs(player.pos.x) < 9 && !(mark.on && mark.label.startsWith('Stairs'))) { // always point out the stairs when you're near them
+      if (pfloor < TOP_FLOOR) screenMark(T1.set(UP_SPOT.x, pfy + 1.5, UP_SPOT.z), 'Up', 'rgba(255,200,90,.8)');
+      if (pfloor > 0) screenMark(T1.set(DOWN_SPOT.x, pfy + 1.1, DOWN_SPOT.z), 'Down', 'rgba(255,200,90,.8)');
+    }
+    if (mark.on && (mark.label.startsWith('Stairs') || markShows())) screenMark(mark.p, `${mark.label} ${Math.round(Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z))} m`, 'rgba(255,200,90,.9)');
   }
   for (const h of foot.hitDirs) { // red marks showing which way the shot came from
     const a = Math.atan2(h.x - player.pos.x, h.z - player.pos.z) - (foot.yaw + Math.PI), r = Math.min(W, H) * 0.22;
@@ -4048,6 +4296,62 @@ requestAnimationFrame(loop);
 
 /* ---------- Page updates and reloads ---------- */
 // The mission restarts from the menu after a reload.
+/* ---------- Loading the model files, and dressing the soldiers in them ---------- */
+const lightShapes = new Map(); // the simple built-in shape for each detailed one: far-off men are drawn with these so phones keep up
+function swapGeometry(map) { // put new shapes on everyone already standing on a map
+  const fix = o => { if (o.isMesh && map.has(o.geometry)) o.geometry = map.get(o.geometry); };
+  scene.traverse(fix); for (const s of soldiers) s.g.traverse(fix); farShapes.clear();
+}
+function outfit(S, body, parts) { // S = one side's shapes; body = its new bodies; parts = arm, fore, thigh, shin
+  if (body.some(b => !b) || ['arm', 'fore', 'thigh', 'shin'].some(k => !parts[k])) throw new Error('parts missing');
+  const map = new Map(); S.body.forEach((g, i) => map.set(g, body[i % body.length])); for (const g of body) lightShapes.set(g, S.body[0]);
+  S.body = body; for (const k of ['arm', 'fore', 'thigh', 'shin']) { map.set(S[k], parts[k]); lightShapes.set(parts[k], S[k]); S[k] = parts[k]; }
+  swapGeometry(map);
+}
+const forHands = g => { const t = g.clone().rotateY(Math.PI); t.computeBoundingBox(); t.translate(0, 0.075, -0.29 - t.boundingBox.min.z); t.userData.shared = true; return t; }; // turned round and set in a soldier's hands
+function arm(S, guns, de, mg) { // give one side its rifles
+  const old = [].concat(S.rifle), now = guns.map(forHands), big = mg ? forHands(mg) : null; for (const g of now) lightShapes.set(g, old[0]); if (big) lightShapes.set(big, old[0]);
+  S.rifle = now; S.mgGun = big;
+  for (const s of soldiers) s.g.traverse(o => { if (o.isMesh && old.includes(o.geometry)) o.geometry = s.role === 'mg' && big ? big : pick(now); });
+  farShapes.clear();
+}
+let hands = null; const handGuns = []; // your own gun and hands
+function inHands(view, flash, gun, L, R, tip) { handGuns.push([view, flash, gun, L, R, tip]); fillHands(); }
+function fillHands() {
+  if (!hands) return;
+  for (const [view, flash, gun, L, R] of handGuns.splice(0)) {
+    for (const c of view.children) if (c !== flash) c.visible = false;
+    for (const [g, p] of [[gun, null], [hands.L, L], [hands.R, R]]) { const m = new THREE.Mesh(g, tColorMat); m.userData.painted = true; m.frustumCulled = false; if (p) m.position.set(...p); view.add(m); }
+    gun.computeBoundingBox(); flash.position.set(0, -0.03, gun.boundingBox.min.z - 0.07);
+  }
+}
+function loadModels() {
+  const M = MODEL_FILES, loaded = [], notes = [];
+  const show = () => { const el = $('modelLine'); if (el) { el.textContent = [loaded.length ? '3D models loaded: ' + loaded.join(', ') : '', ...notes].filter(Boolean).join(' · '); el.classList.remove('hide'); } };
+  scene.onBeforeRender = dressLod;
+  Promise.all(Object.keys(M).map(k => fetch(k + '.glb').then(r => r.ok ? r.arrayBuffer() : null).then(buf => buf && { k, buf }).catch(() => null))).then(found => {
+    found = found.filter(Boolean); if (!found.length) return;
+    const tag = document.createElement('script'); tag.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';
+    tag.onerror = () => { notes.push("3D models: the loader couldn't be reached"); show(); };
+    tag.onload = () => { for (const { k, buf } of found) {
+      const bad = e => { console.warn(k, e); notes.push(`${k}.glb: couldn't be read, using the built-in shape`); show(); };
+      try { new THREE.GLTFLoader().parse(buf, '', gltf => {
+        try { const G = {}; gltf.scene.traverse(o => { if (o.isMesh) { o.geometry.userData.shared = true; G[o.name] = o.geometry; } }); M[k](G, gltf.scene); } catch (e) { bad(e); return; }
+        loaded.push(k); show();
+      }, bad); } catch (e) { bad(e); }
+    } };
+    document.head.appendChild(tag);
+  });
+}
+/* the files this battle looks for, next to this page. Missing ones are simply skipped. */
+const MODEL_FILES = {
+  stalingrad: (G, root) => libFrom('stalingrad', root),           // gutted buildings, broken walls, rubble, lamp posts
+  trooper_soviet: G => { outfit(SG.us, [G.body0, G.body1, G.body2, G.body3], G); arm(SG.us, [G.mosin, G.mosin, G.ppsh]); // the Red Army
+    inHands(ppshView, ppshFlash, G.ppsh, [0, -0.075, -0.27], [0, -0.115, 0.1]); inHands(rifleView, rifleFlash, G.mosin, [0, -0.1, -0.3], [0, -0.125, 0.1]); },
+  trooper_german: G => outfit(SG.de, [G.body0, G.body1], G),       // the Germans
+  ww2weapons: G => { arm(SG.de, [G.kar98k, G.kar98k, G.mp40], true, G.mg42); hands = { L: G.hand_l, R: G.hand_r }; fillHands(); },
+};
+loadModels();
 window.claude?.hot?.snapshot?.(() => ({}));
 window.claude?.hot?.ready?.(() => {});
 }
