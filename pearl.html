@@ -69,6 +69,30 @@ body.touch #ships{bottom:calc(12px + env(safe-area-inset-bottom))}
 .history{border-left:3px solid var(--red);padding-left:12px;font-size:15px}
 .small{font-size:13px;color:#cfc8ae}
 .hide{display:none!important}
+#fade{position:fixed;inset:0;pointer-events:none;background:#000;opacity:0;transition:opacity 1.2s;z-index:30}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film #hud,body.film #hurt{visibility:hidden}
+.diff{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
+.diff button{font:500 16px Oswald,sans-serif;min-height:44px;padding:6px 18px;border-radius:6px;border:2px solid var(--paper);background:transparent;color:var(--paper);cursor:pointer}
+.diff button[aria-pressed=true]{background:var(--paper);color:#1d2215}
+.diff button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.diff span{font:500 15px Oswald,sans-serif}
+#campLine{font-weight:700}
 </style>
 </head>
 <body>
@@ -77,6 +101,8 @@ body.touch #ships{bottom:calc(12px + env(safe-area-inset-bottom))}
 <div id="vignette"></div>
 <div id="hurt"></div>
 <div id="blast"></div>
+<div id="fade"></div>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FIELD ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 
 <div id="hud" class="hide">
   <div class="top">
@@ -110,12 +136,13 @@ body.touch #ships{bottom:calc(12px + env(safe-area-inset-bottom))}
       <b>Pause</b><span>P or Esc</span>
       <b>Tips</b><span>Arrows at the screen edge point to planes. Red ones are carrying a torpedo or bomb toward the battleships; grey ones are raiding the airfield or have already dropped. Aim a little ahead of fast planes. Short bursts stop the barrel overheating.</span>
     </div>
+    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns">
       <button class="btn" id="startBtn">Part 1: Gunner</button>
       <button class="btn" id="pilotMenuBtn">Part 2: Fighter pilot</button>
       <button class="btn alt hide" id="continueBtn">Continue</button>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small hide" id="modelLine"></p>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
@@ -135,6 +162,7 @@ body.touch #ships{bottom:calc(12px + env(safe-area-inset-bottom))}
       <b>Take off</b><span>Full throttle, and pull up once you pass about 115 mph</span>
       <b>Land</b><span>Line up with a runway, slow down (under 190 mph), touch down gently, then throttle to zero to stop</span>
     </div>
+    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns">
       <button class="btn" id="pilotBtn">Take off</button>
       <button class="btn alt" id="pilotBackBtn">Back</button>
@@ -172,6 +200,7 @@ body.touch #ships{bottom:calc(12px + env(safe-area-inset-bottom))}
     <h2 id="endTitle">Nevada survives</h2>
     <p id="endText"></p>
     <div class="stats" id="endStats"></div>
+    <p class="small" id="campLine"></p>
     <p class="history" id="endHistory">In the real attack, 2,403 Americans were killed. Arizona was destroyed and Oklahoma capsized; every other battleship was later raised or repaired and returned to service. Nevada was the only battleship to get underway, and her crew beached her at Hospital Point so she would not sink and block the harbor entrance. Japan lost 29 aircraft. The next day, the United States declared war on Japan.</p>
     <p class="small" id="endNext">Next: Part 2, where you fly as a fighter pilot.</p>
     <div class="btns"><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
@@ -1080,6 +1109,35 @@ function softTexture() {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
+/* =====================================================================
+   PLAYERS, DIFFICULTY AND THE CAMPAIGN RECORD, shared by all six battles
+   and the front page (saved on this device only).
+   ===================================================================== */
+const DIFFS = { // hurt: how hard hits land · hit: how often the enemy hits you · aim: how near (m) a shot must pass to count · heal: how fast you recover
+  easy:   { name: 'Easy',   n: 0, hurt: 0.5,  hit: 0.6,  aim: 0.8,  heal: 1.7 },
+  normal: { name: 'Normal', n: 1, hurt: 1,    hit: 1,    aim: 0.42, heal: 1 },
+  hard:   { name: 'Hard',   n: 2, hurt: 1.35, hit: 1.25, aim: 0.42, heal: 0.7 },
+};
+const campGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, campSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
+let campPlayer = [0, 1, 2].includes(+campGet('ww2-player')) ? +campGet('ww2-player') : 0;
+const pk = k => campPlayer ? k + '-p' + (campPlayer + 1) : k; // each player's own save slot (player 1 keeps everything saved before)
+const campName = i => (campGet('ww2-name-' + i) || '').slice(0, 14) || 'Player ' + (i + 1);
+let DIFF = DIFFS[campGet(pk('ww2-difficulty'))] || DIFFS.normal;
+const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
+function campRead() { try { const p = JSON.parse(campGet(pk('ww2-progress')) || '{}'); return p && typeof p === 'object' && !Array.isArray(p) ? p : {}; } catch (e) { return {}; } }
+const camp = { deaths: 0 };
+const campFresh = () => { camp.deaths = 0; };
+const healthMedal = hp => camp.deaths ? 1 : hp >= 70 ? 3 : hp >= 35 ? 2 : 1; // for parts without a clock: gold = first try and in good health
+function campRecord(id, success, score, medal) { // called when a part ends
+  const line = document.getElementById('campLine'), P = campRead(), was = P[id] && typeof P[id] === 'object' ? P[id] : {};
+  if (!success) { camp.deaths++; if (line) line.textContent = `${campName(campPlayer)} · ${DIFF.name}` + (DIFF.n && camp.deaths > 1 ? ' · You can pick an easier level in the mission menu' : ''); return; }
+  P[id] = { done: true, medal: Math.max(+was.medal || 0, medal), score: Math.max(+was.score || 0, Math.round(score) || 0), diff: Math.max(was.done ? +was.diff || 0 : 0, DIFF.n) };
+  campSet(pk('ww2-progress'), JSON.stringify(P)); camp.deaths = 0;
+  if (line) line.textContent = `${MEDAL_NAMES[medal]} medal on ${DIFF.name} · saved to ${campName(campPlayer)}'s campaign`;
+}
+function setDiff(k) { if (!Object.prototype.hasOwnProperty.call(DIFFS, k)) return; DIFF = DIFFS[k]; campSet(pk('ww2-difficulty'), k); showDiff(); }
+function showDiff() { document.querySelectorAll('[data-diff]').forEach(b => b.setAttribute('aria-pressed', String(DIFFS[b.dataset.diff] === DIFF))); document.querySelectorAll('.who').forEach(e => { e.textContent = campName(campPlayer); }); }
+document.querySelectorAll('[data-diff]').forEach(b => { b.onclick = () => setDiff(b.dataset.diff); }); showDiff();
 const SOFT = softTexture();
 
 /* =====================================================================
@@ -1103,8 +1161,8 @@ const LIB = {}, libReady = {}, dressJobs = [], dressLods = [];
 const TINY = new THREE.BufferGeometry(); // an "empty" shape for the things that were replaced
 for (const k of ['position', 'normal', 'color']) TINY.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(9), 3));
 TINY.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); TINY.userData.shared = true;
-const FAR_SHAPE = { bush: 'bush_far', crown: 'bush_far', pine_a: 'pine_far', pine_b: 'pine_far', fir: 'fir_far', block_a: 'block_far', block_b: 'block_far', house_a_s: 'house_far_s', house_b_s: 'house_far_s' };
-const FAR_FROM = { bush: 20, crown: 40, pine_a: 34, pine_b: 34, fir: 30, block_a: 70, block_b: 70, house_a_s: 55, house_b_s: 55, rubble: 70, rubble_s: 70, litter: 45, foxhole: 60, hedgehog: 130, stake: 110, post: 60, fence: 80, tuft: 30, bank: 170, mound: 90, mound_sand: 110, mound_snow: 90, mound_ruin: 80, mound_ruin_s: 80, brush: 70 }; // metres (things with no simple version just stop being drawn)
+const FAR_SHAPE = { bank: 'bank_far', mound: 'mound_far', bush: 'bush_far', crown: 'bush_far', pine_a: 'pine_far', pine_b: 'pine_far', fir: 'fir_far', block_a: 'block_far', block_b: 'block_far', house_a_s: 'house_far_s', house_b_s: 'house_far_s', win_a: 'win_far', win_b: 'win_far', win_c: 'win_far', win_s: 'win_far', win_t: 'win_far', win_r: 'win_rfar', win_q: 'win_rfar', spruce: 'spruce_far' };
+const FAR_FROM = { bush: 20, crown: 40, pine_a: 34, pine_b: 34, fir: 30, block_a: 70, block_b: 70, house_a_s: 55, house_b_s: 55, rubble: 70, rubble_s: 70, litter: 45, foxhole: 60, hedgehog: 130, stake: 110, post: 60, fence: 80, tuft: 30, bank: 26, mound: 36, mound_sand: 110, mound_snow: 90, mound_ruin: 80, mound_ruin_s: 80, brush: 70, win_a: 34, win_b: 34, win_c: 34, win_s: 34, win_t: 34, win_r: 45, win_q: 45, spruce: 34, dead_tree: 120, quoin: 90 }; // metres (things with no simple version just stop being drawn)
 function libFrom(set, root) { // keep each named piece: its shapes and plain materials that match the game
   root.traverse(o => {
     if (!o.isMesh) return;
@@ -1155,7 +1213,7 @@ let dressTick = 0;
 function dressLod(r, s, cam) { // now and then: which patches are near enough to draw in full?
   if (dressTick-- > 0) return; dressTick = 10;
   const x = cam.position.x, z = cam.position.z, k = 60 / Math.max(20, cam.fov || 60); // (looking through a sight brings things closer)
-  for (const L of dressLods) { const on = Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
+  for (const L of dressLods) { const on = (L.sky && cam.position.y > 70) || Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
 }
 function swapProp(holder, set, n, o = {}) { // one single object (a boat, a gun): its shapes give way to the model
   dressJobs.push({ set, done: false, prop: true, run() { const olds = o.only || holder.children.slice(); if (holder.isMesh) { holder.geometry = TINY; holder.userData.painted = true; } for (const c of olds) c.visible = false; for (const { geo, mat } of LIB[n]) { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; if (o.nocull) m.frustumCulled = false; holder.add(m); } if (o.then) o.then(); } });
@@ -1168,6 +1226,17 @@ const TALL_SPOTS = { // what the hidden-route walls turn into: [file, pieces for
   ruin: ['stalingrad', (x, y, z, yaw, snow) => { const s = snow ? '_s' : '', n = Math.random(); return [spot(n < 0.4 ? 'wall_w' + s : n < 0.75 || snow ? 'wall_a' + s : 'wall_b', x, y, z, yaw + (Math.random() < 0.5 ? Math.PI : 0), 1.02, rand(0.8, 1.22), 1)]; }],
   pines: ['bulge', (x, y, z) => [spot('fir', x + rand(-0.3, 0.3), y - 0.1, z + rand(-0.3, 0.3), rand(0, 6), rand(0.62, 0.9)), spot('brush', x + rand(-0.4, 0.4), y, z + rand(-0.4, 0.4), rand(0, 6), rand(0.7, 0.95))]],
 };
+
+// houses from the village file: tiled roofs, shuttered windows, doors, chimneys and corner stones, set on the plain walls that are already there
+const windowSpot = (x, y, z, face, snow) => spot(pick(snow ? ['win_s', 'win_t'] : ['win_a', 'win_a', 'win_b', 'win_c']), x, y, z, { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[face]);
+function roofSpots(list, x0, x1, z0, z1, h, o = {}) { // a pitched roof over the rectangle, its ridge along the longer side
+  const w = x1 - x0, d = z1 - z0, long = o.along ? o.along === 'x' : w >= d, L = (long ? w : d) + 0.5, half = (long ? d : w) / 2, hd = half + 0.35, rise = o.rise || Math.min(4.2, hd * 0.9), n = Math.max(1, Math.round(L / 1.6)), s = L / n, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = long ? 0 : Math.PI / 2, t = o.snow ? '_s' : '';
+  const put = (name, u, y, ...k) => list.push(spot(name, long ? cx + u : cx, y, long ? cz : cz + u, ry, ...k));
+  for (let i = 0; i < n; i++) put('roof' + t, -L / 2 + (i + 0.5) * s, h, s, rise, hd);
+  for (const e of [-1, 1]) put('gable', e * ((long ? w : d) / 2 - 0.15), h, 1, rise, half);
+  if (o.stack !== false) put('chimney' + t, (Math.random() < 0.5 ? -1 : 1) * (L / 2 - 1.3), h + rise * 0.72);
+  if (o.corners) for (const x of [x0, x1]) for (const z of [z0, z1]) list.push(spot('quoin', x, 0, z, 0, 1, h / 3.5, 1));
+}
 
 
 /* ---------- World: sky, sun, water, Ford Island, hills ---------- */
@@ -1811,7 +1880,7 @@ function updateOrdnance(dt) {
 }
 
 /* ---------- Ship damage, fires and sinking ---------- */
-function damageShip(s, dmg, where) {
+function damageShip(s, dmg, where) { dmg *= DIFF.hurt;
   if (s.sunk) return;
   s.hp = Math.max(0, s.hp - dmg);
   if (s.emitters.length < 4) { // a new fire where it was hit
@@ -1920,6 +1989,7 @@ function blowUpArizona(quiet) {
     callout("My God... Arizona's gone up!", true);
   }
   arizona.hp = 0;
+  if (!quiet) slowMoment(1.8);
   if (!arizona.sunk) { arizona.sunk = true; if (quiet) arizona.sinkT = 30; }
   arizona.emitters = [{ p: V(35, 12, 0), t: 0, big: true }, { p: V(5, 14, 0), t: 0.1, big: true }, { p: V(-30, 10, 0), t: 0.2 }];
   if (!arizona.oil) makeOil(arizona, 60);
@@ -2227,9 +2297,9 @@ function updateBullets(dt) {
     b.mesh.position.copy(b.pos).addScaledVector(T1, -b.mesh.scale.y / 2);
     if (b.enemy) {
       if (mission === 2) {
-        if (!jet.dead && pointSegDist(PLAYER, b.prev, b.pos) < 6) { damageJet(CONFIG.pilot.enemyBulletDamage); removeBullet(i); continue; }
+        if (!jet.dead && pointSegDist(PLAYER, b.prev, b.pos) < 6) { damageJet(CONFIG.pilot.enemyBulletDamage * DIFF.hurt * DIFF.hit); removeBullet(i); continue; }
       } else if (pointSegDist(PLAYER, b.prev, b.pos) < 5) { // strafing bullets hit Nevada's deck
-        nevada.hp = Math.max(0, nevada.hp - CONFIG.damage.strafeHit); hurt = Math.min(1, hurt + 0.25); shake = Math.max(shake, 0.25);
+        nevada.hp = Math.max(0, nevada.hp - CONFIG.damage.strafeHit * DIFF.hurt); hurt = Math.min(1, hurt + 0.25); shake = Math.max(shake, 0.25);
         if (nevada.hp <= 0 && !nevada.sunk) damageShip(nevada, 1, PLAYER);
         refreshShipsSoon = true; removeBullet(i); continue;
       }
@@ -2241,7 +2311,7 @@ function updateBullets(dt) {
         puff(glowPool, hitPlane.pos, { life: 0.2, s0: 3, s1: 6, color: '#ffe0a0' });
         for (let k = 0; k < 3; k++) puff(glowPool, hitPlane.pos, { life: 0.5, s0: 0.8, s1: 0.2, color: '#ffd27a', vx: rand(-25, 25), vy: rand(-5, 25), vz: rand(-25, 25), grav: 30 });
         if (Math.random() < 0.3) throwDebris(hitPlane.pos, 1, 4);
-        hitPlane.hp -= CONFIG.gun.damage;
+        hitPlane.hp -= CONFIG.gun.damage * (DIFF.n ? 1 : 1.6);
         score += CONFIG.scoring.hitPoints;
         if (hitPlane.hp <= 0) shootDown(hitPlane);
         else { popup(`+${CONFIG.scoring.hitPoints} hit`, false); if (hitPlane.hp <= hitPlane.cfg.hp * 0.5) callout(pick(["You're hitting him!", "He's smoking! Stay on him!", "Keep on him!"])); }
@@ -2468,8 +2538,8 @@ function endPilot() {
   const survived = !jet.dead;
   if (survived) score += 1000;
   let pb = 0;
-  try { pb = +localStorage.getItem('ww2-pearl-pilot-best') || 0; } catch (e) {}
-  if (score > pb) { pb = score; try { localStorage.setItem('ww2-pearl-pilot-best', String(pb)); } catch (e) {} }
+  try { pb = +localStorage.getItem(pk('ww2-pearl-pilot-best')) || 0; } catch (e) {}
+  if (score > pb) { pb = score; try { localStorage.setItem(pk('ww2-pearl-pilot-best'), String(pb)); } catch (e) {} }
   $('endTitle').textContent = survived ? 'The attack is over' : jet.why === 'shot' ? 'Shot down' : jet.why === 'water' ? 'Ditched in the sea' : 'Crashed';
   $('endText').textContent = survived
     ? `The last Japanese planes head back to their carriers. You shot down ${stats.kills} and came through it. Survival bonus: +1,000.`
@@ -2481,7 +2551,8 @@ function endPilot() {
     .map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
   $('endHistory').textContent = 'The real pilots, Second Lieutenants George Welch and Kenneth Taylor, were among the very few Americans to get fighters into the air that morning. They took off from Haleiwa, flew into the attack, landed at Wheeler Field to reload, and went back up. Welch was credited with four planes and Taylor with two, and both were awarded the Distinguished Service Cross.';
   $('endNext').textContent = 'Coming next: D-Day.';
-  show('end'); showBest();
+  const got = !survived ? 0 : stats.kills >= 16 ? 3 : stats.kills >= 8 ? 2 : 1; if (survived) $('endNext').textContent = 'Silver: 8 planes shot down · Gold: 16. Coming next: D-Day.';
+  campRecord('pearl-2', survived, score, got); playOutro(survived, () => { show('end'); showBest(); }, 'pilot');
 }
 
 // Cockpit instruments, gunsight, warnings and map markers (drawn on the 2D overlay)
@@ -2557,7 +2628,7 @@ let stats;
 function newStats() { return { shots: 0, hits: 0, kills: 0, stopped: 0, byType: { torpedo: 0, dive: 0, level: 0, fighter: 0, hunter: 0 }, reloads: 0 }; }
 stats = newStats();
 let best = 0;
-try { best = +localStorage.getItem('ww2-pearl-best') || 0; } catch (e) {}
+try { best = +localStorage.getItem(pk('ww2-pearl-best')) || 0; } catch (e) {}
 function showBest() { $('bestLine').textContent = best ? `Best score: ${best.toLocaleString()}` : ''; }
 showBest();
 
@@ -2609,13 +2680,14 @@ function endGame() {
   const afloat = aliveShips().length;
   const survived = !nevada.sunk;
   if (survived) score += afloat * CONFIG.scoring.shipAfloatBonus + CONFIG.scoring.nevadaAfloatBonus;
-  if (score > best) { best = score; try { localStorage.setItem('ww2-pearl-best', String(best)); } catch (e) {} }
+  if (score > best) { best = score; try { localStorage.setItem(pk('ww2-pearl-best'), String(best)); } catch (e) {} }
   $('endTitle').textContent = survived ? 'Nevada survives the attack' : 'USS Nevada is lost';
   $('endText').textContent = survived
     ? `The last planes turn for their carriers. ${afloat} of 6 battleships are still afloat. Bonus for every ship saved: +${(afloat * CONFIG.scoring.shipAfloatBonus + CONFIG.scoring.nevadaAfloatBonus).toLocaleString()}.`
     : `Too many bombs and torpedoes got through. You stayed at your gun until the end.`;
   $('endStats').innerHTML = statsHTML(true);
-  show('end'); showBest();
+  if (survived) $('endNext').textContent = 'Silver: 4 ships still afloat · Gold: 5. ' + GUNNER_NEXT;
+  campRecord('pearl-1', survived, score, afloat >= 5 ? 3 : afloat >= 4 ? 2 : 1); playOutro(survived, () => { show('end'); showBest(); }, 'gunner');
 }
 function statsHTML(final) {
   const acc = stats.shots ? Math.round(stats.hits / stats.shots * 100) : 0;
@@ -2628,19 +2700,19 @@ function pauseGame() { phase = 'paused'; mouseFire = keyFire = touchFire = false
 function resumeGame() { phase = 'wave'; show(null); }
 function toMenu() { phase = 'menu'; setGunnerMode(); clearAttackers(); $('hud').classList.add('hide'); fireBtn.classList.add('hide'); sightBtn.classList.add('hide'); show('menu'); }
 
-$('startBtn').onclick = () => { initAudio(); startGame(); };
+$('startBtn').onclick = () => { initAudio(); playIntro('gunner', startGame); };
 $('wave2Btn').onclick = () => { initAudio(); repairNevada(); startWave(1); };
 function repairNevada() { if (!nevada.sunk) nevada.hp = Math.min(CONFIG.shipHealth, nevada.hp + CONFIG.repairBetweenWaves); }
 $('pauseBtn').onclick = () => { if (phase === 'wave') pauseGame(); };
 $('resumeBtn').onclick = resumeGame;
-function restartMission() { initAudio(); if (mission === 2) startPilot(); else startGame(); }
+function restartMission() { initAudio(); campFresh(); if (mission === 2) startPilot(); else startGame(); }
 $('restartBtn').onclick = restartMission;
 $('againBtn').onclick = restartMission;
 $('pauseMenuBtn').onclick = toMenu;
 $('endMenuBtn').onclick = toMenu;
 $('pilotMenuBtn').onclick = () => show('pilotMenu');
 $('pilotBackBtn').onclick = () => show('menu');
-$('pilotBtn').onclick = () => { initAudio(); startPilot(); };
+$('pilotBtn').onclick = () => { initAudio(); playIntro('pilot', startPilot); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'wave') pauseGame(); });
 
 /* ---------- HUD ---------- */
@@ -2692,7 +2764,7 @@ function updateHUD(dt) {
 const ov = $('overlay'), g2 = ov.getContext('2d');
 let W = 1, H = 1, DPR = 1;
 function drawOverlay() {
-  g2.clearRect(0, 0, ov.width, ov.height);
+  g2.clearRect(0, 0, ov.width, ov.height); if (film.mode) return;
   if (phase !== 'wave') return;
   g2.save(); g2.scale(DPR, DPR);
   // sun glare when looking toward the low morning sun (weaker as smoke builds up)
@@ -2761,7 +2833,7 @@ addEventListener('resize', resize); resize();
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const real = Math.min(0.05, (now - last) / 1000), opening = updateFilm(real), dt = filmTime(real); last = now;
   if (phase === 'menu') yaw += dt * 0.04; // slow pan behind the menu
   if (phase === 'wave') {
     waveTime += dt;
@@ -2797,10 +2869,12 @@ function loop(now) {
     }
   } else if (engineGain) engineGain.gain.setTargetAtTime(0, ac.currentTime, 0.2);
   if (phase !== 'paused') { updateShips(dt); updateFires(dt); updateDebris(dt); updateBoats(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); updateSailors(dt, now / 1000); }
-  if (phase === 'wave') quality.update(dt); // picture quality is judged only while you play
+  if (phase === 'wave') quality.update(real); // picture quality is judged only while you play
 
   shake = Math.max(0, shake - dt * 2.5);
-  if (mission === 2) { // camera in the P-40's cockpit
+  if (opening) { } // (the opening shots place the camera themselves)
+  else if (film.mode === 'outro') updateOutro(real);
+  else if (mission === 2) { // camera in the P-40's cockpit
     camera.position.copy(jet.pos);
     camera.rotation.set(jet.pitch + rand(-1, 1) * shake * 0.004, jet.yaw + rand(-1, 1) * shake * 0.004, jet.roll);
     if (jet.onGround && jet.speed > 5) camera.position.y += rand(-1, 1) * 0.03 * clamp(jet.speed / 40, 0, 1); // runway bumps
@@ -2813,7 +2887,7 @@ function loop(now) {
     camera.updateMatrixWorld();
     updateGun(dt);
   }
-  if (phase !== 'menu' && phase !== 'paused') updateGlideIn(dt); // (after the game has put the camera in your seat)
+  if (phase !== 'menu' && phase !== 'paused' && !film.mode) updateGlideIn(dt); // (after the game has put the camera in your seat)
   skyDome.position.copy(camera.position); sun.position.copy(camera.position).addScaledVector(SUN_DIR, 6000); // sky always around you
   hurt = Math.max(0, hurt - dt * 1.5); $('hurt').style.opacity = hurt.toFixed(2);
   screenFlash = Math.max(0, screenFlash - dt * 2); $('blast').style.opacity = screenFlash.toFixed(2);
@@ -3008,6 +3082,134 @@ const MODEL_FILES = {
   pearl: (G, root) => { libFrom('pearl', root); dressPearl(); },   // battleships, Zeros, Vals and Kates, the twin .50 and the sailors
 };
 loadModels();
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, lastSlow: -1e9, fov: 70, end: null, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+const flight = (type, n, at, dir, gap = 26) => { // a formation passing the camera (gone again when the film ends)
+  film.guests = film.guests || []; for (let i = 0; i < n; i++) { const g = makePlaneMesh(type), side = i ? (i % 2 ? 1 : -1) * Math.ceil(i / 2) : 0; g.userData.from = at.clone().add(V(dir.z * side * gap, side ? -2 : 0, -dir.x * side * gap)).addScaledVector(dir, -Math.abs(side) * gap * 0.8); g.userData.dir = dir; g.userData.t0 = film.clock; g.rotation.y = Math.atan2(dir.x, dir.z); g.position.copy(g.userData.from); film.guests.push(g); } };
+const FILM_PARTS = {
+  gunner: { shots: () => [
+      { move: moveShot(V(-520, 62, 420), V(-470, 56, 390), V(-120, 6, 0)), start: () => flight('torpedo', 5, V(-430, 40, 340), V(0.62, -0.02, -0.78)) },
+      { move: moveShot(V(PLAYER.x - 330, 5, 74), V(PLAYER.x - 300, 5.5, 70), V(PLAYER.x + 60, 17, 0)) },
+      { move: moveShot(V(PLAYER.x - 17, PLAYER.y + 5, 17), V(PLAYER.x - 13, PLAYER.y + 4.4, 14), V(PLAYER.x + 1, PLAYER.y, 0)) }],
+    orders: ['7 DECEMBER 1941, 7:55 AM', 'BATTLESHIP ROW, PEARL HARBOR', '', 'AIR RAID. THIS IS NO DRILL.', 'MAN YOUR GUN ON USS NEVADA.', 'KEEP THE FLEET AFLOAT.'],
+    end: () => moveShot(V(PLAYER.x - 20, PLAYER.y + 7, 26), V(PLAYER.x - 150, PLAYER.y + 78, 210), V(PLAYER.x - 40, PLAYER.y - 4, 0)) },
+  pilot: { shots: () => { const y = FIELD_H, z0 = HALEIWA.z - RUNWAY_HALF_LEN + 60; return [
+      { move: moveShot(V(-760, 300, -900), V(-700, 280, -840), V(-150, 10, 0)) },
+      { move: moveShot(V(HALEIWA.x + 9, y + 2.2, z0 - 6), V(HALEIWA.x + 6, y + 2.4, z0 + 2), V(HALEIWA.x, y + 6, z0 + 200)) },
+      { move: k => filmLook(V(-1150, 512 + k * 6, -5200), V(-1150 + k * 30, 500, -5140 + k * 40)), start: () => flight('fighter', 3, V(-1168, 502, -5195), V(0.25, 0, 0.97), 16) }]; },
+    orders: ['7 DECEMBER 1941, 8:15 AM', 'HALEIWA FIELD, OAHU', '', 'TWO P-40S ARE READY TO FLY.', 'GET INTO THE AIR.', 'FOLLOW THE SMOKE SOUTH.'] },
+};
+const filmGame = {
+  hold() {}, release() { for (const g of film.guests || []) scene.remove(g); film.guests = null; mouseFire = keyFire = touchFire = false; }, touch: () => setTouch(), me() {},
+  live(dt) { for (const g of film.guests || []) { g.position.copy(g.userData.from).addScaledVector(g.userData.dir, (film.clock - g.userData.t0) * 62); g.children.forEach(c => { if (c.material === planeMats.prop) c.rotation.z += dt * 30; }); } },
+};
+
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  campFresh(); start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; phase = film.back; filmGame.release(); if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = film.fov; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  if (ac) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; filmGame.live(dt);
+}
+function explosionFlash(m) { puff(glowPool, m, { life: 0.25, s0: 5, s1: 1.5, color: '#ffd27a' }); for (let k = 0; k < 9; k++) puff(smokePool, T1.copy(m).add(T2.set(rand(-1.4, 1.4), rand(-0.3, 1.2), rand(-2, 0.5))), { life: rand(1.6, 3), s0: 1.2, s1: 4.6, color: '#b9b6ac', op: 0.6, vy: 0.9, vx: rand(-1, 1), vz: -1.5 }); }
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = phase; phase = 'film'; film.fov = camera.fov; filmGame.hold(); handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = FILM_PARTS[film.part].night ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done, part) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0, end: FILM_PARTS[part] && FILM_PARTS[part].end ? FILM_PARTS[part].end() : null });
+  handsOff(true); film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  if (!film.end) filmGame.me(f); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  if (film.end) { film.end(1 - Math.pow(1 - u, 1.7)); if (u >= 1) endOutro(); return; } // (a part that ends indoors is seen from outside)
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; if (!glideIn.pending) handsOff(false); $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') filmGame.touch(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
+
 window.claude?.hot?.snapshot?.(snapshotState);
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 }

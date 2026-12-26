@@ -80,6 +80,29 @@ body.foot #msg{top:30%}
 .history{border-left:3px solid var(--red);padding-left:12px;font-size:15px}
 .small{font-size:13px;color:#cfc8ae}
 .hide{display:none!important}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film #hud,body.film #hurt{visibility:hidden}
+.diff{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
+.diff button{font:500 16px Oswald,sans-serif;min-height:44px;padding:6px 18px;border-radius:6px;border:2px solid var(--paper);background:transparent;color:var(--paper);cursor:pointer}
+.diff button[aria-pressed=true]{background:var(--paper);color:#1d2215}
+.diff button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.diff span{font:500 15px Oswald,sans-serif}
+#campLine{font-weight:700}
 /* ---------- Phone text layout: keep messages clear of the buttons and of each other ---------- */
 /* Landscape phones: the buttons fill the bottom right, so talk and tips go in the bottom left, the big prompt just under the crosshair */
 @media (orientation: landscape) {
@@ -126,6 +149,7 @@ body.foot #msg{top:30%}
   <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbSwap">SWAP</button>
 </div>
 <div id="fade"></div>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FIELD ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 
 <!-- Main menu / briefing -->
 <div id="menu" class="screen">
@@ -144,12 +168,13 @@ body.foot #msg{top:30%}
       <b>Weapons</b><span>Q switches between the M1 Garand rifle (accurate, 8 shots) and the Thompson submachine gun (fast, best up close). Touch: SWAP</span>
       <b>Other</b><span>P or Esc = pause</span>
     </div>
+    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns">
       <button class="btn" id="startBtn">Part 1: The Foxhole Line</button>
       <button class="btn" id="part2Btn">Part 2: The Supply Drop</button>
       <button class="btn" id="part3Btn">Part 3: Christmas Day</button>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small hide" id="modelLine"></p>
     
     <p class="small" id="bestLine" style="margin-top:12px"></p>
@@ -172,6 +197,7 @@ body.foot #msg{top:30%}
     <h2 id="endTitle"></h2>
     <p id="endText"></p>
     <div class="stats" id="endStats"></div>
+    <p class="small" id="campLine"></p>
     <p class="history" id="endHistory"></p>
     <p class="small" id="endNext"></p>
     <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn hide" id="nextBtn">Part 2: The Supply Drop</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
@@ -1065,6 +1091,35 @@ function softTexture() { // soft round dot used for smoke, fire, flashes and lig
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
+/* =====================================================================
+   PLAYERS, DIFFICULTY AND THE CAMPAIGN RECORD, shared by all six battles
+   and the front page (saved on this device only).
+   ===================================================================== */
+const DIFFS = { // hurt: how hard hits land · hit: how often the enemy hits you · aim: how near (m) a shot must pass to count · heal: how fast you recover
+  easy:   { name: 'Easy',   n: 0, hurt: 0.5,  hit: 0.6,  aim: 0.8,  heal: 1.7 },
+  normal: { name: 'Normal', n: 1, hurt: 1,    hit: 1,    aim: 0.42, heal: 1 },
+  hard:   { name: 'Hard',   n: 2, hurt: 1.35, hit: 1.25, aim: 0.42, heal: 0.7 },
+};
+const campGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, campSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
+let campPlayer = [0, 1, 2].includes(+campGet('ww2-player')) ? +campGet('ww2-player') : 0;
+const pk = k => campPlayer ? k + '-p' + (campPlayer + 1) : k; // each player's own save slot (player 1 keeps everything saved before)
+const campName = i => (campGet('ww2-name-' + i) || '').slice(0, 14) || 'Player ' + (i + 1);
+let DIFF = DIFFS[campGet(pk('ww2-difficulty'))] || DIFFS.normal;
+const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
+function campRead() { try { const p = JSON.parse(campGet(pk('ww2-progress')) || '{}'); return p && typeof p === 'object' && !Array.isArray(p) ? p : {}; } catch (e) { return {}; } }
+const camp = { deaths: 0 };
+const campFresh = () => { camp.deaths = 0; };
+const healthMedal = hp => camp.deaths ? 1 : hp >= 70 ? 3 : hp >= 35 ? 2 : 1; // for parts without a clock: gold = first try and in good health
+function campRecord(id, success, score, medal) { // called when a part ends
+  const line = document.getElementById('campLine'), P = campRead(), was = P[id] && typeof P[id] === 'object' ? P[id] : {};
+  if (!success) { camp.deaths++; if (line) line.textContent = `${campName(campPlayer)} · ${DIFF.name}` + (DIFF.n && camp.deaths > 1 ? ' · You can pick an easier level in the mission menu' : ''); return; }
+  P[id] = { done: true, medal: Math.max(+was.medal || 0, medal), score: Math.max(+was.score || 0, Math.round(score) || 0), diff: Math.max(was.done ? +was.diff || 0 : 0, DIFF.n) };
+  campSet(pk('ww2-progress'), JSON.stringify(P)); camp.deaths = 0;
+  if (line) line.textContent = `${MEDAL_NAMES[medal]} medal on ${DIFF.name} · saved to ${campName(campPlayer)}'s campaign`;
+}
+function setDiff(k) { if (!Object.prototype.hasOwnProperty.call(DIFFS, k)) return; DIFF = DIFFS[k]; campSet(pk('ww2-difficulty'), k); showDiff(); }
+function showDiff() { document.querySelectorAll('[data-diff]').forEach(b => b.setAttribute('aria-pressed', String(DIFFS[b.dataset.diff] === DIFF))); document.querySelectorAll('.who').forEach(e => { e.textContent = campName(campPlayer); }); }
+document.querySelectorAll('[data-diff]').forEach(b => { b.onclick = () => setDiff(b.dataset.diff); }); showDiff();
 const SOFT = softTexture();
 
 /* =====================================================================
@@ -1088,8 +1143,8 @@ const LIB = {}, libReady = {}, dressJobs = [], dressLods = [];
 const TINY = new THREE.BufferGeometry(); // an "empty" shape for the things that were replaced
 for (const k of ['position', 'normal', 'color']) TINY.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(9), 3));
 TINY.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); TINY.userData.shared = true;
-const FAR_SHAPE = { bush: 'bush_far', crown: 'bush_far', pine_a: 'pine_far', pine_b: 'pine_far', fir: 'fir_far', block_a: 'block_far', block_b: 'block_far', house_a_s: 'house_far_s', house_b_s: 'house_far_s' };
-const FAR_FROM = { bush: 20, crown: 40, pine_a: 34, pine_b: 34, fir: 30, block_a: 70, block_b: 70, house_a_s: 55, house_b_s: 55, rubble: 70, rubble_s: 70, litter: 45, foxhole: 60, hedgehog: 130, stake: 110, post: 60, fence: 80, tuft: 30, bank: 170, mound: 90, mound_sand: 110, mound_snow: 90, mound_ruin: 80, mound_ruin_s: 80, brush: 70 }; // metres (things with no simple version just stop being drawn)
+const FAR_SHAPE = { bank: 'bank_far', mound: 'mound_far', bush: 'bush_far', crown: 'bush_far', pine_a: 'pine_far', pine_b: 'pine_far', fir: 'fir_far', block_a: 'block_far', block_b: 'block_far', house_a_s: 'house_far_s', house_b_s: 'house_far_s', win_a: 'win_far', win_b: 'win_far', win_c: 'win_far', win_s: 'win_far', win_t: 'win_far', win_r: 'win_rfar', win_q: 'win_rfar', spruce: 'spruce_far' };
+const FAR_FROM = { bush: 20, crown: 40, pine_a: 34, pine_b: 34, fir: 30, block_a: 70, block_b: 70, house_a_s: 55, house_b_s: 55, rubble: 70, rubble_s: 70, litter: 45, foxhole: 60, hedgehog: 130, stake: 110, post: 60, fence: 80, tuft: 30, bank: 26, mound: 36, mound_sand: 110, mound_snow: 90, mound_ruin: 80, mound_ruin_s: 80, brush: 70, win_a: 34, win_b: 34, win_c: 34, win_s: 34, win_t: 34, win_r: 45, win_q: 45, spruce: 34, dead_tree: 120, quoin: 90 }; // metres (things with no simple version just stop being drawn)
 function libFrom(set, root) { // keep each named piece: its shapes and plain materials that match the game
   root.traverse(o => {
     if (!o.isMesh) return;
@@ -1140,7 +1195,7 @@ let dressTick = 0;
 function dressLod(r, s, cam) { // now and then: which patches are near enough to draw in full?
   if (dressTick-- > 0) return; dressTick = 10;
   const x = cam.position.x, z = cam.position.z, k = 60 / Math.max(20, cam.fov || 60); // (looking through a sight brings things closer)
-  for (const L of dressLods) { const on = Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
+  for (const L of dressLods) { const on = (L.sky && cam.position.y > 70) || Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
 }
 function swapProp(holder, set, n, o = {}) { // one single object (a boat, a gun): its shapes give way to the model
   dressJobs.push({ set, done: false, prop: true, run() { const olds = o.only || holder.children.slice(); if (holder.isMesh) { holder.geometry = TINY; holder.userData.painted = true; } for (const c of olds) c.visible = false; for (const { geo, mat } of LIB[n]) { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; if (o.nocull) m.frustumCulled = false; holder.add(m); } if (o.then) o.then(); } });
@@ -1153,6 +1208,17 @@ const TALL_SPOTS = { // what the hidden-route walls turn into: [file, pieces for
   ruin: ['stalingrad', (x, y, z, yaw, snow) => { const s = snow ? '_s' : '', n = Math.random(); return [spot(n < 0.4 ? 'wall_w' + s : n < 0.75 || snow ? 'wall_a' + s : 'wall_b', x, y, z, yaw + (Math.random() < 0.5 ? Math.PI : 0), 1.02, rand(0.8, 1.22), 1)]; }],
   pines: ['bulge', (x, y, z) => [spot('fir', x + rand(-0.3, 0.3), y - 0.1, z + rand(-0.3, 0.3), rand(0, 6), rand(0.62, 0.9)), spot('brush', x + rand(-0.4, 0.4), y, z + rand(-0.4, 0.4), rand(0, 6), rand(0.7, 0.95))]],
 };
+
+// houses from the village file: tiled roofs, shuttered windows, doors, chimneys and corner stones, set on the plain walls that are already there
+const windowSpot = (x, y, z, face, snow) => spot(pick(snow ? ['win_s', 'win_t'] : ['win_a', 'win_a', 'win_b', 'win_c']), x, y, z, { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[face]);
+function roofSpots(list, x0, x1, z0, z1, h, o = {}) { // a pitched roof over the rectangle, its ridge along the longer side
+  const w = x1 - x0, d = z1 - z0, long = o.along ? o.along === 'x' : w >= d, L = (long ? w : d) + 0.5, half = (long ? d : w) / 2, hd = half + 0.35, rise = o.rise || Math.min(4.2, hd * 0.9), n = Math.max(1, Math.round(L / 1.6)), s = L / n, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = long ? 0 : Math.PI / 2, t = o.snow ? '_s' : '';
+  const put = (name, u, y, ...k) => list.push(spot(name, long ? cx + u : cx, y, long ? cz : cz + u, ry, ...k));
+  for (let i = 0; i < n; i++) put('roof' + t, -L / 2 + (i + 0.5) * s, h, s, rise, hd);
+  for (const e of [-1, 1]) put('gable', e * ((long ? w : d) / 2 - 0.15), h, 1, rise, half);
+  if (o.stack !== false) put('chimney' + t, (Math.random() < 0.5 ? -1 : 1) * (L / 2 - 1.3), h + rise * 0.72);
+  if (o.corners) for (const x of [x0, x1]) for (const z of [z0, z1]) list.push(spot('quoin', x, 0, z, 0, 1, h / 3.5, 1));
+}
 
 const lambert = c => new THREE.MeshLambertMaterial({ color: c });
 const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -1792,7 +1858,7 @@ function soldierShot(s, t, mg) {
   if (s.de) noiseAt(mg ? 0.05 : 0.3, mg ? 'bandpass' : 'lowpass', mg ? 850 : 650, mg ? 0.5 : 0.8, m); else sndGarandAt(m);
   let hit = false;
   if (t === 'P' && phase === 'foot') {
-    const chance = (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * coverFactor(s.pos); // walls, and the side of the boat, give cover
+    const chance = DIFF.hit * (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * coverFactor(s.pos); // walls, and the side of the boat, give cover
     if (Math.random() < chance) { hit = true; hitPlayerFoot(GC.enemyDamage * (mg ? 0.7 : 1), s.pos); }
     else if (d < 90 && Math.random() < 0.55) sndCrack();
   } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
@@ -2006,7 +2072,7 @@ function applyDawn(d) { // the sky slowly lightens toward dawn while you hold th
 }
 
 function hitPlayerFoot(dmg, from) {
-  if (phase !== 'foot' || dmg <= 0) return;
+  if (phase !== 'foot' || dmg <= 0) return; dmg *= DIFF.hurt;
   player.hp = Math.max(0, player.hp - dmg); foot.lastHit = mt; player.hits++; hurt = 1; shake = Math.max(shake, 0.6);
   foot.hitDirs.push({ x: from.x, z: from.z, t: 1.2 }); sndThud();
   if (player.hp <= 0) { phase = 'footDead'; foot.deadT = 0; rifleView.visible = false; tommyView.visible = false; foot.trigger = false; document.exitPointerLock?.(); $('fade').style.transition = 'opacity 2.5s'; $('fade').style.opacity = 0.85; msg('You were hit', 3); }
@@ -2032,7 +2098,7 @@ function shoot() {
     const sx = s.pos.x - o.x, sz = s.pos.z - o.z, t = (sx * T1.x + sz * T1.z) / (dxz * dxz);
     if (t <= 0 || t >= ht) continue;
     const off = Math.hypot(o.x + T1.x * t - s.pos.x, o.z + T1.z * t - s.pos.z), y = o.y + T1.y * t, top = s.crouch ? 1.3 : 1.75;
-    if (off < 0.42 && y - baseY(s) > 0.1 && y - baseY(s) < top) { hit = s; ht = t; }
+    if (off < DIFF.aim && y - baseY(s) > 0.1 && y - baseY(s) < top) { hit = s; ht = t; }
   }
   if (hit && tommy && ht * dxz > 45 && Math.random() > CW.tommy.longRangeKill) { foot.hitMarker = 0.15; hit = null; } // far away, the Thompson's little bullets often don't stop a man
   if (hit) { killSoldier(hit, true); foot.hits++; foot.hitMarker = 0.25; }
@@ -2079,7 +2145,7 @@ function updateFoot(dt) {
     if ((foot.stepT -= dt * foot.speedNow) <= 0) { foot.stepT = 1.5; wet ? noise(0.15, 'bandpass', 700, 0.09) : noise(0.06, 'lowpass', 320, foot.crouch ? 0.03 : 0.07); }
   }
   // health comes back slowly once you're out of the line of fire
-  if (mt - foot.lastHit > GC.regenDelay) player.hp = Math.min(GC.health, player.hp + GC.regenPerSecond * dt);
+  if (mt - foot.lastHit > GC.regenDelay / DIFF.heal) player.hp = Math.min(GC.health, player.hp + GC.regenPerSecond * DIFF.heal * dt);
   // rifle
   foot.fireCool -= dt; foot.nadeCool -= dt; foot.throwT -= dt;
   if (foot.reloadT > 0 && (foot.reloadT -= dt) <= 0) { foot.spare += foot.ammo; foot.ammo = Math.min(wSpec().clip, foot.spare); foot.spare -= foot.ammo; }
@@ -2320,7 +2386,7 @@ function updateRocket(dt) {
   rocket.sp.position.lerpVectors(rocket.from, rocket.to, k); rocket.sp.material.opacity = 1;
   puff(smokePool, rocket.sp.position, { life: 1.2, s0: 0.3, s1: 1, color: '#c8c8c4', op: 0.5 });
   if (k >= 1) {
-    rocket.t = -1; tank.state = 'dead'; explosion(V(tank.pos.x, 1.8, tank.pos.z), 8); shake = Math.max(shake, 0.6);
+    rocket.t = -1; tank.state = 'dead'; slowMoment(1.6); explosion(V(tank.pos.x, 1.8, tank.pos.z), 8); shake = Math.max(shake, 0.6);
     addGroundFire(tank.pos.x, 2.2, tank.pos.z, 1.6, fireLights[0]);
     foot.score += CWD.scoring.tank; msg('The tank is burning', 2);
     later(1.5, () => callout("Got him! Right in the side!", true, 'Sgt. Novak'));
@@ -2518,7 +2584,7 @@ const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 // each part has its own medal times and its own saved best
 const PARTS = { woods: { key: 'ww2-bastogne-p1', name: 'Part 1', gold: CM.gold, silver: CM.silver, first: 'patrol' }, drop: { key: 'ww2-bastogne-p2', name: 'Part 2', gold: CONFIG.drop.medals.gold, silver: CONFIG.drop.medals.silver, first: 'mark' }, xmas: { key: 'ww2-bastogne-p3', name: 'Part 3', gold: CONFIG.xmas.medals.gold, silver: CONFIG.xmas.medals.silver, first: 'village' } };
 const bests = {};
-for (const k in PARTS) { bests[k] = { medal: 0, time: 0, score: 0 }; try { bests[k] = { ...bests[k], ...JSON.parse(localStorage.getItem(PARTS[k].key) || '{}') }; } catch (e) {} }
+for (const k in PARTS) { bests[k] = { medal: 0, time: 0, score: 0 }; try { bests[k] = { ...bests[k], ...JSON.parse(localStorage.getItem(pk(PARTS[k].key)) || '{}') }; } catch (e) {} }
 function showBest() {
   const line = k => { const b = bests[k], P = PARTS[k]; return b.medal ? `${P.name} best: ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${b.score.toLocaleString()} pts` : `${P.name}: Gold under ${fmtTime(P.gold)} with no deaths · Silver under ${fmtTime(P.silver)}`; };
   $('bestLine').innerHTML = line('woods') + '<br>' + line('drop') + '<br>' + line('xmas');
@@ -2537,7 +2603,7 @@ function endPart(success) {
   const P = PARTS[foot.part];
   const medal = !success ? 0 : time <= P.gold && run.deaths === 0 ? 3 : time <= P.silver ? 2 : 1;
   let newBest = false, best = bests[foot.part];
-  if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = bests[foot.part] = { medal, time: Math.round(time), score }; newBest = true; try { localStorage.setItem(P.key, JSON.stringify(best)); } catch (e) {} }
+  if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = bests[foot.part] = { medal, time: Math.round(time), score }; newBest = true; try { localStorage.setItem(pk(P.key), JSON.stringify(best)); } catch (e) {} }
   const st = foot.stage;
   $('endTitle').textContent = success ? `${MEDALS[medal]} medal` : 'Killed in action';
   $('endTitle').style.color = ['', '#d9a066', '#d8dde3', '#f0c850'][medal] || '';
@@ -2558,7 +2624,8 @@ function endPart(success) {
   $('retryBtn').textContent = RETRY[foot.checkpoint] || 'Try again';
   $('hud').classList.add('hide'); setSound(0, 0);
   $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
-  show('end'); showBest();
+  campRecord('bastogne-' + {'woods': 1, 'drop': 2, 'xmas': 3}[foot.part], success, score, medal);
+  playOutro(success, () => { show('end'); showBest(); }, foot.part);
 }
 
 /* ---------- Pause, restart, menu ---------- */
@@ -2572,11 +2639,12 @@ function toMenu() {
   camera.fov = 70; camera.updateProjectionMatrix(); applyDawn(1); scene.fog.density = CWD.fog;
   phase = 'menu'; mt = 0; $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu');
 }
-$('startBtn').onclick = () => startPart('patrol');
-$('part2Btn').onclick = () => startPart('mark');
-$('nextBtn').onclick = () => startPart(foot.part === 'drop' ? 'village' : 'mark');
-$('part3Btn').onclick = () => startPart('village');
-$('againBtn').onclick = () => startPart(PARTS[foot.part].first);
+$('startBtn').onclick = () => playIntro('woods', () => startPart('patrol'));
+$('part2Btn').onclick = () => playIntro('drop', () => startPart('mark'));
+const PART_FIRST = {'patrol': 'woods', 'mark': 'drop', 'village': 'xmas'}; // where each part begins
+$('nextBtn').onclick = () => { const cp = foot.part === 'drop' ? 'village' : 'mark'; playIntro(PART_FIRST[cp], () => startPart(cp)); };
+$('part3Btn').onclick = () => playIntro('xmas', () => startPart('village'));
+$('againBtn').onclick = () => { campFresh(); startPart(PARTS[foot.part].first); };
 $('restartBtn').onclick = restartGame;
 $('retryBtn').onclick = () => startPart(foot.checkpoint);
 $('resumeBtn').onclick = resumeGame;
@@ -2711,7 +2779,7 @@ const dropMG = makeMG(-6, TREE_Z - 1, 0); mgs.push(dropMG);
 function buildDrop() {
   if (dropBuilt) return; dropBuilt = true;
   Object.assign(GRID, DROP_GRID);
-  const wood = [], woodSpots = [], holeParts = [], holeSpots = [], G = dropGroup, parts = [], dark = [];
+  const roofs = [], wins = [], homes = [], shells = [], broken = [], drifts = [], wood = [], woodSpots = [], holeParts = [], holeSpots = [], G = dropGroup, parts = [], dark = [];
   const gr = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), lambert('#dde2e8')); gr.position.set(0, 0, -60); G.add(gr); // snow, bright in the sun
   const pine = (x, z, s = 1) => {
     const h = rand(8, 13) * s; woodSpots.push(Math.random() < 0.5 ? spot(pick(['pine_a', 'pine_b']), x, 0, z, rand(0, 6), s * 1.05, h / 10.5, s * 1.05) : spot('fir', x, 0, z, rand(0, 6), s, h / 10, s));
@@ -2730,12 +2798,17 @@ function buildDrop() {
   }
   // the edge of town: stone houses (some hit by shells) and the church, where the aid station is
   const house = (x, z, w, d, h, ruined) => {
-    parts.push([tf(new THREE.BoxGeometry(w, h, d), x, h / 2, z), ruined ? '#6a645a' : '#7a7468']);
-    if (!ruined) { parts.push([tf(new THREE.CylinderGeometry(0.01, w * 0.72, 3, 4, 1).rotateY(Math.PI / 4).scale(1, 1, d / w), x, h + 1.5, z), '#5a3a30'], [tf(new THREE.CylinderGeometry(0.01, w * 0.74, 2.2, 4, 1).rotateY(Math.PI / 4).scale(1, 1, d / w), x, h + 1.95, z), '#eef1f4']); }
-    for (let k = -1; k <= 1; k++) dark.push(tf(new THREE.BoxGeometry(1, 1.3, 0.05), x + k * w * 0.3, h * 0.6, z - d / 2 - 0.03));
+    (ruined ? broken : parts).push([tf(new THREE.BoxGeometry(w, h, d), x, h / 2, z), ruined ? '#6a645a' : '#7a7468']);
+    if (!ruined) { roofs.push([tf(new THREE.CylinderGeometry(0.01, w * 0.72, 3, 4, 1).rotateY(Math.PI / 4).scale(1, 1, d / w), x, h + 1.5, z), '#5a3a30'], [tf(new THREE.CylinderGeometry(0.01, w * 0.74, 2.2, 4, 1).rotateY(Math.PI / 4).scale(1, 1, d / w), x, h + 1.95, z), '#eef1f4']); }
+    for (let k = -1; k <= 1; k++) wins.push(tf(new THREE.BoxGeometry(1, 1.3, 0.05), x + k * w * 0.3, h * 0.6, z - d / 2 - 0.03));
     cellsRect(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 1);
+    if (ruined) shells.push(spot('house_b_s', x, 0, z, 0, w / 8, h / 9, d / 8)); else for (const e of [-1, 1]) for (const y of [1.6, h - 1.6]) homes.push(windowSpot(x + e * w / 2, y, z, e > 0 ? 'e' : 'w', true));
+    if (!ruined) { roofSpots(homes, x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, { snow: true, corners: true, along: 'x', rise: 3.6 }); homes.push(spot('door_s', x, 0, z - d / 2, Math.PI)); }
+    if (!ruined) for (let k = -1; k <= 1; k++) { homes.push(windowSpot(x + k * w * 0.3, h - 1.7, z - d / 2, 'n', true)); if (k) homes.push(windowSpot(x + k * w * 0.3, 1.6, z - d / 2, 'n', true)); }
+    for (let k = 0; k < 5; k++) { const e = k % 4, t = rand(-0.4, 0.4); drifts.push(spot('mound_snow', e === 0 ? x - w / 2 : e === 1 ? x + w / 2 : x + t * w, -0.1, e < 2 ? z + t * d : z + (e === 2 ? -d / 2 : d / 2), rand(0, 6), rand(0.9, 1.7), rand(0.35, 0.7), rand(0.6, 1))); } // snow blown up against the walls
   };
   for (const [x, z, w, d, h, r] of [[-62, 34, 10, 8, 7, 0], [-46, 38, 9, 9, 6, 1], [-4, 40, 11, 8, 7, 0], [16, 36, 9, 8, 6, 0], [34, 40, 10, 9, 7, 1], [54, 35, 9, 8, 6, 0], [70, 40, 8, 8, 6, 0]]) house(x, z, w, d, h, r);
+  roofSpots(homes, -30, -20, 36.8, 52, 9, { snow: true, rise: 5, stack: false, along: 'z', corners: true }); for (const z of [40, 44, 48]) for (const e of [-1, 1]) homes.push(spot('win_s', -25 + e * 5, 4.8, z, e * Math.PI / 2, 1, 1.9)); homes.push(spot('door_s', -25, 0, 32, Math.PI, 1.4, 1.2)); for (const y of [13, 17]) homes.push(spot('win_s', -25, y, 32, Math.PI, 0.9, 1.3));
   // the church (the aid station): a nave and a square tower, with a red cross on a white sheet
   parts.push([tf(new THREE.BoxGeometry(10, 9, 16), -25, 4.5, 44), '#8a8478'], [tf(new THREE.BoxGeometry(5, 20, 5), -25, 10, 34.5), '#8a8478'], [tf(new THREE.ConeGeometry(3.8, 6, 4).rotateY(Math.PI / 4), -25, 23, 34.5), '#3e4a48']);
   parts.push([tf(new THREE.BoxGeometry(3.2, 3.2, 0.05), -25, 6, 31.95), '#f2f2ee'], [tf(new THREE.BoxGeometry(2.2, 0.6, 0.06), -25, 6, 31.9), '#b02020'], [tf(new THREE.BoxGeometry(0.6, 2.2, 0.06), -25, 6, 31.9), '#b02020']);
@@ -2766,6 +2839,10 @@ function buildDrop() {
   cellsRect(JEEP.x - 1, JEEP.x + 1, JEEP.z - 2, JEEP.z + 4, 1);
   G.add(new THREE.Mesh(mergeColored(parts), tColorMat), new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#16120e' })));
   const woodMesh = new THREE.Mesh(mergeColored(wood), tColorMat), holeMesh = new THREE.Mesh(mergeColored(holeParts), tColorMat); G.add(woodMesh, holeMesh); dress(woodMesh, 'bulge', woodSpots, { cell: 40 }); dress(holeMesh, 'bulge', holeSpots);
+  const roofMesh = new THREE.Mesh(mergeColored(roofs), tColorMat), winMesh = new THREE.Mesh(mergeGeos(wins), new THREE.MeshBasicMaterial({ color: '#16120e' })); G.add(roofMesh, winMesh);
+  dress([roofMesh, winMesh], 'village', homes, { cell: 60, tint: '#dcdce0' });
+  if (broken.length) { const m = new THREE.Mesh(mergeColored(broken), tColorMat); G.add(m); dress(m, 'stalingrad', shells, { cell: 60, tint: '#c8c4c0' }); }
+  { const host = new THREE.Mesh(TINY, lambert('#ffffff')); host.userData.painted = true; host.frustumCulled = false; G.add(host); dress(host, 'bulge', drifts, { cell: 60 }); }
 }
 function setMap(m) { // 'woods' (Part 1) or 'drop' (Part 2)
   if (m === mapMode) return;
@@ -3098,7 +3175,7 @@ const deW = (role, x, z, o = {}) => deS(role, x, z, { white: true, ...o });
 function buildXmas() {
   if (xmasBuilt) return; xmasBuilt = true;
   Object.assign(GRID, XMAS_GRID);
-  const wood = [], woodSpots = [], holeParts = [], holeSpots = [], G = xmasGroup, parts = [], dark = [];
+  const roofs = [], wins = [], homes = [], shells = [], broken = [], drifts = [], wood = [], woodSpots = [], holeParts = [], holeSpots = [], G = xmasGroup, parts = [], dark = [];
   const gr = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2), lambert('#dde2e8')); gr.position.set(0, 0, 0); G.add(gr);
   const pine = (x, z, s = 1) => {
     const h = rand(8, 13) * s; woodSpots.push(Math.random() < 0.5 ? spot(pick(['pine_a', 'pine_b']), x, 0, z, rand(0, 6), s * 1.05, h / 10.5, s * 1.05) : spot('fir', x, 0, z, rand(0, 6), s, h / 10, s));
@@ -3116,11 +3193,17 @@ function buildXmas() {
   // the village: stone farmhouses and barns along the street, with lanes between them out to the fields
   const house = (x, z, w, d, h, col, roof, burnt) => {
     parts.push([tf(new THREE.BoxGeometry(w, h, d), x, h / 2, z), col]);
-    if (!burnt) parts.push([tf(new THREE.CylinderGeometry(0.01, w * 0.72, 3, 4, 1).rotateY(Math.PI / 4).scale(1, 1, d / w), x, h + 1.5, z), roof], [tf(new THREE.CylinderGeometry(0.01, w * 0.74, 2.2, 4, 1).rotateY(Math.PI / 4).scale(1, 1, d / w), x, h + 1.95, z), '#eef1f4']);
+    if (!burnt) roofs.push([tf(new THREE.CylinderGeometry(0.01, w * 0.72, 3, 4, 1).rotateY(Math.PI / 4).scale(1, 1, d / w), x, h + 1.5, z), roof], [tf(new THREE.CylinderGeometry(0.01, w * 0.74, 2.2, 4, 1).rotateY(Math.PI / 4).scale(1, 1, d / w), x, h + 1.95, z), '#eef1f4']);
     const fz = z < 20 ? z + d / 2 + 0.03 : z - d / 2 - 0.03; // windows on the street side
-    for (let k = -1; k <= 1; k += 2) dark.push(tf(new THREE.BoxGeometry(1, 1.2, 0.05), x + k * w * 0.28, h * 0.62, fz));
-    dark.push(tf(new THREE.BoxGeometry(1.1, 2, 0.05), x, 1, fz));
+    for (let k = -1; k <= 1; k += 2) wins.push(tf(new THREE.BoxGeometry(1, 1.2, 0.05), x + k * w * 0.28, h * 0.62, fz));
+    wins.push(tf(new THREE.BoxGeometry(1.1, 2, 0.05), x, 1, fz));
     cellsRect(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 1);
+    { const f = z < 20 ? 's' : 'n', bk = z < 20 ? 'n' : 's', zf = z < 20 ? z + d / 2 : z - d / 2, zb = z < 20 ? z - d / 2 : z + d / 2;
+      roofSpots(homes, x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, { snow: true, corners: true, along: 'x', rise: 3.6 });
+      homes.push(spot('door_s', x, 0, zf, f === 's' ? 0 : Math.PI)); for (const k of [-1, 1]) homes.push(windowSpot(x + k * w * 0.3, 1.6, zf, f, true));
+      for (const k of [-1, 0, 1]) homes.push(windowSpot(x + k * w * 0.3, h - 1.6, zf, f, true), windowSpot(x + k * w * 0.3, h - 1.6, zb, bk, true));
+      for (const e of [-1, 1]) for (const y of [1.6, h - 1.6]) homes.push(windowSpot(x + e * w / 2, y, z + rand(-1, 1), e > 0 ? 'e' : 'w', true)); }
+    for (let k = 0; k < 5; k++) { const e = k % 4, t = rand(-0.4, 0.4); drifts.push(spot('mound_snow', e === 0 ? x - w / 2 : e === 1 ? x + w / 2 : x + t * w, -0.1, e < 2 ? z + t * d : z + (e === 2 ? -d / 2 : d / 2), rand(0, 6), rand(0.9, 1.7), rand(0.35, 0.7), rand(0.6, 1))); } // snow blown up against the walls
   };
   const NORTH = [[50, 10, 10, 9, 6], [36, 8, 9, 10, 5.5], [8, 9, 12, 9, 6.5], [-8, 10, 9, 9, 6], [-28, 9, 11, 9, 6], [-48, 10, 10, 9, 6]];
   const SOUTH = [[52, 31, 9, 9, 6], [36, 32, 11, 9, 6.5], [18, 31, 9, 8, 6], [-14, 32, 10, 9, 6], [-28, 31, 9, 8, 5.5], [-42, 32, 11, 9, 7]];
@@ -3159,6 +3242,10 @@ function buildXmas() {
   for (const dx of [-1.4, 0, 1.4]) parts.push([tf(new THREE.BoxGeometry(1.2, 0.4, 0.5), xmasMG.home.x + dx, 0.2, BLOCK_Z - 0.6), '#8a7a58'], [tf(new THREE.BoxGeometry(1.2, 0.4, 0.5), xmasMG.home.x + dx, 0.6, BLOCK_Z - 0.6), '#7a6c4e']);
   G.add(new THREE.Mesh(mergeColored(parts), tColorMat), new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#16120e' })));
   const woodMesh = new THREE.Mesh(mergeColored(wood), tColorMat), holeMesh = new THREE.Mesh(mergeColored(holeParts), tColorMat); G.add(woodMesh, holeMesh); dress(woodMesh, 'bulge', woodSpots, { cell: 40 }); dress(holeMesh, 'bulge', holeSpots);
+  const roofMesh = new THREE.Mesh(mergeColored(roofs), tColorMat), winMesh = new THREE.Mesh(mergeGeos(wins), new THREE.MeshBasicMaterial({ color: '#16120e' })); G.add(roofMesh, winMesh);
+  dress([roofMesh, winMesh], 'village', homes, { cell: 60, tint: '#dcdce0' });
+  if (broken.length) { const m = new THREE.Mesh(mergeColored(broken), tColorMat); G.add(m); dress(m, 'stalingrad', shells, { cell: 60, tint: '#c8c4c0' }); }
+  { const host = new THREE.Mesh(TINY, lambert('#ffffff')); host.userData.painted = true; host.frustumCulled = false; G.add(host); dress(host, 'bulge', drifts, { cell: 60 }); }
 }
 const xmasMG = makeMG(-6, BLOCK_Z - 1.4, 0); mgs.push(xmasMG); // the roadblock machine gun, facing south down the road
 
@@ -3197,7 +3284,7 @@ function dismount(t) { // the riders jump down and go for the village on foot
 }
 function killXTank(t, how) {
   t.state = 'dead'; dismount(t);
-  explosion(V(t.pos.x, 1.8, t.pos.z), 8); shake = Math.max(shake, 0.6); sndBoom(0.9, true);
+  slowMoment(); explosion(V(t.pos.x, 1.8, t.pos.z), 8); shake = Math.max(shake, 0.6); sndBoom(0.9, true);
   addGroundFire(t.pos.x, 2.2, t.pos.z, 1.6, fireLights[xtanks.indexOf(t) % 2]);
   for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - t.pos.x, s.pos.z - t.pos.z) < 4) killSoldier(s, how === 'player');
   if (how === 'player') { foot.score += CX.scoring.tank; foot.tanksKilled = (foot.tanksKilled || 0) + 1; }
@@ -3871,6 +3958,13 @@ function bakeFar(s) { // melt the man's body, arms, legs and rifle (standing pos
     if (g.attributes.color) col.push(...g.attributes.color.array); else for (let i = 0; i < g.attributes.position.count; i++) col.push(0.4, 0.4, 0.35);
   });
   s.g.position.copy(gp); s.g.rotation.copy(gr); [s.thighL, s.thighR, s.shinL, s.shinR].forEach((o, i) => { o.rotation.x = saved[i]; });
+  { const Q = 0.06, seen = new Set(), P = [], N = [], C = [], snap = v => Math.round(v / Q); // corners closer than 6 cm become one
+    for (let i = 0; i < pos.length; i += 9) {
+      const k = [0, 3, 6].map(j => snap(pos[i + j]) + ',' + snap(pos[i + j + 1]) + ',' + snap(pos[i + j + 2])); if (k[0] === k[1] || k[1] === k[2] || k[0] === k[2]) continue;
+      const id = k.slice().sort().join('|'); if (seen.has(id)) continue; seen.add(id);
+      for (let j = 0; j < 9; j++) { P.push(snap(pos[i + j]) * Q); N.push(nor[i + j]); C.push(col[i + j]); }
+    }
+    if (P.length > 900) { pos.length = nor.length = col.length = 0; for (let i = 0; i < P.length; i++) { pos.push(P[i]); nor.push(N[i]); col.push(C[i]); } } }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.userData.shared = true; farShapes.set(key, geo); return geo;
@@ -4008,7 +4102,7 @@ function drawFootOverlay() {
   drawStick();
 }
 function drawOverlay() {
-  g2.clearRect(0, 0, W, H);
+  g2.clearRect(0, 0, W, H); if (film.mode) return;
   if (phase === 'foot' || phase === 'footDead') drawFootOverlay();
 }
 function resize() {
@@ -4022,13 +4116,15 @@ addEventListener('resize', resize); resize();
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const real = Math.min(0.05, (now - last) / 1000), opening = updateFilm(real), dt = filmTime(real); last = now;
   pathBudget = COZY.pathsPerFrame;
-  if (phase === 'menu' || phase === 'end') updateMenuView(dt);
+  if (opening) { /* the opening shots: the mission hasn't started yet */ }
+  else if (film.mode === 'outro') { film.mt = mt; film.clock = dt; filmGame.live(dt); updateOutro(real); }
+  else if (phase === 'menu' || phase === 'end') updateMenuView(dt);
   else if (phase !== 'paused') {
     mt += dt; player.invuln -= dt; shake = Math.max(0, shake - dt * 2);
     flashScore *= Math.exp(-dt * 8); flashLight.intensity *= Math.exp(-dt * 9);
-    if (phase === 'foot') quality.update(dt); // (only judged while you're really playing)
+    if (phase === 'foot') quality.update(real); // (only judged while you're really playing)
     if (phase === 'foot') { updateFoot(dt); if (phase === 'foot') { updateSoldiers(dt); updateNades(dt); } }
     else if (phase === 'footDead') { updateFootDead(dt); updateSoldiers(dt); }
     if (phase === 'foot') updateGlideIn(dt); // (after the game has put the camera at your eyes)
@@ -4099,6 +4195,7 @@ function loadModels() {
 }
 /* the files this battle looks for, next to this page. Missing ones are simply skipped. */
 const MODEL_FILES = {
+  village: (G, root) => libFrom('village', root),                   // snow-covered roofs, shuttered windows, doors, chimneys
   stalingrad: (G, root) => libFrom('stalingrad', root),             // the broken walls in the Christmas village
   bulge: (G, root) => libFrom('bulge', root),                       // snowy pines, brush, foxholes, fences
   trooper_winter: G => { const set = p => ({ arm: G[p + 'arm'], fore: G[p + 'fore'], thigh: G[p + 'thigh'], shin: G[p + 'shin'] }); // GIs in winter coats, Germans in snow smocks
@@ -4108,6 +4205,143 @@ const MODEL_FILES = {
     hands = { L: G.hand_l, R: G.hand_r }; inHands(rifleView, rifleFlash, G.garand, [0, -0.1, -0.3], [0, -0.125, 0.1]); inHands(tommyView, tommyFlash, G.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]); },
 };
 loadModels();
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, lastSlow: -1e9, fov: 70, end: null, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+const flat = () => { const y = foot.yaw || 0; return [V(-Math.sin(y), 0, -Math.cos(y)), V(Math.cos(y), 0, -Math.sin(y))]; };
+const squadShot = () => { // the men nearest you, seen from just ahead of them
+  const [f, r] = flat(), near = soldiers.filter(s => !s.de && s.alive && s.role !== 'body').sort((a, b) => Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) - Math.hypot(b.pos.x - player.pos.x, b.pos.z - player.pos.z)).slice(0, 3);
+  const c = V(); for (const s of near) c.x += s.pos.x / near.length, c.z += s.pos.z / near.length; if (!near.length) c.copy(player.pos); c.y = groundY(c.x, c.z);
+  const at = (a, b, h) => c.clone().addScaledVector(f, a).addScaledVector(r, b).setY(c.y + h);
+  return { move: moveShot(at(4.4, 1.7, 1.55), at(3.7, 1.1, 1.5), at(-1, -0.2, 1.25)) }; };
+const boomAt = (x, y, z, s = 6) => { explosion(V(x, y, z), s); lightFlash(V(x, y + 1, z), 2.5); sndBoom(0.7, true); };
+const filmGame = {
+  hold() { film.mt = mt; }, release() { mt = film.mt; foot.trigger = false; for (const b of film.guests || []) scene.remove(b); film.guests = null; }, touch: () => setTouchMode(),
+  me(f) { const me = addSoldier(false, 'hold', player.pos.x, player.pos.z, { yaw: Math.atan2(f.x, f.z) }); animateSoldier(me, 0); },
+  live(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+    mt = film.mt + film.clock; updateSnow(dt);
+    updateFires(dt); updateHorizon(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); flashLight.intensity *= Math.exp(-dt * 9); screenFlash = Math.max(0, screenFlash - dt * 2); flashScore *= Math.exp(-dt * 8);
+  } };
+const FILM_PARTS = {
+  woods: { shots: () => { const h = HOLES[Math.floor(HOLES.length / 2)]; return [
+      { move: moveShot(V(9, 12, 46), V(6, 9.5, 36), V(0, 0, 4)) },
+      { move: moveShot(V(h[0] + 3.4, 1.5, h[1] + 3.2), V(h[0] + 2.6, 1.35, h[1] + 2.4), V(h[0] - 24, 1.2, h[1] - 8)), start: () => { shellHit(h[0] - 32, h[1] - 14, 'shell'); setTimeout(() => film.mode === 'intro' && shellHit(h[0] - 46, h[1] - 4, 'shell'), 600); } }, squadShot()]; },
+    orders: ['20 DECEMBER 1944', 'THE BOIS JACQUES, NEAR BASTOGNE', '', 'BRING THE PATROL HOME.', 'GET TO THE FOXHOLE LINE.', 'HOLD IT.'] },
+  drop: { shots: () => [
+      { move: moveShot(V(-34, 17, 26), V(-28, 14, 18), V(6, 0, -50)) },
+      { move: moveShot(V(21, 1.4, 22), V(17, 1.5, 24), V(34, 3.6, 40)) }, squadShot()],
+    orders: ['23 DECEMBER 1944', 'BASTOGNE, BELGIUM', '', 'THE SKY IS CLEAR AT LAST.', 'MARK THE DROP ZONE.', 'BRING IN THE AMMUNITION.'] },
+  xmas: { shots: () => [
+      { move: moveShot(V(70, 9, 21), V(61, 7.5, 20.5), V(2, 2, 20)) },
+      { move: moveShot(V(9.5, 1.6, -66), V(8.4, 1.5, -62), V(-34, 2, -84)) }, squadShot()],
+    orders: ['25 DECEMBER 1944, BEFORE DAWN', 'A VILLAGE WEST OF BASTOGNE', '', 'GERMAN TANKS HAVE BROKEN IN.', 'REACH THE COMMAND POST.', 'GET A BAZOOKA. STOP THEM.'] },
+};
+
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  campFresh(); start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; phase = film.back; filmGame.release(); if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = film.fov; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  if (ac) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; filmGame.live(dt);
+}
+function explosionFlash(m) { puff(glowPool, m, { life: 0.25, s0: 5, s1: 1.5, color: '#ffd27a' }); for (let k = 0; k < 9; k++) puff(smokePool, T1.copy(m).add(T2.set(rand(-1.4, 1.4), rand(-0.3, 1.2), rand(-2, 0.5))), { life: rand(1.6, 3), s0: 1.2, s1: 4.6, color: '#b9b6ac', op: 0.6, vy: 0.9, vx: rand(-1, 1), vz: -1.5 }); }
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = phase; phase = 'film'; film.fov = camera.fov; filmGame.hold(); handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = FILM_PARTS[film.part].night ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done, part) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0, end: FILM_PARTS[part] && FILM_PARTS[part].end ? FILM_PARTS[part].end() : null });
+  handsOff(true); film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  if (!film.end) filmGame.me(f); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  if (film.end) { film.end(1 - Math.pow(1 - u, 1.7)); if (u >= 1) endOutro(); return; } // (a part that ends indoors is seen from outside)
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; if (!glideIn.pending) handsOff(false); $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') filmGame.touch(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
+
 window.claude?.hot?.snapshot?.(() => ({}));
 window.claude?.hot?.ready?.(() => {});
 }

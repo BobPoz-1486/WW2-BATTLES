@@ -80,6 +80,29 @@ body.foot #msg{top:30%}
 .history{border-left:3px solid var(--red);padding-left:12px;font-size:15px}
 .small{font-size:13px;color:#cfc8ae}
 .hide{display:none!important}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film #hud,body.film #hurt{visibility:hidden}
+.diff{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
+.diff button{font:500 16px Oswald,sans-serif;min-height:44px;padding:6px 18px;border-radius:6px;border:2px solid var(--paper);background:transparent;color:var(--paper);cursor:pointer}
+.diff button[aria-pressed=true]{background:var(--paper);color:#1d2215}
+.diff button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.diff span{font:500 15px Oswald,sans-serif}
+#campLine{font-weight:700}
 /* ---------- Phone text layout: keep messages clear of the buttons and of each other ---------- */
 /* Landscape phones: the buttons fill the bottom right, so talk and tips go in the bottom left, the big prompt just under the crosshair */
 @media (orientation: landscape) {
@@ -126,6 +149,7 @@ body.foot #msg{top:30%}
   <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbSwap">SWAP</button>
 </div>
 <div id="fade"></div>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FIELD ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 
 <!-- Main menu / briefing -->
 <div id="menu" class="screen">
@@ -144,12 +168,14 @@ body.foot #msg{top:30%}
       <b>Weapons</b><span>Q switches between the PPSh submachine gun (fast, best up close) and the Mosin rifle (slow, deadly far away). Touch: SWAP</span>
       <b>Other</b><span>P or Esc = pause</span>
     </div>
+    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns">
       <button class="btn" id="startBtn">Part 1: The Seelow Heights</button>
       <button class="btn" id="part2Btn">Part 2: Into the City</button>
       <button class="btn" id="part3Btn">Part 3: The Reichstag</button>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
+    <p class="small hide" id="modelLine"></p>
     <p class="small">The last battle of the war in Europe</p>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
@@ -172,6 +198,7 @@ body.foot #msg{top:30%}
     <h2 id="endTitle"></h2>
     <p id="endText"></p>
     <div class="stats" id="endStats"></div>
+    <p class="small" id="campLine"></p>
     <p class="history" id="endHistory"></p>
     <p class="small" id="endNext"></p>
     <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn hide" id="nextBtn">Part 2</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
@@ -1052,7 +1079,135 @@ function softTexture() { // soft round dot used for smoke, fire, flashes and lig
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
+/* =====================================================================
+   PLAYERS, DIFFICULTY AND THE CAMPAIGN RECORD, shared by all six battles
+   and the front page (saved on this device only).
+   ===================================================================== */
+const DIFFS = { // hurt: how hard hits land · hit: how often the enemy hits you · aim: how near (m) a shot must pass to count · heal: how fast you recover
+  easy:   { name: 'Easy',   n: 0, hurt: 0.5,  hit: 0.6,  aim: 0.8,  heal: 1.7 },
+  normal: { name: 'Normal', n: 1, hurt: 1,    hit: 1,    aim: 0.42, heal: 1 },
+  hard:   { name: 'Hard',   n: 2, hurt: 1.35, hit: 1.25, aim: 0.42, heal: 0.7 },
+};
+const campGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, campSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
+let campPlayer = [0, 1, 2].includes(+campGet('ww2-player')) ? +campGet('ww2-player') : 0;
+const pk = k => campPlayer ? k + '-p' + (campPlayer + 1) : k; // each player's own save slot (player 1 keeps everything saved before)
+const campName = i => (campGet('ww2-name-' + i) || '').slice(0, 14) || 'Player ' + (i + 1);
+let DIFF = DIFFS[campGet(pk('ww2-difficulty'))] || DIFFS.normal;
+const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
+function campRead() { try { const p = JSON.parse(campGet(pk('ww2-progress')) || '{}'); return p && typeof p === 'object' && !Array.isArray(p) ? p : {}; } catch (e) { return {}; } }
+const camp = { deaths: 0 };
+const campFresh = () => { camp.deaths = 0; };
+const healthMedal = hp => camp.deaths ? 1 : hp >= 70 ? 3 : hp >= 35 ? 2 : 1; // for parts without a clock: gold = first try and in good health
+function campRecord(id, success, score, medal) { // called when a part ends
+  const line = document.getElementById('campLine'), P = campRead(), was = P[id] && typeof P[id] === 'object' ? P[id] : {};
+  if (!success) { camp.deaths++; if (line) line.textContent = `${campName(campPlayer)} · ${DIFF.name}` + (DIFF.n && camp.deaths > 1 ? ' · You can pick an easier level in the mission menu' : ''); return; }
+  P[id] = { done: true, medal: Math.max(+was.medal || 0, medal), score: Math.max(+was.score || 0, Math.round(score) || 0), diff: Math.max(was.done ? +was.diff || 0 : 0, DIFF.n) };
+  campSet(pk('ww2-progress'), JSON.stringify(P)); camp.deaths = 0;
+  if (line) line.textContent = `${MEDAL_NAMES[medal]} medal on ${DIFF.name} · saved to ${campName(campPlayer)}'s campaign`;
+}
+function setDiff(k) { if (!Object.prototype.hasOwnProperty.call(DIFFS, k)) return; DIFF = DIFFS[k]; campSet(pk('ww2-difficulty'), k); showDiff(); }
+function showDiff() { document.querySelectorAll('[data-diff]').forEach(b => b.setAttribute('aria-pressed', String(DIFFS[b.dataset.diff] === DIFF))); document.querySelectorAll('.who').forEach(e => { e.textContent = campName(campPlayer); }); }
+document.querySelectorAll('[data-diff]').forEach(b => { b.onclick = () => setDiff(b.dataset.diff); }); showDiff();
 const SOFT = softTexture();
+
+/* =====================================================================
+   SCENERY FROM MODEL FILES. The maps are built from simple shapes first.
+   When a .glb file turns up, its pieces take over in the same places, so
+   walls and cover stay exactly where they were. Near things are drawn in
+   full; far things use a simple version. Without the file, nothing changes.
+   ===================================================================== */
+const billowTexture = seed => { // a rolling cloud of smoke, for the smoke and fire puffs
+  let s = seed; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  for (let i = 0; i < 46; i++) {
+    const a = R() * 6.283, d = Math.sqrt(R()) * 36, r = 13 + R() * 14 * (1 - d / 60), x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, v = 150 + i * 2.2 | 0;
+    const q = g.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,.62)`); q.addColorStop(0.55, `rgba(${v},${v},${v},.42)`); q.addColorStop(1, `rgba(${v - 60},${v - 60},${v - 60},0)`);
+    g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  return new THREE.CanvasTexture(c);
+};
+const BILLOWS = [11, 207, 5003].map(billowTexture);
+const LIB = {}, libReady = {}, dressJobs = [], dressLods = [];
+const TINY = new THREE.BufferGeometry(); // an "empty" shape for the things that were replaced
+for (const k of ['position', 'normal', 'color']) TINY.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+TINY.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); TINY.userData.shared = true;
+const FAR_SHAPE = { bank: 'bank_far', mound: 'mound_far', bush: 'bush_far', crown: 'bush_far', pine_a: 'pine_far', pine_b: 'pine_far', fir: 'fir_far', block_a: 'block_far', block_b: 'block_far', house_a_s: 'house_far_s', house_b_s: 'house_far_s', win_a: 'win_far', win_b: 'win_far', win_c: 'win_far', win_s: 'win_far', win_t: 'win_far', win_r: 'win_rfar', win_q: 'win_rfar', spruce: 'spruce_far' };
+const FAR_FROM = { bush: 20, crown: 40, pine_a: 34, pine_b: 34, fir: 30, block_a: 70, block_b: 70, house_a_s: 55, house_b_s: 55, rubble: 70, rubble_s: 70, litter: 45, foxhole: 60, hedgehog: 130, stake: 110, post: 60, fence: 80, tuft: 30, bank: 26, mound: 36, mound_sand: 110, mound_snow: 90, mound_ruin: 80, mound_ruin_s: 80, brush: 70, win_a: 34, win_b: 34, win_c: 34, win_s: 34, win_t: 34, win_r: 45, win_q: 45, spruce: 34, dead_tree: 120, quoin: 90 }; // metres (things with no simple version just stop being drawn)
+function libFrom(set, root) { // keep each named piece: its shapes and plain materials that match the game
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material; if (m.map) { m.map.encoding = THREE.LinearEncoding; m.map.anisotropy = 4; }
+    o.geometry.userData.shared = true;
+    const k = o.name.split('__')[0]; (LIB[k] = LIB[k] || []).push({ geo: o.geometry, mat: new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }) });
+  });
+  libReady[set] = true; for (const j of dressJobs) dressNow(j);
+}
+const spot = (n, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => ({ n, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz)) });
+function dress(old, set, list, o = {}) { const j = { old, set, list, o, done: false }; dressJobs.push(j); dressNow(j); } // 'old' (one shape or several) is replaced by the pieces in 'list'
+function dressInstanced(old, set, n, o = {}) { // same places, sizes and turns as before
+  const list = [], S = o.scale ? new THREE.Matrix4().makeScale(...o.scale) : null;
+  for (let i = 0; i < old.count; i++) { const m = new THREE.Matrix4(); old.getMatrixAt(i, m); if (S) m.multiply(S); list.push({ n: Array.isArray(n) ? n[i % n.length] : n, m }); }
+  if (!o.within) return dress(old, set, list, o);
+  // only the ones near the ways you walk are swapped; the thousands far off stay as they are, drawn in one go
+  const near = [], p = new THREE.Vector3(); list.forEach((s, i) => { p.setFromMatrixPosition(s.m); if (o.within(p.x, p.z)) near.push(i); });
+  const host = new THREE.Mesh(TINY, new THREE.MeshLambertMaterial()); host.userData.painted = true; host.frustumCulled = false; (old.parent || scene).add(host);
+  dressJobs.push({ set, done: false, prop: true, run() { const zero = new THREE.Matrix4().makeScale(0, 0, 0); for (const i of near) old.setMatrixAt(i, zero); old.instanceMatrix.needsUpdate = true; } });
+  dressNow(dressJobs[dressJobs.length - 1]); dress(host, set, near.map(i => list[i]), o);
+}
+function dressNow(j) {
+  if (j.done || !libReady[j.set]) return; j.done = true;
+  const olds = Array.isArray(j.old) ? j.old : [j.old], host = olds[0], cell = j.o.cell || 32, groups = new Map(), p = new THREE.Vector3(), col = new THREE.Color(), tint = new THREE.Color(j.o.tint || '#ffffff');
+  for (const m of olds) { if (m.isInstancedMesh) m.count = 0; m.geometry = TINY; m.userData.painted = true; }
+  for (const s of j.list) {
+    if (!LIB[s.n]) continue; p.setFromMatrixPosition(s.m);
+    const k = s.n + ':' + Math.floor(p.x / cell) + ':' + Math.floor(p.z / cell); (groups.get(k) || groups.set(k, []).get(k)).push(s);
+  }
+  for (const list of groups.values()) {
+    const n = list[0].n, b = new THREE.Box3(); for (const s of list) b.expandByPoint(p.setFromMatrixPosition(s.m));
+    const c = b.getCenter(new THREE.Vector3()), make = name => LIB[name].map(({ geo, mat }) => {
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      const g = new THREE.BufferGeometry(); for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); if (geo.index) g.setIndex(geo.index); g.userData.shared = true;
+      const im = new THREE.InstancedMesh(g, mat, list.length); let r = 0;
+      list.forEach((s, i) => {
+        im.setMatrixAt(i, s.m); r = Math.max(r, p.setFromMatrixPosition(s.m).distanceTo(c) + (geo.boundingSphere.radius + geo.boundingSphere.center.length()) * s.m.getMaxScaleOnAxis());
+        const v = 1 + Math.sin(i * 12.9898 + c.x) * (j.o.vary ?? 0.1); im.setColorAt(i, col.copy(tint).multiplyScalar(v));
+      });
+      g.boundingSphere = new THREE.Sphere(c, r); im.userData.painted = true; host.add(im); return im;
+    });
+    const near = make(n), far = FAR_SHAPE[n] && LIB[FAR_SHAPE[n]] ? make(FAR_SHAPE[n]) : [];
+    if (FAR_FROM[n]) dressLods.push({ c, near, far, d: FAR_FROM[n] + cell * 0.5, on: null });
+  }
+  dressTick = 0;
+}
+let dressTick = 0;
+function dressLod(r, s, cam) { // now and then: which patches are near enough to draw in full?
+  if (dressTick-- > 0) return; dressTick = 10;
+  const x = cam.position.x, z = cam.position.z, k = 60 / Math.max(20, cam.fov || 60); // (looking through a sight brings things closer)
+  for (const L of dressLods) { const on = (L.sky && cam.position.y > 70) || Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
+}
+function swapProp(holder, set, n, o = {}) { // one single object (a boat, a gun): its shapes give way to the model
+  dressJobs.push({ set, done: false, prop: true, run() { const olds = o.only || holder.children.slice(); if (holder.isMesh) { holder.geometry = TINY; holder.userData.painted = true; } for (const c of olds) c.visible = false; for (const { geo, mat } of LIB[n]) { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; if (o.nocull) m.frustumCulled = false; holder.add(m); } if (o.then) o.then(); } });
+  const j = dressJobs[dressJobs.length - 1]; if (libReady[set]) { j.done = true; j.run(); }
+}
+{ const plain = dressNow; dressNow = j => { if (!j.prop) return plain(j); if (!j.done && libReady[j.set]) { j.done = true; j.run(); } }; }
+const TALL_SPOTS = { // what the hidden-route walls turn into: [file, pieces for one step of wall]
+  hedge: ['hedgerow', (x, y, z, yaw) => { const r = () => rand(-0.25, 0.25); return [spot('bank', x, y + 0.5, z, yaw, 2.5, 1.25, 2.1), spot('bush', x + r(), y + 1.5, z + r(), rand(0, 6), rand(1.2, 1.45)), spot('bush', x + r(), y + 2.4, z + r(), rand(0, 6), rand(0.95, 1.25)), ...(Math.random() < 0.6 ? [spot('tuft', x + rand(-1.4, 1.4), y, z + rand(-1.4, 1.4), rand(0, 3), rand(0.8, 1.3))] : [])]; }],
+  bank: ['omaha', (x, y, z, yaw) => [spot('dune', x, y - 0.1, z, yaw + rand(-0.4, 0.4), rand(1, 1.15), rand(0.95, 1.1), rand(1, 1.15))]],
+  ruin: ['stalingrad', (x, y, z, yaw, snow) => { const s = snow ? '_s' : '', n = Math.random(); return [spot(n < 0.4 ? 'wall_w' + s : n < 0.75 || snow ? 'wall_a' + s : 'wall_b', x, y, z, yaw + (Math.random() < 0.5 ? Math.PI : 0), 1.02, rand(0.8, 1.22), 1)]; }],
+  pines: ['bulge', (x, y, z) => [spot('fir', x + rand(-0.3, 0.3), y - 0.1, z + rand(-0.3, 0.3), rand(0, 6), rand(0.62, 0.9)), spot('brush', x + rand(-0.4, 0.4), y, z + rand(-0.4, 0.4), rand(0, 6), rand(0.7, 0.95))]],
+};
+
+// houses from the village file: tiled roofs, shuttered windows, doors, chimneys and corner stones, set on the plain walls that are already there
+const windowSpot = (x, y, z, face, snow) => spot(pick(snow ? ['win_s', 'win_t'] : ['win_a', 'win_a', 'win_b', 'win_c']), x, y, z, { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[face]);
+function roofSpots(list, x0, x1, z0, z1, h, o = {}) { // a pitched roof over the rectangle, its ridge along the longer side
+  const w = x1 - x0, d = z1 - z0, long = o.along ? o.along === 'x' : w >= d, L = (long ? w : d) + 0.5, half = (long ? d : w) / 2, hd = half + 0.35, rise = o.rise || Math.min(4.2, hd * 0.9), n = Math.max(1, Math.round(L / 1.6)), s = L / n, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = long ? 0 : Math.PI / 2, t = o.snow ? '_s' : '';
+  const put = (name, u, y, ...k) => list.push(spot(name, long ? cx + u : cx, y, long ? cz : cz + u, ry, ...k));
+  for (let i = 0; i < n; i++) put('roof' + t, -L / 2 + (i + 0.5) * s, h, s, rise, hd);
+  for (const e of [-1, 1]) put('gable', e * ((long ? w : d) / 2 - 0.15), h, 1, rise, half);
+  if (o.stack !== false) put('chimney' + t, (Math.random() < 0.5 ? -1 : 1) * (L / 2 - 1.3), h + rise * 0.72);
+  if (o.corners) for (const x of [x0, x1]) for (const z of [z0, z1]) list.push(spot('quoin', x, 0, z, 0, 1, h / 3.5, 1));
+}
+
 const lambert = c => new THREE.MeshLambertMaterial({ color: c });
 const box = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
 // a glowing dot that stays the same size on screen however far away it is
@@ -1101,7 +1256,7 @@ fireLights.forEach(l => scene.add(l));
 function makePool(n, additive) {
   const list = [];
   for (let i = 0; i < n; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, transparent: true, depthWrite: false,
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: BILLOWS[i % 3], rotation: i * 1.7, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: !additive }));
     sp.visible = false; scene.add(sp);
     list.push({ sp, vel: V(), life: 0, max: 1, s0: 1, s1: 1, op: 1, grav: 0 });
@@ -1389,15 +1544,16 @@ function polyDist(pts, x, z) { // how far from a line of points, and how far alo
   }
   return { d: best, at, end };
 }
+const MOUND = o => ['stalingrad', 'mound_ruin']; // [file, piece] for the earth banks
 function routeKit(group, o = {}) {
   const cs = GRID.cs, low = o.low || 3, keep = o.keep || [], yAt = o.y || (() => 0), snow = o.snow, earth = o.earth || '#4a3e2e', grass = o.grass || '#2f3b22', stone = o.stone || '#6a635a';
-  const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallParts = [], cells = [], floor = new Set();
+  const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallBy = {}, tallSpots = {}, mounds = [], moundSpots = [], cells = [], floor = new Set();
   const idx = (x, z) => { const i = Math.floor((x - GRID.x0) / cs), j = Math.floor((z - GRID.z0) / cs); return i < 0 || j < 0 || i >= GRID.nx || j >= GRID.nz ? -1 : j * GRID.nx + i; };
   const cx = k => GRID.x0 + (k % GRID.nx + 0.5) * cs, cz = k => GRID.z0 + (Math.floor(k / GRID.nx) + 0.5) * cs;
   const near = (x, z, r) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < (kr || r));
   const mark = (k, v) => { if (k < 0 || floor.has(k) || GRID.a[k]) return false; GRID.a[k] = v; cells.push([k, v]); return true; };
   const dome = (r, h) => new THREE.SphereGeometry(1, 6, 2, rand(0, 6), Math.PI * 2, 0, Math.PI / 2).scale(r, h, r); // half a rough ball: cheap to draw
-  const mound = (x, z, h, r) => { const px = x + rand(-0.12, 0.12), pz = z + rand(-0.12, 0.12), y = yAt(x, z) - 0.05; parts.push([tf(dome(r, h), px, y, pz), pick([earth, earth, earth2])]); if (snow) parts.push([tf(new THREE.ConeGeometry(r * 0.8, h * 0.45, 5, 1, true), px, y + h * 0.86, pz), '#dfe3e8']); };
+  const mound = (x, z, h, r) => { const px = x + rand(-0.12, 0.12), pz = z + rand(-0.12, 0.12), y = yAt(x, z) - 0.05; mounds.push([tf(dome(r, h), px, y, pz), pick([earth, earth, earth2])]); moundSpots.push(spot(MOUND(o)[1], px, y, pz, rand(0, 6), r * 1.06, h * 1.04, r * 1.06)); if (snow) mounds.push([tf(new THREE.ConeGeometry(r * 0.8, h * 0.45, 5, 1, true), px, y + h * 0.86, pz), '#dfe3e8']); };
   const api = {
     trench(pts) { trenches.push(pts); return api; },                       // a zigzag trench: earth banked up on both sides, with ways out
     hole(x, z, face = -1) { holes.push([x, z, face]); return api; },       // a foxhole; face -1 = the bank is to the north (-z), 1 = to the south
@@ -1421,11 +1577,13 @@ function routeKit(group, o = {}) {
         for (const [dx, dz] of [[-1, f], [0, f], [1, f], [-1, 0], [1, 0]]) { const k = idx(x + dx * cs, z + dz * cs); if (k >= 0 && !near(cx(k), cz(k), 1.2) && mark(k, low)) mound(cx(k), cz(k), 0.95, cs === 1 ? 0.78 : 1.25); }
       }
       for (const [kind, pts] of walls) for (let i = 0; i < pts.length - 1; i++) {
+        const tallParts = tallBy[kind] = tallBy[kind] || [], spots = tallSpots[kind] = tallSpots[kind] || [];
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, yaw = Math.atan2(ux, uz);
         for (let d = 0; d <= len; d += 0.45) for (const w of kind === 'ruin' ? [0] : [-0.45, 0.45]) { const x = ax + ux * d - uz * w, z = az + uz * d + ux * w; if (!near(x, z, 1.8)) mark(idx(x, z), 1); }
         const step = kind === 'ruin' ? 2 : 1.5;
         for (let d = step / 2; d < len; d += step) {
           const x = ax + ux * d, z = az + uz * d, y = yAt(x, z); if (near(x, z, 1.8)) continue;
+          spots.push(...TALL_SPOTS[kind][1](x, y, z, yaw, snow));
           if (kind === 'ruin') { // a jagged bit of house wall, some with an empty window
             const h = rand(2.3, 4.4), c = pick([stone, stone, '#5b544c']);
             if (h > 3.5 && Math.random() < 0.5) tallParts.push([tf(new THREE.BoxGeometry(0.75, 1.9, 2.04), x, y + 0.95, z, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 1.9, 0.6), x - ux * 0.72, y + 1.9 + (h - 1.9) / 2, z - uz * 0.72, 0, yaw, 0), c], [tf(new THREE.BoxGeometry(0.75, h - 3, 2.04), x, y + 3 + (h - 3) / 2, z, 0, yaw, 0), c]);
@@ -1444,7 +1602,7 @@ function routeKit(group, o = {}) {
         }
       }
       const solid = list => { const m = new THREE.Mesh(mergeColored(list), tColorMat); group.add(m); return m; };
-      if (parts.length) api.lowMesh = solid(parts); if (tallParts.length) api.tallMesh = solid(tallParts);
+      if (parts.length) api.lowMesh = solid(parts); if (mounds.length) dress(solid(mounds), MOUND(o)[0], moundSpots, { tint: o.tallTint }); if (walls.length) { api.tallMesh = new THREE.Group(); group.add(api.tallMesh); for (const kind in tallBy) if (tallBy[kind].length) { const m = new THREE.Mesh(mergeColored(tallBy[kind]), tColorMat); api.tallMesh.add(m); dress(m, TALL_SPOTS[kind][0], tallSpots[kind], { tint: o.tallTint }); } }
       return api;
     },
     flatten(on) { // shelled flat (or standing again): the tall walls become knee-high rubble you can shoot over
@@ -1538,6 +1696,8 @@ function cellsRect(x0, x1, z0, z1, v) { // mark whole 1 m squares (whole-number 
 }
 
 /* ---------- The ground: a detailed piece along your route, and a plain one out to the horizon ---------- */
+const wreckAt = (group, x, y, z, ry, box) => { dress(box, 'village', [spot('wreck', x, y, z, ry)]); group.add(box); };
+const armorJobs = []; // what to do when the tank and gun shapes arrive
 const cityObjs = {}; // things the mission changes later
 {
   const colorAt = (x, z, y) => { // mud on the valley floor, grass on the slope, dark wet earth in the holes
@@ -1584,7 +1744,7 @@ const cityObjs = {}; // things the mission changes later
 
 /* ---------- The valley: barbed wire, a burnt-out T-34 stuck in the mud, the ruined farm ---------- */
 {
-  const junk = [], wire = [], walls = [], dark = [];
+  const junk = [], wire = [], walls = [], dark = [], bricks = [];
   // barbed wire on crossed stakes, in broken lines (you go through the gaps)
   for (const [z, gaps] of [[-8, [[-31, -27], [-6, -1], [17, 22], [36, 40]]], [-46, [[-27, -22], [-12, -7], [2, 7], [30, 35]]], [-104, [[-26, -21], [-4, 2], [16, 22], [34, 38]]]]) {
     let x = -45;
@@ -1597,7 +1757,7 @@ const cityObjs = {}; // things the mission changes later
   // the burnt-out T-34, nose down in a shell hole
   const t34 = mergeColored([[tf(new THREE.BoxGeometry(3, 1.1, 6), 0, 0.9, 0), '#2a2c24'], [tf(new THREE.CylinderGeometry(1.0, 1.2, 0.8, 8), 0, 1.85, 0.3), '#25271f'], [tf(new THREE.CylinderGeometry(0.08, 0.09, 3, 6).rotateX(Math.PI / 2), 0.2, 1.9, 2.4), '#1c1c18'],
     ...[-1, 1].map(s => [tf(new THREE.BoxGeometry(0.55, 0.9, 6.2), s * 1.55, 0.45, 0), '#161613'])]);
-  const tm = new THREE.Mesh(t34, tColorMat); tm.position.set(-11, -0.5, -32); tm.rotation.set(0.18, 0.6, 0.08); scene.add(tm);
+  const tm = new THREE.Mesh(t34, tColorMat); tm.position.set(-11, -0.5, -32); tm.rotation.set(0.18, 0.6, 0.08); scene.add(tm); armorJobs.push(G => { tm.visible = false; const g = new THREE.Group(), h = new THREE.Mesh(G.t34_hull, burntT34), t = new THREE.Mesh(G.t34_turret, burntT34); t.position.set(0.1, 1.8, 0.2); t.rotation.set(0.1, 0.9, 0.1); for (const m of [h, t]) m.userData.painted = true; g.add(h, t); g.position.copy(tm.position); g.rotation.copy(tm.rotation); scene.add(g); volgaMapObjs.push(g); g.visible = mapMode === 'city'; });
   cellsRect(-14, -8, -36, -28, 1);
   // a shot-down German plane's tail and a broken cart: cover in the open
   junk.push([tf(new THREE.BoxGeometry(0.15, 2.4, 2.2), 31, 1, -24, 0.3, 0.4, 0.2), '#3a3e36'], [tf(new THREE.BoxGeometry(3.4, 0.15, 1.2), 31, 0.4, -24.6, 0.2, 0.4, 0.1), '#3a3e36']);
@@ -1607,6 +1767,7 @@ const cityObjs = {}; // things the mission changes later
   }
   // the farm: broken brick walls, a fallen roof, the barn
   const F = FARM, wallSeg = (x0, z0, x1, z1, h) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2.5));
+    { const m = Math.max(1, Math.round(L / 2)), a = Math.atan2(x1 - x0, z1 - z0); for (let k = 0; k < m; k++) { const t = (k + 0.5) / m; bricks.push(spot(pick(['wall_a', 'wall_b', 'wall_w']), x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t, a, 0.8, h / 3.4 * rand(0.75, 1.1), L / m / 2)); } }
     for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, hh = h * rand(0.45, 1); walls.push(tf(new THREE.BoxGeometry(L / n + 0.05, hh, 0.5), x0 + (x1 - x0) * t, hh / 2, z0 + (z1 - z0) * t, 0, -Math.atan2(z1 - z0, x1 - x0), 0)); } };
   wallSeg(F.x0, F.z1, 12, F.z1, 4.5); wallSeg(17, F.z1, F.x1, F.z1, 5); cellsRect(F.x0, 12, F.z1 - 0.5, F.z1 + 0.5, 1); cellsRect(17, F.x1, F.z1 - 0.5, F.z1 + 0.5, 1);   // front wall, a big gap in the middle
   wallSeg(F.x0, F.z0, F.x0, -80, 4); wallSeg(F.x0, -74, F.x0, F.z1, 4); cellsRect(F.x0 - 0.5, F.x0 + 0.5, F.z0, -80, 1); cellsRect(F.x0 - 0.5, F.x0 + 0.5, -74, F.z1, 1);  // left wall, a doorway (your way in from the ditch side)
@@ -1614,6 +1775,7 @@ const cityObjs = {}; // things the mission changes later
   wallSeg(F.x0, F.z0, 15, F.z0, 3.5); wallSeg(21, F.z0, F.x1, F.z0, 3.5); cellsRect(F.x0, 15, F.z0 - 0.5, F.z0 + 0.5, 1); cellsRect(21, F.x1, F.z0 - 0.5, F.z0 + 0.5, 1);
   for (let x = F.x0 + 3; x < F.x1 - 1; x += 4) dark.push(tf(new THREE.BoxGeometry(1.1, 1.3, 0.1), x, 2.4, F.z1 + 0.27));
   walls.push(tf(new THREE.BoxGeometry(9, 0.3, 6), 22, 1.4, -80, 0.35, 0.2, 0.25)); // the fallen roof
+  for (let k = 0; k < 9; k++) bricks.push(spot(k % 3 ? 'litter' : 'rubble', rand(F.x0 + 2, F.x1 - 2), 0, rand(F.z0 + 2, F.z1 - 2), rand(0, 6), 0.8));
   for (let k = 0; k < 10; k++) junk.push([tf(new THREE.BoxGeometry(rand(0.4, 1.4), rand(0.2, 0.6), rand(0.3, 1)), rand(F.x0 + 1, F.x1 - 1), 0.15, rand(F.z0 + 1, F.z1 - 1), 0, rand(0, 3), 0), '#5a4434']);
   // sandbags around the farm machine gun, in the gap of the front wall
   const bags = [];
@@ -1624,14 +1786,14 @@ const cityObjs = {}; // things the mission changes later
   br.push(tf(new THREE.BoxGeometry(BRIDGE.x1 - BRIDGE.x0, 0.2, CANAL_W + 1.5), (BRIDGE.x0 + BRIDGE.x1) / 2, 0.25, CANAL_Z));
   for (const z of [CANAL_Z - 3, CANAL_Z + 3]) for (const x of [BRIDGE.x0 + 0.3, BRIDGE.x1 - 0.3]) br.push(tf(new THREE.BoxGeometry(0.25, 3, 0.25), x, -1.2, z));
   br.push(tf(new THREE.BoxGeometry(0.1, 0.1, CANAL_W * 0.6), BRIDGE.x1 - 0.2, 1.2, CANAL_Z + 1.5), tf(new THREE.BoxGeometry(0.1, 1, 0.1), BRIDGE.x1 - 0.2, 0.7, CANAL_Z - 1.4), tf(new THREE.BoxGeometry(0.1, 1, 0.1), BRIDGE.x1 - 0.2, 0.7, CANAL_Z + 4.4));
-  scene.add(new THREE.Mesh(mergeColored(junk), tColorMat), new THREE.Mesh(mergeGeos(wire), lambert('#3a3630')), new THREE.Mesh(mergeGeos(walls), lambert('#6a4e3e')),
-    new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#0d0b0a' })), new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')), new THREE.Mesh(mergeGeos(br), lambert('#4e4030')));
+  const farmMesh = new THREE.Mesh(mergeGeos(walls), lambert('#6a4e3e')), farmDark = new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#0d0b0a' })); dress([farmMesh, farmDark], 'stalingrad', bricks, { tint: '#b0a294' });
+  scene.add(new THREE.Mesh(mergeColored(junk), tColorMat), new THREE.Mesh(mergeGeos(wire), lambert('#3a3630')), farmMesh, farmDark, new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')), new THREE.Mesh(mergeGeos(br), lambert('#4e4030')));
 }
 
 /* ---------- The slope: a sunken road up the heights, and a gully on the right ---------- */
 const roadX = z => z > -150 ? 0 : z > -190 ? -4 * smooth01((-150 - z) / 40) : -4 + 4 * smooth01((-190 - z) / 34); // the road winds a little
 {
-  const earth = [], bags = [], trees = [];
+  const earth = [], bags = [], trees = [], banksides = [], banks = [], spruces = [];
   const gully = z => z < -160 && z > TOP_Z - 2; // the gully on the right, joined to the road at the bottom and the top
   for (let z = SLOPE_Z0 + 4; z > TOP_Z - 2; z -= 2) {
     const cx = roadX(z), hw = 4.5, y = slopeY(z), low = z >= -160; // (low down, the road opens to the right, toward the gully)
@@ -1640,12 +1802,14 @@ const roadX = z => z > -150 ? 0 : z > -190 ? -4 * smooth01((-150 - z) / 40) : -4
     else cellsRect(low ? 20 : cx + hw, 60, z - 2, z, 1);
     for (const s of [-1, 1]) { // the banks: steep crumbly earth, and the open slope behind them
       const h = rand(3.5, 5.5), edge = s > 0 && low ? 20 : cx + s * hw;
-      earth.push(tf(new THREE.BoxGeometry(6, h, 2.4), edge + s * 2.6, y + h / 2 - 0.6, z - 1, 0, 0, s * -0.3));
+      banks.push(spot('mound_ruin', edge + s * 3, y - 1, z - 1, rand(0, 6), rand(3.5, 4), h + 0.9, rand(2.2, 2.9)));
+      banksides.push(tf(new THREE.BoxGeometry(6, h, 2.4), edge + s * 2.6, y + h / 2 - 0.6, z - 1, 0, 0, s * -0.3));
     }
-    if (gully(z)) { const h = rand(3, 4.5); earth.push(tf(new THREE.BoxGeometry(3, h, 2.4), 21.5, y + h / 2 - 0.5, z - 1, 0, 0, -0.3)); }
+    if (gully(z)) { const h = rand(3, 4.5); banks.push(spot('mound_ruin', 22.6, y - 0.9, z - 1, rand(0, 6), 2.8, h + 0.8, 2.5)); banksides.push(tf(new THREE.BoxGeometry(3, h, 2.4), 21.5, y + h / 2 - 0.5, z - 1, 0, 0, -0.3)); }
   }
   // pines on the slope either side (the heights were wooded in places)
   for (let k = 0; k < 70; k++) { const x = (Math.random() < 0.5 ? -1 : 1) * rand(12, 70), z = rand(SLOPE_Z0, -300); if (x > 8 && x < 26 && z > TOP_Z) continue; const y = landY(x, z), h = rand(7, 12);
+    spruces.push(Math.random() < 0.68 ? spot('spruce', x, y - 0.2, z, rand(0, 6), h / 10) : spot('dead_tree', x, y - 0.2, z, rand(0, 6), 1, h / 10, 1));
     trees.push([tf(new THREE.CylinderGeometry(0.15, 0.22, h * 0.5, 5), x, y + h * 0.25, z), '#3a2c20'], [tf(new THREE.ConeGeometry(rand(1.6, 2.4), h * 0.75, 6), x, y + h * 0.62, z), '#1e2a1c']);
     if (Math.random() < 0.3) trees.pop(); } // (some are only shattered trunks)
   // timber and an overturned cart in the road to hide behind
@@ -1653,8 +1817,10 @@ const roadX = z => z > -150 ? 0 : z > -190 ? -4 * smooth01((-150 - z) / 40) : -4
   // sandbags round the machine gun at the top of the road
   for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI, bx = RIDGE_NEST.x + Math.cos(a) * 2.4, bz = RIDGE_NEST.z + Math.sin(a) * 2.4;
     for (const y of [0.22, 0.64]) bags.push(tf(new THREE.BoxGeometry(0.95, 0.42, 0.55), bx, HEIGHTS + y, bz, 0, Math.PI / 2 - a, 0)); cellsRect(bx - 0.4, bx + 0.4, bz - 0.4, bz + 0.4, 3); }
-  scene.add(new THREE.Mesh(mergeGeos(earth), new THREE.MeshLambertMaterial({ color: '#3d3528', flatShading: true })), new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')),
-    new THREE.Mesh(mergeColored(trees), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  const bankMesh = new THREE.Mesh(mergeGeos(banksides), new THREE.MeshLambertMaterial({ color: '#3d3528', flatShading: true })), treeMesh = new THREE.Mesh(mergeColored(trees), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  for (const [x, z] of [[-34, -20], [30, -8], [38, -48], [-38, -78], [2, -74], [-33, -104], [31, -100], [-3, 6], [-41, 8], [42, -92]]) spruces.push(spot('dead_tree', x, -0.3, z, x, rand(0.8, 1.1), rand(0.5, 1), rand(0.8, 1.1))); // shell-torn trunks in the valley
+  dress(bankMesh, 'stalingrad', banks, { tint: '#a89a86', cell: 60 }); dress(treeMesh, 'village', spruces, { tint: '#b4b8ae', cell: 40 });
+  scene.add(bankMesh, treeMesh, new THREE.Mesh(mergeGeos(earth), new THREE.MeshLambertMaterial({ color: '#3d3528', flatShading: true })), new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')));
 }
 
 /* ---------- On top: the German trenches, a dugout, and the 88 mm gun ---------- */
@@ -1696,6 +1862,7 @@ const gun88 = { g: new THREE.Group(), barrel: new THREE.Group(), alive: true, t:
   gun88.barrel.add(new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.1, 0.14, 6.2, 8).rotateX(Math.PI / 2), 0, 0, 3.0), '#4a4d40'], [tf(new THREE.CylinderGeometry(0.17, 0.17, 0.5, 8).rotateX(Math.PI / 2), 0, 0, 6.1), '#3a3c32'], [tf(new THREE.BoxGeometry(0.5, 0.5, 1.6), 0, 0, -0.4), '#3e4136']]), tColorMat));
   gun88.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#ffd090', depthWrite: false, blending: THREE.AdditiveBlending, transparent: true, opacity: 0 }));
   gun88.flash.scale.set(6, 6, 1); gun88.flash.position.set(0, 0, 6.8); gun88.barrel.add(gun88.flash);
+  armorJobs.push(G => { for (const [h, g] of [[gun88.g, G.flak_base], [top, G.flak_top], [gun88.barrel, G.flak_barrel]]) { const old = h.children.find(c => c.isMesh); old.geometry = g; old.userData.painted = true; } });
   gun88.g.position.set(GUN88.x, HEIGHTS, GUN88.z); gun88.barrel.rotation.x = -0.05; scene.add(gun88.g);
   gun88.wreck = new THREE.Mesh(mergeColored([[tf(new THREE.BoxGeometry(5, 0.5, 4), 0, 0.3, 0, 0.1, 0.4, 0.15), '#1e1d1a'], [tf(new THREE.CylinderGeometry(0.1, 0.14, 5, 8).rotateX(Math.PI / 2), 1, 0.6, 1.5, 0.3, 0.7, 0.2), '#1a1916']]), tColorMat);
   gun88.wreck.position.copy(gun88.g.position); gun88.wreck.visible = false; scene.add(gun88.wreck);
@@ -1720,7 +1887,7 @@ scene.add(new THREE.AmbientLight('#4a3a34', 0.2));
 
 
 {
-  const K = routeKit(scene, { y: landY, earth: '#3a3124', grass: '#3c3a28', keep: [[6, TRENCH_Z, 4], [FARM_NEST.x, FARM_NEST.z, 5], [-24.5, 10, 3], [18.7, -108, 5], [-24.5, -108, 5], [6, -97, 4], [-11, -32, 5]] });
+  const K = routeKit(scene, { tallTint: '#7d6e5a', y: landY, earth: '#3a3124', grass: '#3c3a28', keep: [[6, TRENCH_Z, 4], [FARM_NEST.x, FARM_NEST.z, 5], [-24.5, 10, 3], [18.7, -108, 5], [-24.5, -108, 5], [6, -97, 4], [-11, -32, 5]] });
   for (const T of VALLEY_TRENCHES) K.trench(T);
   K.wall('bank', [-2, 10], [14, 8]).wall('bank', [22, 2], [22, -16]).wall('bank', [-34, 6], [-34, -12]).wall('bank', [0, -18], [12, -22]).wall('bank', [-40, -28], [-30, -30]).wall('bank', [24, -46], [30, -58]).wall('bank', [-34, -50], [-30, -66]).wall('bank', [-2, -60], [4, -72]).wall('bank', [-22, -86], [-12, -88]).wall('bank', [4, -96], [12, -98])
     .hole(8, -8).hole(4, -36).hole(18, -30).hole(-36, -44).hole(28, -98).hole(-32, -94).done();
@@ -1851,7 +2018,7 @@ function soldierShot(s, t, mg) {
   if (s.de) noiseAt(mg ? 0.05 : 0.3, mg ? 'bandpass' : 'lowpass', mg ? 850 : 650, mg ? 0.5 : 0.8, m); else sndGarandAt(m);
   let hit = false;
   if (t === 'P' && phase === 'foot') {
-    const chance = (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * (mapMode === 'push' ? CONFIG.push.enemyAccuracy : 1) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * coverFactor(s.pos, s); // walls, and the side of the boat, give cover
+    const chance = DIFF.hit * (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * (mapMode === 'push' ? CONFIG.push.enemyAccuracy : 1) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * coverFactor(s.pos, s); // walls, and the side of the boat, give cover
     if (Math.random() < chance) { hit = true; hitPlayerFoot(GC.enemyDamage * (mg ? 0.7 : 1), s.pos); }
     else if (d < 90 && Math.random() < 0.55) sndCrack();
   } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * (mapMode === 'house' ? CONFIG.house.allyHelp : 1) * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
@@ -2068,7 +2235,7 @@ function applyDawn(d) { // the sky slowly lightens toward dawn while you hold th
 }
 
 function hitPlayerFoot(dmg, from) {
-  if (phase !== 'foot' || dmg <= 0) return;
+  if (phase !== 'foot' || dmg <= 0) return; dmg *= DIFF.hurt;
   player.hp = Math.max(0, player.hp - dmg); foot.lastHit = mt; player.hits++; hurt = 1; shake = Math.max(shake, 0.6);
   foot.hitDirs.push({ x: from.x, z: from.z, t: 1.2 }); sndThud();
   if (player.hp <= 0) { phase = 'footDead'; foot.deadT = 0; rifleView.visible = false; ppshView.visible = false; ptrdView.visible = false; foot.trigger = false; document.exitPointerLock?.(); $('fade').style.transition = 'opacity 2.5s'; $('fade').style.opacity = 0.85; msg('You were hit', 3); }
@@ -2093,7 +2260,7 @@ function shoot() {
     const sx = s.pos.x - o.x, sz = s.pos.z - o.z, t = (sx * T1.x + sz * T1.z) / (dxz * dxz);
     if (t <= 0 || t >= ht) continue;
     const off = Math.hypot(o.x + T1.x * t - s.pos.x, o.z + T1.z * t - s.pos.z), y = o.y + T1.y * t, top = s.crouch ? 1.3 : 1.75;
-    if (off < 0.42 && y - baseY(s) > 0.1 && y - baseY(s) < top) { hit = s; ht = t; }
+    if (off < DIFF.aim && y - baseY(s) > 0.1 && y - baseY(s) < top) { hit = s; ht = t; }
   }
   if (hit && ppsh && ht * dxz > 45 && Math.random() > CW.ppsh.longRangeKill) { foot.hitMarker = 0.15; hit = null; } // far away, the PPSh's little bullets often don't stop a man
   if (hit) { killSoldier(hit, true); foot.hits++; foot.hitMarker = 0.25; }
@@ -2140,7 +2307,7 @@ function updateFoot(dt) {
     if ((foot.stepT -= dt * foot.speedNow) <= 0) { foot.stepT = 1.5; wet ? noise(0.15, 'bandpass', 700, 0.09) : noise(0.06, 'lowpass', 320, foot.crouch ? 0.03 : 0.07); }
   }
   // health comes back slowly once you're out of the line of fire
-  if (mt - foot.lastHit > GC.regenDelay) player.hp = Math.min(GC.health, player.hp + GC.regenPerSecond * dt);
+  if (mt - foot.lastHit > GC.regenDelay / DIFF.heal) player.hp = Math.min(GC.health, player.hp + GC.regenPerSecond * DIFF.heal * dt);
   // rifle
   foot.fireCool -= dt; foot.nadeCool -= dt; foot.throwT -= dt;
   if (foot.reloadT > 0 && (foot.reloadT -= dt) <= 0) { foot.spare += foot.ammo; foot.ammo = Math.min(wSpec().clip, foot.spare); foot.spare -= foot.ammo; }
@@ -2582,7 +2749,7 @@ const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 // each part has its own medal times and its own saved best
 const PARTS = { volga: { key: 'ww2-berlin-p1', name: 'Part 1', gold: CM.gold, silver: CM.silver, first: 'barrage' }, house: { key: 'ww2-berlin-p3', name: 'Part 3', gold: CONFIG.house.medals.gold, silver: CONFIG.house.medals.silver, first: 'square' }, push: { key: 'ww2-berlin-p2', name: 'Part 2', gold: CONFIG.push.medals.gold, silver: CONFIG.push.medals.silver, first: 'street' } };
 const bests = {};
-for (const k in PARTS) { bests[k] = { medal: 0, time: 0, score: 0 }; try { bests[k] = { ...bests[k], ...JSON.parse(localStorage.getItem(PARTS[k].key) || '{}') }; } catch (e) {} }
+for (const k in PARTS) { bests[k] = { medal: 0, time: 0, score: 0 }; try { bests[k] = { ...bests[k], ...JSON.parse(localStorage.getItem(pk(PARTS[k].key)) || '{}') }; } catch (e) {} }
 function showBest() {
   const line = k => { const b = bests[k], P = PARTS[k]; return b.medal ? `${P.name} best: ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${b.score.toLocaleString()} pts` : `${P.name}: Gold under ${fmtTime(P.gold)} with no deaths · Silver under ${fmtTime(P.silver)}`; };
   $('bestLine').innerHTML = line('volga') + '<br>' + line('push') + '<br>' + line('house');
@@ -2601,7 +2768,7 @@ function endPart(success) {
   const P = PARTS[foot.part], p2 = foot.part === 'house', p3 = foot.part === 'push';
   const medal = !success ? 0 : time <= P.gold && run.deaths === 0 ? 3 : time <= P.silver ? 2 : 1;
   let newBest = false, best = bests[foot.part];
-  if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = bests[foot.part] = { medal, time: Math.round(time), score }; newBest = true; try { localStorage.setItem(P.key, JSON.stringify(best)); } catch (e) {} }
+  if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = bests[foot.part] = { medal, time: Math.round(time), score }; newBest = true; try { localStorage.setItem(pk(P.key), JSON.stringify(best)); } catch (e) {} }
   const st = foot.stage;
   $('endTitle').textContent = success ? `${MEDALS[medal]} medal` : 'Killed in action';
   $('endTitle').style.color = ['', '#d9a066', '#d8dde3', '#f0c850'][medal] || '';
@@ -2623,7 +2790,8 @@ function endPart(success) {
   $('hud').classList.add('hide'); setSound(0, 0);
   if (stuka.osc) { stuka.osc.stop(); stuka.osc = null; }
   $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
-  show('end'); showBest();
+  campRecord('berlin-' + {'volga': 1, 'push': 2, 'house': 3}[foot.part], success, score, medal);
+  playOutro(success, () => { show('end'); showBest(); }, foot.part);
 }
 
 /* ---------- Pause, restart, menu ---------- */
@@ -2638,11 +2806,12 @@ function toMenu() {
   resetSeelow('menu');
   phase = 'menu'; mt = 0; $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu');
 }
-$('startBtn').onclick = () => startPart('barrage');
-$('nextBtn').onclick = () => startPart(foot.part === 'push' ? 'square' : 'street');
-$('part3Btn').onclick = () => startPart('square');
-$('part2Btn').onclick = () => startPart('street');
-$('againBtn').onclick = () => startPart(PARTS[foot.part].first);
+$('startBtn').onclick = () => playIntro('volga', () => startPart('barrage'));
+const PART_FIRST = {'barrage': 'volga', 'street': 'push', 'square': 'house'}; // where each part begins
+$('nextBtn').onclick = () => { const cp = foot.part === 'push' ? 'square' : 'street'; playIntro(PART_FIRST[cp], () => startPart(cp)); };
+$('part3Btn').onclick = () => playIntro('house', () => startPart('square'));
+$('part2Btn').onclick = () => playIntro('push', () => startPart('street'));
+$('againBtn').onclick = () => { campFresh(); startPart(PARTS[foot.part].first); };
 $('restartBtn').onclick = restartGame;
 $('retryBtn').onclick = () => startPart(foot.checkpoint);
 $('resumeBtn').onclick = resumeGame;
@@ -2814,7 +2983,7 @@ function buildReichstag() {
   if (reichBuilt) return; reichBuilt = true;
   HOUSE_GRID.a = new Uint8Array(HOUSE_GRID.nx * HOUSE_GRID.nz);
   Object.assign(GRID, HOUSE_GRID);
-  const G = houseGroup, stone = [], inner = [], slabs = [], rub = [], ruins = [], bags = [], wood = [], dark = [], iron = [], trees = [], water = [];
+  const G = houseGroup, stone = [], inner = [], slabs = [], rub = [], ruins = [], bags = [], wood = [], dark = [], iron = [], trees = [], water = [], blocks = [], heaps = [], piles = [], stumps = [], panes = [], glass = [], shafts = [], cols = [];
   const FH = FLOOR_H, ROOF = TOP_FLOOR * FH;
   // the ground: churned-up earth, the paved square, shell holes
   const gr = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), lambert('#332e28')); gr.position.set(0, 0, 60); G.add(gr);
@@ -2822,13 +2991,14 @@ function buildReichstag() {
   for (let k = 0; k < 34; k++) { const c = new THREE.Mesh(new THREE.CircleGeometry(rand(1.2, 3), 10).rotateX(-Math.PI / 2), lambert('#1e1b18')); c.position.set(rand(-55, 55), 0.02, rand(12, 155)); G.add(c); }
   // ---- the edges of the map: the ministry behind you, the Tiergarten on the left, the Kroll Opera on the right
   cellsRect(-62, 62, 163, 175, 1); cellsRect(-62, -57, -40, 175, 1); cellsRect(57, 62, -40, 175, 1);
-  const jagged = (x, z, w, d, h, list = ruins) => { const n = Math.max(2, Math.round(w / 4)); for (let k = 0; k < n; k++) { const hh = h * rand(0.55, 1); list.push(tf(new THREE.BoxGeometry(w / n + 0.05, hh, d), x - w / 2 + (k + 0.5) * w / n, hh / 2, z)); } };
+  const jagged = (x, z, w, d, h, list = ruins) => { if (list === ruins) blocks.push(spot(pick(['block_a', 'block_a', 'block_b']), x, 0, z, pick([0, Math.PI]), w / 16, h / 13, d / 12)); else for (let t = -d / 2 + 1.5; t < d / 2; t += 2.6) heaps.push(spot('rubble', x + rand(-0.6, 0.6), 0, z + t, rand(0, 6), 1.3, h * 0.9, 1.3)); const n = Math.max(2, Math.round(w / 4)); for (let k = 0; k < n; k++) { const hh = h * rand(0.55, 1); list.push(tf(new THREE.BoxGeometry(w / n + 0.05, hh, d), x - w / 2 + (k + 0.5) * w / n, hh / 2, z)); } };
   for (let x = -60; x < 60; x += 15) jagged(x + 7.5, 171, 15, 14, rand(14, 22));                      // the Ministry of the Interior ("Himmler's House"): you start at its foot
-  for (let x = -54; x < 56; x += 4.5) for (let f = 0; f < 4; f++) if (Math.random() < 0.8) dark.push(tf(new THREE.BoxGeometry(1.6, 2.2, 0.1), x, 2.5 + f * 4, 163.9));
+  for (let x = -54; x < 56; x += 4.5) for (let f = 0; f < 4; f++) if (Math.random() < 0.8) glass.push(tf(new THREE.BoxGeometry(1.6, 2.2, 0.1), x, 2.5 + f * 4, 163.9));
   for (let z = 10; z < 160; z += 26) jagged(-60, z + 13, 4, 26, rand(1.5, 3), rub);                    // rubble along the left edge
   for (let z = 10; z < 160; z += 26) jagged(60, z + 13, 4, 26, rand(1.5, 3), rub);
   for (let k = 0; k < 70; k++) { // the Tiergarten: shattered, burnt trees
     const x = k < 55 ? rand(-140, -60) : rand(-56, -46), z = k < 55 ? rand(-60, 170) : rand(10, 150), h = rand(4, 11);
+    stumps.push(spot('dead_tree', x, 0, z, rand(0, 6), rand(0.9, 1.2), h / 8, rand(0.9, 1.2)));
     trees.push(tf(new THREE.CylinderGeometry(0.12, 0.3, h, 5), x, h / 2, z, rand(-0.1, 0.1), 0, rand(-0.1, 0.1)));
     if (Math.random() < 0.6) trees.push(tf(new THREE.CylinderGeometry(0.05, 0.1, h * 0.45, 4), x + 0.6, h * 0.7, z, 0, 0, rand(0.6, 1.1)));
     if (k >= 55) cellsRect(Math.floor(x), Math.floor(x) + 1, Math.floor(z), Math.floor(z) + 1, 1);
@@ -2848,11 +3018,12 @@ function buildReichstag() {
   // ---- cover on the square: rubble heaps, a burnt half-track, a burnt T-34, sandbags
   for (const [x, z, r] of [[-8, 146, 1.4], [9, 140, 1.5], [-22, 132, 1.5], [18, 126, 1.4], [-4, 122, 1.5], [-35, 116, 1.4], [30, 114, 1.5], [12, 110, 1.3], [-14, 108, 1.4],
     [-28, 90, 1.5], [6, 88, 1.5], [26, 92, 1.4], [-10, 80, 1.5], [36, 70, 1.4], [-36, 66, 1.5], [14, 64, 1.4], [-4, 56, 1.5], [-22, 46, 1.4], [24, 44, 1.5], [6, 38, 1.4], [-38, 36, 1.4], [40, 30, 1.3]]) {
-    rub.push(tf(new THREE.DodecahedronGeometry(r, 0), x, 0.2, z, 0, rand(0, 3), 0, 1.5, 0.7, 1), tf(new THREE.DodecahedronGeometry(r * 0.6, 0), x + 0.7, 0.85, z + 0.2));
+    heaps.push(spot('rubble', x, 0, z, rand(-0.15, 0.15), r * 0.8, 1.15, r * 0.85));
+    piles.push(tf(new THREE.DodecahedronGeometry(r, 0), x, 0.2, z, 0, rand(0, 3), 0, 1.5, 0.7, 1), tf(new THREE.DodecahedronGeometry(r * 0.6, 0), x + 0.7, 0.85, z + 0.2));
     cellsRect(Math.round(x - r), Math.round(x + r), Math.round(z - r * 0.6), Math.round(z + r * 0.6), 3);
   }
   const ht = mergeColored([[tf(new THREE.BoxGeometry(2.2, 1.3, 5.6), 0, 1.1, 0), '#262320'], [tf(new THREE.BoxGeometry(2.3, 0.8, 1.8), 0, 1.4, 2.4), '#1e1c19'], ...[-1, 1].map(s => [tf(new THREE.BoxGeometry(0.4, 0.8, 3.6), s * 1.05, 0.4, -0.8), '#141312'])]);
-  const hm = new THREE.Mesh(ht, tColorMat); hm.position.set(-18, 0, 64); hm.rotation.set(0, 0.5, 0.06); G.add(hm); cellsRect(-21, -15, 61, 67, 1);
+  const hm = new THREE.Mesh(ht, tColorMat); hm.position.set(-18, 0, 64); hm.rotation.set(0, 0.5, 0.06); swapProp(hm, 'village', 'wreck'); G.add(hm); cellsRect(-21, -15, 61, 67, 1);
   const tk = new THREE.Mesh(t34Geo, burntT34); tk.position.set(24, 0, 80); tk.rotation.y = -0.4; G.add(tk);
   const tt = new THREE.Mesh(t34TurretGeo, burntT34); tt.position.set(24, 2.0, 80); tt.rotation.set(0.15, 1.1, 0.2); G.add(tt); cellsRect(21, 27, 77, 83, 1);
   // trenches wander out to the left and right crossings of the ditch; broken walls hide them from the start and from each other
@@ -2873,11 +3044,11 @@ function buildReichstag() {
   for (const s of [-1, 1]) {
     stone.push(tf(new THREE.BoxGeometry(28, ROOF + 0.8, 40), s * 34, (ROOF + 0.8) / 2, -20));                 // the wings
     stone.push(tf(new THREE.BoxGeometry(28.6, 0.6, 0.8), s * 34, ROOF + 0.9, 0.1));                         // their cornices
-    for (let x = 22; x < 39; x += 3.4) for (let f = 0; f < 3; f++) dark.push(tf(new THREE.BoxGeometry(1.4, 2.1, 0.1), s * x, f * FH + 1.95, 0.03));
+    for (let x = 22; x < 39; x += 3.4) for (let f = 0; f < 3; f++) { glass.push(tf(new THREE.BoxGeometry(1.4, 2.1, 0.1), s * x, f * FH + 1.95, 0.03)); panes.push(spot(f === 1 ? 'win_r' : 'win_q', s * x, f * FH + 1.95, 0.05, 0, 0.95)); }
     stone.push(tf(new THREE.BoxGeometry(10, ROOF + 7, 10), s * 44, (ROOF + 7) / 2, -2));                    // the corner towers
     stone.push(tf(new THREE.BoxGeometry(11, 0.8, 11), s * 44, ROOF + 7.2, -2));
     for (const dx of [-4, 4]) stone.push(tf(new THREE.BoxGeometry(1.6, 3, 1.6), s * 44 + dx, ROOF + 9, 2.2));
-    for (let f = 0; f < 4; f++) dark.push(tf(new THREE.BoxGeometry(1.6, 2.6, 0.1), s * 44, f * FH + 2, 3.05));
+    for (let f = 0; f < 4; f++) { glass.push(tf(new THREE.BoxGeometry(1.6, 2.6, 0.1), s * 44, f * FH + 2, 3.05)); panes.push(spot(f === 1 ? 'win_r' : 'win_q', s * 44, f * FH + 2, 3.04, 0, 1.15, 1.2)); }
   }
   stone.push(tf(new THREE.BoxGeometry(40, ROOF + 0.8, 16), 0, (ROOF + 0.8) / 2, -32));                       // the back of the middle part
   // the dome: only its steel skeleton is left, the glass long gone
@@ -2927,7 +3098,7 @@ function buildReichstag() {
   // the bricks across the main door
   doorBricks = new THREE.Mesh(new THREE.BoxGeometry(MAIN_DOOR.x1 - MAIN_DOOR.x0, 3.4, 0.9), lambert('#6a4a3a')); doorBricks.position.set(0, 1.7, -0.5); G.add(doorBricks);
   // the portico: six columns, the pediment, and the words DEM DEUTSCHEN VOLKE ("to the German people")
-  for (const x of [-10, -6, -2, 2, 6, 10]) { stone.push(tf(new THREE.CylinderGeometry(0.65, 0.75, ROOF, 10), x, ROOF / 2, 6)); stone.push(tf(new THREE.BoxGeometry(1.8, 0.5, 1.8), x, 0.25, 6)); cellsRect(x - 1, x + 1, 5, 7, 1); }
+  for (const x of [-10, -6, -2, 2, 6, 10]) { shafts.push(tf(new THREE.CylinderGeometry(0.65, 0.75, ROOF, 10), x, ROOF / 2, 6), tf(new THREE.BoxGeometry(1.8, 0.5, 1.8), x, 0.25, 6)); cols.push(spot('column', x, 0, 6, 0, 1, ROOF / 12, 1)); cellsRect(x - 1, x + 1, 5, 7, 1); }
   stone.push(tf(new THREE.BoxGeometry(25, 1.6, 8), 0, ROOF + 0.8, 3.4));
   const ped = new THREE.Shape(); ped.moveTo(-12.5, 0); ped.lineTo(12.5, 0); ped.lineTo(0, 3.6); ped.lineTo(-12.5, 0);
   stone.push(tf(new THREE.ExtrudeGeometry(ped, { depth: 1, bevelEnabled: false }), 0, ROOF + 1.6, 6.4));
@@ -2942,7 +3113,11 @@ function buildReichstag() {
   // fires: in the building, and the city burning all round
   for (let k = 0; k < 12; k++) { const sp = glowSprite('#ff7a2a', rand(10, 18)); sp.material.opacity = 0.55; sp.position.set(rand(-250, 250), rand(4, 14), rand(-230, -110)); G.add(sp); }
   const M = (list, c) => list.length && G.add(new THREE.Mesh(mergeGeos(list), lambert(c)));
-  M(stone, '#7a7266'); M(inner, '#5e574e'); M(slabs, '#4a443e'); M(rub, '#4d453c'); M(ruins, '#4a453f'); M(bags, '#6a5e48'); M(wood, '#3e3024'); M(dark, '#141210'); M(iron, '#262726'); M(trees, '#1c1814');
+  M(stone, '#7a7266'); M(inner, '#5e574e'); M(slabs, '#4a443e'); M(rub, '#4d453c'); M(bags, '#6a5e48'); M(wood, '#3e3024'); M(dark, '#141210'); M(iron, '#262726');
+  const N = (list, c) => { const m = new THREE.Mesh(mergeGeos(list), lambert(c)); G.add(m); return m; };
+  for (let k = 0; k < 70; k++) heaps.push(spot('litter', rand(-50, 50), 0, rand(12, 158), rand(0, 6))); for (let x = -36; x < 37; x += 4) if (Math.abs(x) > 4) heaps.push(spot('rubble', x, -0.2, Math.abs(x) < 20 ? 0.6 : 0.5, 0, rand(0.8, 1.2), rand(0.4, 0.8), 0.45)); // brick fallen along the front
+  dress(N(ruins, '#4a453f'), 'stalingrad', blocks, { cell: 80, tint: '#a0968a' }); dress(N(piles, '#4d453c'), 'stalingrad', heaps, { tint: '#b0a698' }); dress(N(trees, '#1c1814'), 'village', stumps, { cell: 48 });
+  dress(N(glass, '#141210'), 'village', panes, { cell: 200, tint: '#b8b0a2' }); dress(N(shafts, '#7a7266'), 'village', cols, { cell: 200, tint: '#a8a092' });
   M(water, '#4e5c5e');
 }
 function innerCells(v) { // the inner walls on the walking map: 1 = walls (the floors), 3 = low stumps you can shoot over (the roof)
@@ -3100,7 +3275,7 @@ function houseUse(kind) {
 function blowDoor() {
   if (foot.part !== 'house') return;
   doorOpen(true);
-  const p = V(0, 1.6, -0.3); explosion(p, 8); lightFlash(p, 2.5); sndBoom(1, true);
+  slowMoment(); const p = V(0, 1.6, -0.3); explosion(p, 8); lightFlash(p, 2.5); sndBoom(1, true);
   for (let i = 0; i < 12; i++) puff(smokePool, T1.set(rand(-3, 3), rand(0.5, 3), rand(-3, 4)), { life: rand(3, 6), s0: 1.5, s1: 5, color: '#9a9084', op: 0.75, vy: 0.3 });
   const d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z); shake = Math.max(shake, clamp(1.8 - d / 10, 0.3, 1.8)); if (d < 10) muffle(clamp(1 - d / 10, 0.2, 1));
   if (d < CH3.doorBlast) hitPlayerFoot((1 - d / CH3.doorBlast) * 95, p); // too close!
@@ -3243,7 +3418,7 @@ function buildPush() {
   if (pushBuilt) return; pushBuilt = true;
   PUSH_GRID.a = new Uint8Array(PUSH_GRID.nx * PUSH_GRID.nz);
   Object.assign(GRID, PUSH_GRID);
-  const G = pushGroup, stucco = [], stucco2 = [], stone = [], dark = [], rub = [], wood = [], metal = [], floor = [], burnt = [];
+  const G = pushGroup, stucco = [], stucco2 = [], stone = [], dark = [], rub = [], wood = [], metal = [], floor = [], burnt = [], flats = [], flatDark = [], cornice = [], flatSpots = [], heaps = [], piles = [], bigDark = [], bigSpots = [], halfTrack = [];
   const grMat = lambert('#57544e'); // cobbles and asphalt, on both sides of the river (not over it)
   for (const [z0, z1] of [[QUAY_Z, 300], [-700, FAR_QUAY_Z]]) { const gr = new THREE.Mesh(new THREE.PlaneGeometry(900, z1 - z0).rotateX(-Math.PI / 2), grMat); gr.position.set(0, 0, (z0 + z1) / 2); G.add(gr); }
   cellsRect(-40, 40, -320, 50, 1); // everything is blocked to start with; the route is opened up piece by piece
@@ -3251,12 +3426,13 @@ function buildPush() {
   const block = (x0, x1, z0, z1, side) => {
     for (let z = z1; z > z0 + 0.1; z -= 12) {
       const za = Math.max(z0, z - 12), h = rand(14, 19), list = Math.random() < 0.5 ? stucco : stucco2, cx = (x0 + x1) / 2, cz = (za + z) / 2;
-      list.push(tf(new THREE.BoxGeometry(x1 - x0, h, z - za), cx, h / 2, cz));
-      stone.push(tf(new THREE.BoxGeometry(x1 - x0 + 0.4, 0.5, z - za + 0.05), cx, h - 0.6, cz)); // the cornice
-      if (Math.random() < 0.4) { const bh = rand(3, 7); list.push(tf(new THREE.BoxGeometry((x1 - x0) * 0.6, bh, (z - za) * 0.5), cx, h + bh / 2, cz + rand(-2, 2))); } // a jagged shot-up top
+      flatSpots.push(spot(pick(['block_a', 'block_b', 'block_a']), cx, 0, cz, pick([0, Math.PI]), (x1 - x0) / 16, h / 13, (z - za) / 12));
+      flats.push(tf(new THREE.BoxGeometry(x1 - x0, h, z - za), cx, h / 2, cz));
+      cornice.push(tf(new THREE.BoxGeometry(x1 - x0 + 0.4, 0.5, z - za + 0.05), cx, h - 0.6, cz)); // the cornice
+      if (Math.random() < 0.4) { const bh = rand(3, 7); flats.push(tf(new THREE.BoxGeometry((x1 - x0) * 0.6, bh, (z - za) * 0.5), cx, h + bh / 2, cz + rand(-2, 2))); } // a jagged shot-up top
       const fx = side < 0 ? x1 + 0.02 : x0 - 0.02;   // the face toward the street
-      for (let y = 4.4; y < h - 2; y += 3.4) for (let k = za + 1.5; k < z - 1; k += 3) dark.push(tf(new THREE.BoxGeometry(0.1, 1.7, 1.1), fx, y, k));
-      for (let k = za + 1.5; k < z - 1; k += 3) if (Math.random() < 0.6) dark.push(tf(new THREE.BoxGeometry(0.1, 0.6, 1.0), fx, 0.45, k)); // cellar windows
+      for (let y = 4.4; y < h - 2; y += 3.4) for (let k = za + 1.5; k < z - 1; k += 3) flatDark.push(tf(new THREE.BoxGeometry(0.1, 1.7, 1.1), fx, y, k));
+      for (let k = za + 1.5; k < z - 1; k += 3) if (Math.random() < 0.6) flatDark.push(tf(new THREE.BoxGeometry(0.1, 0.6, 1.0), fx, 0.45, k)); // cellar windows
     }
   };
   // 1. the street (x -8..8, z 45 to the barricade, then on to the river)
@@ -3271,11 +3447,11 @@ function buildPush() {
     metal.push(tf(new THREE.BoxGeometry(0.08, 0.03, 14), -0.7, 0.02, z - 7), tf(new THREE.BoxGeometry(0.08, 0.03, 14), 0.7, 0.02, z - 7));
     if (Math.random() < 0.7) metal.push(tf(new THREE.CylinderGeometry(0.08, 0.1, 5, 6), ST_W - 1.2, 2.5, z - 3, 0, 0, Math.random() < 0.3 ? 0.4 : 0));
   }
-  const pile = (x, z, sx = 1.6) => { rub.push(tf(new THREE.DodecahedronGeometry(1.3, 0), x, 0.25, z, 0, rand(0, 3), 0, sx, 0.6, 1)); stone.push(tf(new THREE.DodecahedronGeometry(0.9, 0), x + 0.3, 0.55, z, 0, 1, 0, sx * 0.9, 0.35, 0.9)); cellsRect(x - 1.3 * sx / 1.6, x + 1.3 * sx / 1.6, z - 0.7, z + 0.7, 3); };
+  const pile = (x, z, sx = 1.6) => { heaps.push(spot('rubble', x, 0, z, rand(-0.2, 0.2), sx * 0.62, 1.2, 1)); piles.push(tf(new THREE.DodecahedronGeometry(1.3, 0), x, 0.25, z, 0, rand(0, 3), 0, sx, 0.6, 1)); piles.push(tf(new THREE.DodecahedronGeometry(0.9, 0), x + 0.3, 0.55, z, 0, 1, 0, sx * 0.9, 0.35, 0.9)); cellsRect(x - 1.3 * sx / 1.6, x + 1.3 * sx / 1.6, z - 0.7, z + 0.7, 3); };
   for (const [x, z] of [[-5, 6], [5, -6], [-5.5, -30], [4.5, -44], [-4.5, -56], [5, -72], [-5, -84], [4, -92], [-5.5, -106]]) pile(x, z); // rubble to take cover behind
   // a burnt car and an abandoned German half-track
   burnt.push(tf(new THREE.BoxGeometry(1.8, 1.0, 4.2), 6, 0.7, -16, 0, 0.2, 0), tf(new THREE.BoxGeometry(1.6, 0.7, 2), 6, 1.5, -16.3, 0, 0.2, 0)); cellsRect(4.8, 7.2, -18.2, -13.8, 1);
-  burnt.push(tf(new THREE.BoxGeometry(2.2, 1.6, 5.5), -5.6, 1.0, -66, 0, -0.15, 0), tf(new THREE.BoxGeometry(2.3, 0.6, 2.6), -5.6, 2.0, -64.8, 0, -0.15, 0)); cellsRect(-7, -4.2, -69, -63, 1);
+  halfTrack.push(tf(new THREE.BoxGeometry(2.2, 1.6, 5.5), -5.6, 1.0, -66, 0, -0.15, 0), tf(new THREE.BoxGeometry(2.3, 0.6, 2.6), -5.6, 2.0, -64.8, 0, -0.15, 0)); wreckAt(G, -5.6, 0, -66, -0.15, new THREE.Mesh(mergeGeos(halfTrack), burntT34)); cellsRect(-7, -4.2, -69, -63, 1);
   routeKit(G, { stone: '#7a7266', keep: [[-2.5, 36, 5], [STREET_NEST.x, STREET_NEST.z, 4], [16, -89, 3], [16, -47, 3], [16, 25, 3]] })
     .wall('ruin', [24, 12], [30, 12]).wall('ruin', [34, -2], [28, -2]).wall('ruin', [24, -18], [30, -18]).wall('ruin', [34, -34], [28, -34]).wall('ruin', [24, -58], [30, -58]).wall('ruin', [34, -72], [28, -72])
     .hole(31, 4).hole(27, -27).hole(31, -64).done();
@@ -3289,6 +3465,8 @@ function buildPush() {
   const barMesh = new THREE.Mesh(mergeColored(bar), tColorMat); barMesh.userData.barricade = true; G.add(barMesh); // (its own mesh: the sappers blow it up)
   cellsRect(-ST_W, ST_W, BARRICADE_Z - 2, BARRICADE_Z + 1.6, 1);
   bags(BAR_NEST.x, BAR_NEST.z, 1.8);
+  for (let z = 40; z > -94; z -= 5) for (const e of [-1, 1]) { heaps.push(spot('litter', e * rand(5.4, 7), 0, z, rand(0, 6))); if (Math.random() < 0.55 && ![[-92, -86], [-50, -44], [22, 28]].some(([a, c]) => z > a - 3 && z < c + 3)) heaps.push(spot('rubble', e * 7.8, -0.15, z + rand(-1, 1), Math.PI / 2, rand(0.7, 1.1), rand(0.45, 0.8), 0.45)); }
+  for (const [x, z, a] of [[-6.8, 20, 0], [6.8, -10, 3.1], [-6.8, -40, 0], [6.8, -78, 3.1]]) heaps.push(spot('lamp', x, 0, z, a)); heaps.push(spot('pole', -6.9, 0, -4, 0.5), spot('pole', 6.9, 0, -58, 1.4));
   // 2. the houses on the left: three ground-floor flats, with walls between them that you blow through
   const HX0 = -20, HX1 = -ST_W, HZ1 = -95, HZ0 = -139, CEIL = 3.2;
   cellsRect(HX0, HX1, HZ0, HZ1, 0); // (the front wall and its doorways are marked next)
@@ -3340,7 +3518,7 @@ function buildPush() {
   // 4. the far bank, the big building (the Ministry of the Interior) and the flak gun
   cellsRect(-40, 40, MINISTRY_Z + 0.5, FAR_QUAY_Z, 0);
   stucco2.push(tf(new THREE.BoxGeometry(56, 24, 30), -5, 12, MINISTRY_Z - 15)); stone.push(tf(new THREE.BoxGeometry(56.6, 1, 30.4), -5, 23.4, MINISTRY_Z - 15), tf(new THREE.BoxGeometry(56.2, 3, 0.6), -5, 1.5, MINISTRY_Z + 0.2));
-  for (let y = 4.4; y < 22; y += 3.6) for (let x = -31; x < 22; x += 3.2) dark.push(tf(new THREE.BoxGeometry(1.3, 2, 0.1), x, y, MINISTRY_Z + 0.06));
+  for (let y = 4.4; y < 22; y += 3.6) for (let x = -31; x < 22; x += 3.2) { bigDark.push(tf(new THREE.BoxGeometry(1.3, 2, 0.1), x, y, MINISTRY_Z + 0.06)); bigSpots.push(spot(y < 8 ? 'win_r' : 'win_q', x, y, MINISTRY_Z + 0.04, 0, 0.92)); }
   dark.push(tf(new THREE.BoxGeometry(4, 3.4, 0.1), -5, 1.7, MINISTRY_Z + 0.55)); // the front door
   stucco.push(tf(new THREE.BoxGeometry(40, 15, 26), -54, 7.5, MINISTRY_Z - 13)); // (the gap to the right looks across the Königsplatz)
   for (const [x, z] of [[-26, -268], [-12, -274], [10, -272], [30, -276], [-34, -275]]) pile(x, z);
@@ -3361,17 +3539,19 @@ function buildPush() {
   const glow = glowSprite('#ff7a30', 160); glow.material.opacity = 0.25; glow.material.fog = false; glow.position.set(250, 20, -600); G.add(glow); // fires behind it
   // smoke drifting over the city
   for (let k = 0; k < 10; k++) { const sm = glowSprite('#8a847c', rand(20, 40)); sm.material.opacity = 0.25; sm.material.blending = THREE.NormalBlending; sm.position.set(rand(-200, 200), rand(25, 45), rand(-350, 50)); G.add(sm); }
+  { const M = (l, c) => { const m = new THREE.Mesh(mergeGeos(l), lambert(c)); G.add(m); return m; }, flatMesh = M(flats, '#7a7468'), corMesh = M(cornice, '#7a7266'), darkMesh = new THREE.Mesh(mergeGeos(flatDark), new THREE.MeshBasicMaterial({ color: '#141210' })), pileMesh = M(piles, '#5a5046'), bigMesh = new THREE.Mesh(mergeGeos(bigDark), new THREE.MeshBasicMaterial({ color: '#141210' })); G.add(darkMesh, bigMesh);
+    dress([flatMesh, corMesh, darkMesh], 'stalingrad', flatSpots, { cell: 40, tint: '#b6aca0' }); dress(pileMesh, 'stalingrad', heaps, { tint: '#b6aca0', cell: 48 }); dress(bigMesh, 'village', bigSpots, { cell: 200, tint: '#c8c0b2' }); }
 }
 const STREET_NEST = { x: -3, z: -88 };               // a machine gun behind sandbags halfway down the street
 
 /* ---------- The T-34s (the same shape as at Seelow) ---------- */
-const t34Geo = mergeColored([
+let t34Geo = mergeColored([
   [tf(new THREE.BoxGeometry(2.9, 1.0, 5.8), 0, 0.95, 0), '#4a5a3a'], [tf(new THREE.BoxGeometry(2.7, 0.5, 4.2), 0, 1.6, -0.2, -0.12, 0, 0), '#526240'],
   ...[-1, 1].map(s => [tf(new THREE.BoxGeometry(0.6, 0.95, 6.1), s * 1.5, 0.48, 0), '#1e1f1c']),
   ...[-1, 1].flatMap(s => [-2, -1, 0, 1, 2].map(z => [tf(new THREE.CylinderGeometry(0.4, 0.4, 0.15, 10).rotateZ(Math.PI / 2), s * 1.82, 0.45, z * 1.1), '#2a2b27'])),
   [tf(new THREE.CylinderGeometry(0.25, 0.25, 1.2, 8).rotateZ(Math.PI / 2), 0, 1.25, 3.0), '#3a3a34'], // spare fuel drums on the back
 ]);
-const t34TurretGeo = mergeColored([[tf(new THREE.CylinderGeometry(0.95, 1.15, 0.8, 8), 0, 0.4, 0), '#526240'], [tf(new THREE.CylinderGeometry(0.08, 0.09, 3, 8).rotateX(Math.PI / 2), 0, 0.45, 2.3), '#2a2b27']]);
+let t34TurretGeo = mergeColored([[tf(new THREE.CylinderGeometry(0.95, 1.15, 0.8, 8), 0, 0.4, 0), '#526240'], [tf(new THREE.CylinderGeometry(0.08, 0.09, 3, 8).rotateX(Math.PI / 2), 0, 0.45, 2.3), '#2a2b27']]);
 const burntT34 = lambert('#262422');
 function makeT34() {
   const g = new THREE.Group(), hull = new THREE.Mesh(t34Geo, tColorMat), turret = new THREE.Mesh(t34TurretGeo, tColorMat);
@@ -3674,7 +3854,7 @@ function updatePushStage(dt) {
     setObjective('The sappers are blowing up the barricade'); mark.on = false;
     if (foot.stageT > 4 && !foot.said.bar) {
       foot.said.bar = 1; barricadeMesh(false); cellsRect(-ST_W, ST_W, BARRICADE_Z - 2, BARRICADE_Z + 1.6, 0);
-      const p = V(0, 1.5, BARRICADE_Z); explosion(p, 10); explosion(V(-4, 2, BARRICADE_Z), 7); explosion(V(4, 2, BARRICADE_Z), 7); lightFlash(p, 3); sndBoom(1, true);
+      slowMoment(1.6); const p = V(0, 1.5, BARRICADE_Z); explosion(p, 10); explosion(V(-4, 2, BARRICADE_Z), 7); explosion(V(4, 2, BARRICADE_Z), 7); lightFlash(p, 3); sndBoom(1, true);
       for (let i = 0; i < 12; i++) puff(smokePool, T1.set(rand(-7, 7), rand(1, 5), BARRICADE_Z + rand(-3, 3)), { life: rand(4, 7), s0: 2, s1: 7, color: '#8a8278', op: 0.75, vy: 0.6 });
       const d = Math.hypot(player.pos.x, player.pos.z - BARRICADE_Z); shake = Math.max(shake, clamp(2 - d / 15, 0.3, 2)); if (d < 6) hitPlayerFoot((1 - d / 6) * 80, p);
       if (!tank.dead && tank.on) { tank.goal = -150; tank.stop = 4; }
@@ -3859,7 +4039,7 @@ function update88(dt) {
 function blow88() { // the charge goes off: the gun is finished
   gun88.alive = false; gun88.g.visible = false; gun88.wreck.visible = true;
   const p = V(GUN88.x, HEIGHTS + 1.5, GUN88.z);
-  explosion(p, 12); explosion(p.clone().add(V(1, 1.5, -1)), 8); lightFlash(p, 3); sndBoom(1, true); setTimeout(() => sndBoom(0.6, true), 250);
+  slowMoment(1.6); explosion(p, 12); explosion(p.clone().add(V(1, 1.5, -1)), 8); lightFlash(p, 3); sndBoom(1, true); setTimeout(() => sndBoom(0.6, true), 250);
   for (let i = 0; i < 14; i++) puff(smokePool, T1.set(GUN88.x + rand(-3, 3), HEIGHTS + rand(0, 4), GUN88.z + rand(-3, 3)), { life: rand(4, 7), s0: 3, s1: 10, color: '#2a2622', op: 0.85, vy: 2 });
   addGroundFire(GUN88.x, HEIGHTS + 0.8, GUN88.z, 2.0, fireLights[1]);
   const d = Math.hypot(player.pos.x - GUN88.x, player.pos.z - GUN88.z);
@@ -4313,11 +4493,18 @@ function bakeFar(s) { // melt the man's body, arms, legs and rifle (standing pos
   const pos = [], nor = [], col = [];
   for (const top of std) top.traverse(o => {
     if (!o.isMesh) return;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld);
+    const src = lightShapes.get(o.geometry) || o.geometry, g = src.index ? src.toNonIndexed() : src.clone(); g.applyMatrix4(o.matrixWorld);
     pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
     if (g.attributes.color) col.push(...g.attributes.color.array); else for (let i = 0; i < g.attributes.position.count; i++) col.push(0.4, 0.4, 0.35);
   });
   s.g.position.copy(gp); s.g.rotation.copy(gr); [s.thighL, s.thighR, s.shinL, s.shinR].forEach((o, i) => { o.rotation.x = saved[i]; });
+  { const Q = 0.06, seen = new Set(), P = [], N = [], C = [], snap = v => Math.round(v / Q); // corners closer than 6 cm become one
+    for (let i = 0; i < pos.length; i += 9) {
+      const k = [0, 3, 6].map(j => snap(pos[i + j]) + ',' + snap(pos[i + j + 1]) + ',' + snap(pos[i + j + 2])); if (k[0] === k[1] || k[1] === k[2] || k[0] === k[2]) continue;
+      const id = k.slice().sort().join('|'); if (seen.has(id)) continue; seen.add(id);
+      for (let j = 0; j < 9; j++) { P.push(snap(pos[i + j]) * Q); N.push(nor[i + j]); C.push(col[i + j]); }
+    }
+    if (P.length > 900) { pos.length = nor.length = col.length = 0; for (let i = 0; i < P.length; i++) { pos.push(P[i]); nor.push(N[i]); col.push(C[i]); } } }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.userData.shared = true; farShapes.set(key, geo); return geo;
@@ -4462,7 +4649,7 @@ function drawFootOverlay() {
   drawStick();
 }
 function drawOverlay() {
-  g2.clearRect(0, 0, W, H);
+  g2.clearRect(0, 0, W, H); if (film.mode) return;
   if (phase === 'foot' || phase === 'footDead') drawFootOverlay();
 }
 function resize() {
@@ -4476,13 +4663,15 @@ addEventListener('resize', resize); resize();
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const real = Math.min(0.05, (now - last) / 1000), opening = updateFilm(real), dt = filmTime(real); last = now;
   pathBudget = COZY.pathsPerFrame;
-  if (phase === 'menu' || phase === 'end') updateMenuView(dt);
+  if (opening) { /* the opening shots: the mission hasn't started yet */ }
+  else if (film.mode === 'outro') { film.mt = mt; film.clock = dt; filmGame.live(dt); updateOutro(real); }
+  else if (phase === 'menu' || phase === 'end') updateMenuView(dt);
   else if (phase !== 'paused') {
     mt += dt; player.invuln -= dt; shake = Math.max(0, shake - dt * 2);
     flashScore *= Math.exp(-dt * 8); flashLight.intensity *= Math.exp(-dt * 9);
-    if (phase === 'foot') quality.update(dt); // (only judged while you're really playing)
+    if (phase === 'foot') quality.update(real); // (only judged while you're really playing)
     if (phase === 'foot') { updateFoot(dt); if (phase === 'foot') { updateSoldiers(dt); updateNades(dt); } }
     else if (phase === 'footDead') { updateFootDead(dt); updateSoldiers(dt); }
     if (phase === 'foot') updateGlideIn(dt); // (after the game has put the camera at your eyes)
@@ -4504,6 +4693,205 @@ requestAnimationFrame(loop);
 
 /* ---------- Page updates and reloads ---------- */
 // The mission restarts from the menu after a reload.
+/* ---------- Loading the model files, and dressing the soldiers in them ---------- */
+const lightShapes = new Map(); // the simple built-in shape for each detailed one: far-off men are drawn with these so phones keep up
+function swapGeometry(map) { // put new shapes on everyone already standing on a map
+  const fix = o => { if (o.isMesh && map.has(o.geometry)) o.geometry = map.get(o.geometry); };
+  scene.traverse(fix); for (const s of soldiers) s.g.traverse(fix); farShapes.clear();
+}
+function outfit(S, body, parts) { // S = one side's shapes; body = its new bodies; parts = arm, fore, thigh, shin
+  if (body.some(b => !b) || ['arm', 'fore', 'thigh', 'shin'].some(k => !parts[k])) throw new Error('parts missing');
+  const map = new Map(); S.body.forEach((g, i) => map.set(g, body[i % body.length])); for (const g of body) lightShapes.set(g, S.body[0]);
+  S.body = body; for (const k of ['arm', 'fore', 'thigh', 'shin']) { map.set(S[k], parts[k]); lightShapes.set(parts[k], S[k]); S[k] = parts[k]; }
+  swapGeometry(map);
+}
+const forHands = g => { const t = g.clone().rotateY(Math.PI); t.computeBoundingBox(); t.translate(0, 0.075, -0.29 - t.boundingBox.min.z); t.userData.shared = true; return t; }; // turned round and set in a soldier's hands
+function arm(S, guns, de, mg) { // give one side its rifles
+  const old = [].concat(S.rifle), now = guns.map(forHands), big = mg ? forHands(mg) : null; for (const g of now) lightShapes.set(g, old[0]); if (big) lightShapes.set(big, old[0]);
+  S.rifle = now; S.mgGun = big;
+  for (const s of soldiers) s.g.traverse(o => { if (o.isMesh && old.includes(o.geometry)) o.geometry = s.role === 'mg' && big ? big : pick(now); });
+  farShapes.clear();
+}
+let hands = null; const handGuns = []; // your own gun and hands
+function inHands(view, flash, gun, L, R, tip) { handGuns.push([view, flash, gun, L, R, tip]); fillHands(); }
+function fillHands() {
+  if (!hands) return;
+  for (const [view, flash, gun, L, R] of handGuns.splice(0)) {
+    for (const c of view.children) if (c !== flash) c.visible = false;
+    for (const [g, p] of [[gun, null], [hands.L, L], [hands.R, R]]) { const m = new THREE.Mesh(g, tColorMat); m.userData.painted = true; m.frustumCulled = false; if (p) m.position.set(...p); view.add(m); }
+    gun.computeBoundingBox(); flash.position.set(0, -0.03, gun.boundingBox.min.z - 0.07);
+  }
+}
+function loadModels() {
+  const M = MODEL_FILES, loaded = [], notes = [];
+  const show = () => { const el = $('modelLine'); if (el) { el.textContent = [loaded.length ? '3D models loaded: ' + loaded.join(', ') : '', ...notes].filter(Boolean).join(' · '); el.classList.remove('hide'); } };
+  scene.onBeforeRender = dressLod;
+  Promise.all(Object.keys(M).map(k => fetch(k + '.glb').then(r => r.ok ? r.arrayBuffer() : null).then(buf => buf && { k, buf }).catch(() => null))).then(found => {
+    found = found.filter(Boolean); if (!found.length) return;
+    const tag = document.createElement('script'); tag.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';
+    tag.onerror = () => { notes.push("3D models: the loader couldn't be reached"); show(); };
+    tag.onload = () => { for (const { k, buf } of found) {
+      const bad = e => { console.warn(k, e); notes.push(`${k}.glb: couldn't be read, using the built-in shape`); show(); };
+      try { new THREE.GLTFLoader().parse(buf, '', gltf => {
+        try { const G = {}; gltf.scene.traverse(o => { if (o.isMesh) { o.geometry.userData.shared = true; G[o.name] = o.geometry; } }); M[k](G, gltf.scene); } catch (e) { bad(e); return; }
+        loaded.push(k); show();
+      }, bad); } catch (e) { bad(e); }
+    } };
+    document.head.appendChild(tag);
+  });
+}
+/* the files this battle looks for, next to this page. Missing ones are simply skipped. */
+const MODEL_FILES = {
+  stalingrad: (G, root) => libFrom('stalingrad', root),            // gutted blocks of flats, broken walls, rubble, lamp posts
+  village: (G, root) => libFrom('village', root),                  // spruces, splintered trees, stone windows, columns, burnt trucks
+  omaha: (G, root) => libFrom('omaha', root),                      // earth banks in the valley
+  armor: G => { swapGeometry(new Map([[t34Geo, G.t34_hull], [t34TurretGeo, G.t34_turret]])); t34Geo = G.t34_hull; t34TurretGeo = G.t34_turret; for (const j of armorJobs) j(G); }, // the T-34s and the 88
+  trooper_soviet: G => { outfit(SG.us, [G.body0, G.body1, G.body2, G.body3], G); arm(SG.us, [G.mosin, G.mosin, G.ppsh]);
+    inHands(ppshView, ppshFlash, G.ppsh, [0, -0.075, -0.27], [0, -0.115, 0.1]); inHands(rifleView, rifleFlash, G.mosin, [0, -0.1, -0.3], [0, -0.125, 0.1]); },
+  trooper_german: G => outfit(SG.de, [G.body0, G.body1], G),
+  ww2weapons: G => { arm(SG.de, [G.kar98k, G.kar98k, G.mp40], true, G.mg42); hands = { L: G.hand_l, R: G.hand_r }; fillHands(); },
+};
+loadModels();
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, lastSlow: -1e9, fov: 70, end: null, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+const flat = () => { const y = foot.yaw || 0; return [V(-Math.sin(y), 0, -Math.cos(y)), V(Math.cos(y), 0, -Math.sin(y))]; };
+const squadShot = () => { // the men nearest you, seen from just ahead of them
+  const [f, r] = flat(), near = soldiers.filter(s => !s.de && s.alive && s.role !== 'body').sort((a, b) => Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) - Math.hypot(b.pos.x - player.pos.x, b.pos.z - player.pos.z)).slice(0, 3);
+  const c = V(); for (const s of near) c.x += s.pos.x / near.length, c.z += s.pos.z / near.length; if (!near.length) c.copy(player.pos); c.y = groundY(c.x, c.z);
+  const at = (a, b, h) => c.clone().addScaledVector(f, a).addScaledVector(r, b).setY(c.y + h);
+  return { move: moveShot(at(4.4, 1.7, 1.55), at(3.7, 1.1, 1.5), at(-1, -0.2, 1.25)) }; };
+const boomAt = (x, y, z, s = 6) => { explosion(V(x, y, z), s); lightFlash(V(x, y + 1, z), 2.5); sndBoom(0.7, true); };
+const filmGame = {
+  hold() { film.mt = mt; }, release() { mt = film.mt; foot.trigger = false; for (const b of film.guests || []) scene.remove(b); film.guests = null; }, touch: () => setTouchMode(),
+  me(f) { const me = addSoldier(false, 'hold', player.pos.x, player.pos.z, { yaw: Math.atan2(f.x, f.z) }); animateSoldier(me, 0); },
+  live(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+    mt = film.mt + film.clock; updateCity(dt); updateSnow(dt);
+    updateFires(dt); updateHorizon(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); flashLight.intensity *= Math.exp(-dt * 9); screenFlash = Math.max(0, screenFlash - dt * 2); flashScore *= Math.exp(-dt * 8);
+  } };
+const FILM_PARTS = {
+  volga: { night: true, shots: () => [
+      { move: moveShot(V(-22, 6, 46), V(-16, 5, 38), V(4, 15, -230)), start: () => { for (let i = 0; i < 5; i++) setTimeout(() => film.mode === 'intro' && boomAt(rand(-70, 70), landY(0, -250) + 1, rand(-240, -280), 7), i * 280); } },
+      { move: moveShot(V(FARM_NEST.x + 4, 2.1, FARM_NEST.z - 6), V(FARM_NEST.x + 3, 2, FARM_NEST.z - 5), V(4, 1.2, -10)) },
+      { move: moveShot(V(player.pos.x - 5, 1.35, TRENCH_Z + 0.6), V(player.pos.x - 3.6, 1.3, TRENCH_Z + 0.5), V(player.pos.x + 6, 1.05, TRENCH_Z)) }],
+    orders: ['16 APRIL 1945, 3:00 AM', 'THE SEELOW HEIGHTS', '', 'WAIT FOR THE RED FLARES.', 'CROSS THE VALLEY.', 'TAKE THE HEIGHTS.'] },
+  push: { shots: () => [
+      { move: moveShot(V(0, 16, 40), V(0, 12, 26), V(0, 4, -90)) },
+      { move: moveShot(V(-5.6, 1.1, 14), V(-5, 1.2, 17), V(-1, 2, 34)) }, squadShot()],
+    orders: ['28 APRIL 1945', 'MOABIT, BERLIN', '', 'WATCH EVERY WINDOW.', 'GET THE TANKS TO THE RIVER.', 'TAKE THE MOLTKE BRIDGE.'],
+    end: () => moveShot(V(16, 6, FAR_QUAY_Z + 6), V(30, 26, FAR_QUAY_Z + 34), V(-4, 9, MINISTRY_Z)) },
+  house: { shots: () => { const R = TOP_FLOOR * FLOOR_H; return [
+      { move: moveShot(V(0, 12, 132), V(0, 10, 118), V(0, 9, 0)) },
+      { move: moveShot(V(15, R + 8, 14), V(12, R + 7.4, 11), V(-0.6, R + 4.6, -0.5)) }, squadShot()]; },
+    orders: ['30 APRIL 1945, 1:00 PM', 'THE KONIGSPLATZ, BERLIN', '', 'CROSS THE SQUARE.', 'BREAK INTO THE REICHSTAG.', 'RAISE THE FLAG ON THE ROOF.'],
+    end: () => { const R = TOP_FLOOR * FLOOR_H; return moveShot(V(5, R + 5.5, 10), V(20, R + 17, 52), V(-0.8, R + 5, -0.5), V(0, R - 2, 0)); } },
+};
+
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  campFresh(); start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; phase = film.back; filmGame.release(); if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = film.fov; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  if (ac) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; filmGame.live(dt);
+}
+function explosionFlash(m) { puff(glowPool, m, { life: 0.25, s0: 5, s1: 1.5, color: '#ffd27a' }); for (let k = 0; k < 9; k++) puff(smokePool, T1.copy(m).add(T2.set(rand(-1.4, 1.4), rand(-0.3, 1.2), rand(-2, 0.5))), { life: rand(1.6, 3), s0: 1.2, s1: 4.6, color: '#b9b6ac', op: 0.6, vy: 0.9, vx: rand(-1, 1), vz: -1.5 }); }
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = phase; phase = 'film'; film.fov = camera.fov; filmGame.hold(); handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = FILM_PARTS[film.part].night ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done, part) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0, end: FILM_PARTS[part] && FILM_PARTS[part].end ? FILM_PARTS[part].end() : null });
+  handsOff(true); film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  if (!film.end) filmGame.me(f); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  if (film.end) { film.end(1 - Math.pow(1 - u, 1.7)); if (u >= 1) endOutro(); return; } // (a part that ends indoors is seen from outside)
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; if (!glideIn.pending) handsOff(false); $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') filmGame.touch(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
+
 window.claude?.hot?.snapshot?.(() => ({}));
 window.claude?.hot?.ready?.(() => {});
 }

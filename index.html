@@ -7,34 +7,122 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark}
+:root{color-scheme:dark;--paper:#d9cf9f}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:#171c12;color:#f3efe3;font:16px/1.5 "Special Elite",ui-monospace,monospace;padding:calc(28px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
 main{max-width:1060px;margin:auto}
-h1,h2,.d,.go{font-family:Oswald,sans-serif}
-h1{font-size:clamp(38px,7vw,60px);line-height:1.05;margin:0 0 6px}
-header p{margin:0 0 24px;color:#d9cf9f}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
+h1,h2,.d,.go,.lab,.chips button,.sum b,.tag{font-family:Oswald,sans-serif}
+h1{font-size:clamp(38px,7vw,60px);line-height:1.05;margin:0 0 14px}
+.bar{display:flex;flex-wrap:wrap;gap:14px 34px;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lab{color:var(--paper);font-weight:500;font-size:15px;width:100%}
+.chips button{font-weight:500;font-size:16px;min-height:44px;padding:6px 16px;border-radius:6px;border:2px solid var(--paper);background:transparent;color:var(--paper);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--paper);color:#1d2215}
+.chips button.plain{border-color:transparent;text-decoration:underline;padding:6px 8px}
+.sum{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;margin:0 0 8px}
+.sum b{font-size:20px;font-weight:700}
+.meter{height:10px;border-radius:5px;background:#2c3622;overflow:hidden;margin:0 0 22px}
+.meter i{display:block;height:100%;background:#e0b84a;width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px}
 .b{display:flex;flex-direction:column;background:#2c3622;border:1px solid #5b6a42;border-radius:8px;padding:18px;color:inherit;text-decoration:none}
 .b:hover{background:#3e4b2f}
-.b:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
-.d{color:#d9cf9f;font-weight:500;font-size:15px}
+.b.next{border:2px solid #e0b84a}
+.b:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.d{color:var(--paper);font-weight:500;font-size:15px}
 h2{font-size:30px;line-height:1.15;margin:2px 0 8px}
-ol{margin:0 0 16px;padding-left:22px}
+ul{list-style:none;margin:0 0 16px;padding:0}
+li{display:grid;grid-template-columns:30px 1fr;gap:0 8px;align-items:start;padding:7px 0;border-top:1px solid #46532f}
+li small{color:#cfc8a6;font-size:14px;display:block;line-height:1.35}
+.m{width:26px;height:26px;border-radius:50%;border:2px dashed #7d8a5e;margin-top:1px;display:grid;place-items:center;font:700 13px Oswald,sans-serif;color:#1d2215}
+.m1,.m2,.m3{border:0}.m1{background:#cd8a4e}.m2{background:#d3d9de}.m3{background:#f0c850}
 .go{margin-top:auto;align-self:flex-start;background:#c8102e;color:#fff;font-weight:700;font-size:18px;border-radius:6px;padding:9px 24px}
+.tag{color:#e0b84a;font-weight:700;font-size:15px}
+#nameRow{display:none;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+#nameRow.on{display:flex}
+#nameRow input{font:16px "Special Elite",ui-monospace,monospace;min-height:44px;padding:6px 12px;border-radius:6px;border:2px solid var(--paper);background:#11150d;color:#f3efe3;width:210px}
+footer{margin-top:22px;color:#cfc8a6;font-size:14px}
 </style>
 </head>
 <body>
 <main>
-<header><h1>WW2 Battles</h1><p>Pick a battle.</p></header>
-<div class="grid">
-<a class="b" href="pearl.html"><span class="d">7 December 1941 · Oahu, Hawaii</span><h2>Pearl Harbor</h2><ol><li>Gunner</li><li>Fighter pilot</li></ol><span class="go">Play</span></a>
-<a class="b" href="stalingrad.html"><span class="d">1942–43 · Soviet Union</span><h2>Stalingrad</h2><ol><li>Across the Volga</li><li>The House on the Square</li><li>The Last Push</li></ol><span class="go">Play</span></a>
-<a class="b" href="dday.html"><span class="d">6 June 1944 · Normandy, France</span><h2>D-Day</h2><ol><li>Paratrooper</li><li>Brécourt Manor</li><li>Omaha Beach</li></ol><span class="go">Play</span></a>
-<a class="b" href="carentan.html"><span class="d">June 1944 · Normandy, France</span><h2>Carentan</h2><ol><li>The Causeway</li><li>The Town</li><li>The Counterattack</li></ol><span class="go">Play</span></a>
-<a class="b" href="bastogne.html"><span class="d">December 1944 · Belgium</span><h2>Bastogne</h2><ol><li>The Foxhole Line</li><li>The Supply Drop</li><li>Christmas Day</li></ol><span class="go">Play</span></a>
-<a class="b" href="berlin.html"><span class="d">April 1945 · Germany</span><h2>Berlin</h2><ol><li>The Seelow Heights</li><li>Into the City</li><li>The Reichstag</li></ol><span class="go">Play</span></a>
+<h1>WW2 Battles</h1>
+<div class="bar">
+  <div class="chips" role="group" aria-label="Who is playing"><span class="lab">Who's playing?</span><span id="players" class="chips"></span><button class="plain" id="rename">Change name</button></div>
+  <div class="chips" role="group" aria-label="Difficulty"><span class="lab">Level for <span class="who"></span></span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
 </div>
+<form id="nameRow"><input id="nameBox" maxlength="14" aria-label="Player name" autocomplete="off"><div class="chips"><button type="submit">Save name</button></div></form>
+<p class="sum" id="sum"></p>
+<div class="meter" role="img" id="meter"><i></i></div>
+<div class="grid" id="grid"></div>
+<footer>Names, medals and scores are saved on this device only.</footer>
 </main>
+<script>
+/* =====================================================================
+   PLAYERS, DIFFICULTY AND THE CAMPAIGN RECORD, shared by all six battles
+   and the front page (saved on this device only).
+   ===================================================================== */
+const DIFFS = { // hurt: how hard hits land · hit: how often the enemy hits you · aim: how near (m) a shot must pass to count · heal: how fast you recover
+  easy:   { name: 'Easy',   n: 0, hurt: 0.5,  hit: 0.6,  aim: 0.8,  heal: 1.7 },
+  normal: { name: 'Normal', n: 1, hurt: 1,    hit: 1,    aim: 0.42, heal: 1 },
+  hard:   { name: 'Hard',   n: 2, hurt: 1.35, hit: 1.25, aim: 0.42, heal: 0.7 },
+};
+const campGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, campSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } };
+let campPlayer = [0, 1, 2].includes(+campGet('ww2-player')) ? +campGet('ww2-player') : 0;
+const pk = k => campPlayer ? k + '-p' + (campPlayer + 1) : k; // each player's own save slot (player 1 keeps everything saved before)
+const campName = i => (campGet('ww2-name-' + i) || '').slice(0, 14) || 'Player ' + (i + 1);
+let DIFF = DIFFS[campGet(pk('ww2-difficulty'))] || DIFFS.normal;
+const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
+function campRead() { try { const p = JSON.parse(campGet(pk('ww2-progress')) || '{}'); return p && typeof p === 'object' && !Array.isArray(p) ? p : {}; } catch (e) { return {}; } }
+const camp = { deaths: 0 };
+const campFresh = () => { camp.deaths = 0; };
+const healthMedal = hp => camp.deaths ? 1 : hp >= 70 ? 3 : hp >= 35 ? 2 : 1; // for parts without a clock: gold = first try and in good health
+function campRecord(id, success, score, medal) { // called when a part ends
+  const line = document.getElementById('campLine'), P = campRead(), was = P[id] && typeof P[id] === 'object' ? P[id] : {};
+  if (!success) { camp.deaths++; if (line) line.textContent = `${campName(campPlayer)} · ${DIFF.name}` + (DIFF.n && camp.deaths > 1 ? ' · You can pick an easier level in the mission menu' : ''); return; }
+  P[id] = { done: true, medal: Math.max(+was.medal || 0, medal), score: Math.max(+was.score || 0, Math.round(score) || 0), diff: Math.max(was.done ? +was.diff || 0 : 0, DIFF.n) };
+  campSet(pk('ww2-progress'), JSON.stringify(P)); camp.deaths = 0;
+  if (line) line.textContent = `${MEDAL_NAMES[medal]} medal on ${DIFF.name} · saved to ${campName(campPlayer)}'s campaign`;
+}
+function setDiff(k) { if (!Object.prototype.hasOwnProperty.call(DIFFS, k)) return; DIFF = DIFFS[k]; campSet(pk('ww2-difficulty'), k); showDiff(); }
+function showDiff() { document.querySelectorAll('[data-diff]').forEach(b => b.setAttribute('aria-pressed', String(DIFFS[b.dataset.diff] === DIFF))); document.querySelectorAll('.who').forEach(e => { e.textContent = campName(campPlayer); }); }
+document.querySelectorAll('[data-diff]').forEach(b => { b.onclick = () => setDiff(b.dataset.diff); }); showDiff();
+
+const BATTLES = [ // [page, date and place, name, parts: [name, old best-score slot, or the medal slot]]
+  ['pearl', '7 December 1941 · Oahu, Hawaii', 'Pearl Harbor', [['Gunner', 'ww2-pearl-best'], ['Fighter pilot', 'ww2-pearl-pilot-best']]],
+  ['stalingrad', '1942–43 · Soviet Union', 'Stalingrad', [['Across the Volga', 'ww2-stalingrad-p1', 1], ['The House on the Square', 'ww2-stalingrad-p2', 1], ['The Last Push', 'ww2-stalingrad-p3', 1]]],
+  ['dday', '6 June 1944 · Normandy, France', 'D-Day', [['Paratrooper', 'ww2-dday-para-best'], ['Brécourt Manor', 'ww2-dday-manor-best'], ['Omaha Beach', 'ww2-dday-beach-best']]],
+  ['carentan', 'June 1944 · Normandy, France', 'Carentan', [['The Causeway', 'ww2-carentan-best'], ['The Town', 'ww2-carentan-town-best'], ['The Counterattack', 'ww2-carentan-gulch-best']]],
+  ['bastogne', 'December 1944 · Belgium', 'Bastogne', [['The Foxhole Line', 'ww2-bastogne-p1', 1], ['The Supply Drop', 'ww2-bastogne-p2', 1], ['Christmas Day', 'ww2-bastogne-p3', 1]]],
+  ['berlin', 'April 1945 · Germany', 'Berlin', [['The Seelow Heights', 'ww2-berlin-p1', 1], ['Into the City', 'ww2-berlin-p2', 1], ['The Reichstag', 'ww2-berlin-p3', 1]]],
+];
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, $ = i => document.getElementById(i);
+function partState(P, id, slot, timed) { // what this player has done: the new record, plus medals and scores won before it existed
+  const p = P[id] && typeof P[id] === 'object' ? P[id] : {}, s = { done: !!p.done, medal: Math.min(3, Math.max(0, +p.medal || 0)), score: +p.score || 0, diff: p.done ? +p.diff || 0 : -1, time: 0 }, old = campGet(pk(slot));
+  if (timed) { try { const o = JSON.parse(old || '{}') || {}; if (+o.medal > 0) { s.done = true; s.medal = Math.max(s.medal, Math.min(3, +o.medal)); s.time = +o.time || 0; s.score = Math.max(s.score, +o.score || 0); } } catch (e) { /* nothing saved */ } }
+  else s.score = Math.max(s.score, +old || 0);
+  return s;
+}
+const clock = t => Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0');
+function draw() {
+  const P = campRead(), who = $('players'), grid = $('grid'); who.textContent = ''; grid.textContent = '';
+  for (let i = 0; i < 3; i++) { const b = el('button', '', campName(i)); b.type = 'button'; b.setAttribute('aria-pressed', String(i === campPlayer)); b.onclick = () => { campPlayer = i; campSet('ww2-player', String(i)); DIFF = DIFFS[campGet(pk('ww2-difficulty'))] || DIFFS.normal; $('nameRow').classList.remove('on'); draw(); }; who.append(b); }
+  let done = 0, all = 0, next = null; const medals = [0, 0, 0, 0];
+  for (const [page, date, name, parts] of BATTLES) {
+    const a = el('a', 'b'); a.href = page + '.html'; a.append(el('span', 'd', date), el('h2', '', name)); const ul = el('ul'); let left = 0;
+    parts.forEach(([title, slot, timed], i) => {
+      const s = partState(P, page + '-' + (i + 1), slot, timed), li = el('li'), m = el('span', 'm m' + s.medal, s.medal ? 'BSG'[s.medal - 1] : ''), t = el('div', '', title); all++; if (s.done) { done++; medals[s.medal]++; } else left++;
+      const facts = [s.done ? (s.medal ? MEDAL_NAMES[s.medal] + ' medal' : 'Finished') : 'Not finished yet', s.time ? 'time ' + clock(s.time) : '', s.score ? 'best ' + s.score.toLocaleString() : '', s.diff > 0 || (s.done && s.diff === 0) ? 'on ' + ['Easy', 'Normal', 'Hard'][s.diff] : ''].filter(Boolean).join(' · ');
+      t.append(el('small', '', facts)); li.append(m, t); ul.append(li);
+    });
+    a.append(ul); const isNext = left && !next; if (isNext) { next = name; a.classList.add('next'); a.append(el('span', 'tag', done ? 'Next in your campaign' : 'Start here')); }
+    a.append(el('span', 'go', left ? 'Play' : 'Play again')); grid.append(a);
+  }
+  const sum = $('sum'); sum.textContent = ''; sum.append(el('b', '', done === all ? 'Campaign complete!' : `${done} of ${all} missions finished`)); if (done) sum.append(el('span', '', [[3, 'gold'], [2, 'silver'], [1, 'bronze']].filter(([n]) => medals[n]).map(([n, w]) => medals[n] + ' ' + w).join(' · ')));
+  $('meter').firstElementChild.style.width = done / all * 100 + '%'; $('meter').setAttribute('aria-label', `${done} of ${all} missions finished`); showDiff();
+}
+$('rename').onclick = () => { $('nameRow').classList.toggle('on'); $('nameBox').value = campGet('ww2-name-' + campPlayer) || ''; $('nameBox').placeholder = campName(campPlayer); if ($('nameRow').classList.contains('on')) $('nameBox').focus(); };
+$('nameRow').onsubmit = e => { e.preventDefault(); campSet('ww2-name-' + campPlayer, $('nameBox').value.trim().slice(0, 14)); $('nameRow').classList.remove('on'); draw(); };
+addEventListener('pageshow', draw); draw();
+</script>
 </body>
 </html>
