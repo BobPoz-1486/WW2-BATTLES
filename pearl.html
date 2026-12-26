@@ -11,7 +11,8 @@
 :root{color-scheme:dark;--olive:#2c3622;--olive2:#3e4b2f;--line:#5b6a42;--paper:#eee8d5;--red:#c8102e;--ink:#f3efe3}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:16px/1.5 "Special Elite",ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#overlay{pointer-events:none} /* the 2D layer on top must let clicks and touches through to the game */
 #hud{position:fixed;inset:0;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .tag{font-family:Oswald,sans-serif;font-weight:500;font-size:17px;background:rgba(18,22,14,.66);padding:6px 12px;border-radius:6px;text-shadow:0 1px 2px #000;line-height:1.25}
@@ -2110,7 +2111,7 @@ addEventListener('pointermove', e => {
     stick.x = clamp((e.clientX - stick.ox) / 60, -1, 1); stick.y = clamp(-(e.clientY - stick.oy) / 60, -1, 1);
   } else if (e.pointerId === dragId) {
     const s = CONFIG.controls.touchSensitivity * 3 / innerHeight * (1 - 0.55 * zoomK);
-    yaw += (e.clientX - dragX) * s; pitch = clamp(pitch + (e.clientY - dragY) * s, -0.12, 1.35);
+    yaw -= (e.clientX - dragX) * s; pitch = clamp(pitch - (e.clientY - dragY) * s, -0.12, 1.35); // drag right to aim right, up to aim up, like the other battles
     dragX = e.clientX; dragY = e.clientY;
   }
 });
@@ -2143,7 +2144,7 @@ addEventListener('keydown', e => {
   if (mission === 2 && /^Arrow|^Key[AD]$/.test(e.code)) usingMouse = false; // steering with keys turns off mouse steering until the mouse moves
 });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') keyFire = false; });
-addEventListener('blur', () => { mouseFire = keyFire = touchFire = false; for (const k in keys) keys[k] = false; if (phase === 'wave') pauseGame(); });
+addEventListener('blur', () => { mouseFire = keyFire = touchFire = false; dragId = null; stick.active = false; stick.x = stick.y = 0; for (const k in keys) keys[k] = false; if (phase === 'wave') pauseGame(); });
 if (matchMedia('(pointer:coarse)').matches) setTouch();
 
 function updateAim(dt) {
@@ -2299,7 +2300,7 @@ function startPilot() {
   document.body.classList.add('pilot');
   $('waveName').textContent = 'Fighter pilot';
   phase = 'wave'; show(null); $('hud').classList.remove('hide'); fireBtn.classList.remove('hide'); sightBtn.classList.add('hide');
-  msg('Throttle up and take off! Pearl Harbor is south: follow the smoke', 4);
+  msg(document.body.classList.contains('touch') ? 'Slide THROTTLE to the top, then drag up on the left to climb' : 'Throttle up and take off! Pearl Harbor is south: follow the smoke', document.body.classList.contains('touch') ? 7 : 4);
   callout('Get her up! They are hitting the harbor!', true, 'Ground crew');
 }
 // Back to the gunner setup (part 1 and the menu backdrop)
