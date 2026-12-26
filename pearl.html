@@ -127,7 +127,7 @@ body.touch #ships{bottom:calc(12px + env(safe-area-inset-bottom))}
     <h1>Fighter pilot</h1>
     <p class="date">Haleiwa Field, north shore of Oahu · about 8:15 AM</p>
     <p>The Japanese planes never found the little airfield at Haleiwa. Two young pilots who heard the attack raced there by car, climbed into their P-40 Warhawk fighters and took off into the fight.</p>
-    <p>You fly one of those P-40s. Take off, head south toward the smoke over Pearl Harbor, and shoot down bombers and Zero fighters. When your ammo runs low, land at <b>Wheeler Field</b> to reload, then get back up.</p>
+    <p>You fly one of those P-40s. Take off, head south toward the smoke over Pearl Harbor, and shoot down bombers and Zero fighters. Your guns never run dry. If your plane gets shot up, land at <b>Wheeler Field</b> to have it patched, then get back up.</p>
     <div class="keys">
       <b>Steer</b><span>Mouse (like a joystick: further from the centre = harder), or arrow keys. A / D also bank. Touch: drag on the left side</span>
       <b>Throttle</b><span>W or Shift = faster, S = slower, or the mouse wheel. Touch: slide the throttle bar</span>
@@ -1024,7 +1024,8 @@ const CONFIG = {
     maxBank: 1.3,          // steepest bank (1.3 is about 75 degrees)
     turnRate: 0.9,         // how fast a bank turns the plane
     invertPitch: false,    // true = up arrow / pushing up points the nose DOWN, like a real plane
-    ammo: 700,             // rounds for your wing guns
+    infiniteAmmo: true,    // your wing guns never run out (false = you get the rounds below and must land to reload)
+    ammo: 700,             // rounds for your wing guns, when ammo isn't infinite
     fireRate: 16,          // shots per second
     bulletSpeed: 880,
     convergence: 320,      // metres ahead where the bullets from both wings meet
@@ -2374,18 +2375,18 @@ function updateJet(dt) {
     if (jet.onGround) jet.pos.y = gh + GEAR;
     else if (field && !jet.dead && jet.vel.y > -7 && Math.abs(jet.roll) < 0.4 && jet.pitch > -0.2 && jet.speed < c.landingSpeed) {
       jet.onGround = true; jet.pos.y = gh + GEAR; jet.pitch = Math.max(0, jet.pitch);
-      msg(field === WHEELER ? 'Nice landing! Slow to a stop to reload' : 'Landed at Haleiwa', 2.5);
+      msg(field === WHEELER ? (CONFIG.pilot.infiniteAmmo ? 'Nice landing! Slow to a stop for repairs' : 'Nice landing! Slow to a stop to reload') : 'Landed at Haleiwa', 2.5);
     } else crashJet(gh <= 0.5 ? 'water' : 'ground');
   } else if (jet.onGround && jet.pos.y > gh + GEAR + 0.3) { jet.onGround = false; callout('Wheels up. Good luck!', false, 'Ground crew'); }
   if (jet.onGround && !field && jet.speed > 25 && !jet.crashed) crashJet('ground'); // ran off the runway too fast
 
   // reload and patch up at Wheeler Field
   if (jet.onGround && field === WHEELER && jet.speed < 12 && !jet.reloaded) {
-    jet.rearmT += dt; msg('Ground crew reloading your guns...', 0.3);
+    jet.rearmT += dt; msg(c.infiniteAmmo ? 'Ground crew patching up your plane...' : 'Ground crew reloading your guns...', 0.3);
     if (jet.rearmT > 3) {
       jet.reloaded = true; jet.rearmT = 0; jet.ammo = c.ammo; jet.hp = Math.min(c.health, jet.hp + 50);
       stats.reloads++; if (stats.reloads === 1) score += c.rearmBonus;
-      msg('Guns loaded! Get back up there', 2.5); callout("You're loaded and patched up. Go!", true, 'Wheeler ground crew');
+      msg(c.infiniteAmmo ? 'Patched up! Get back up there' : 'Guns loaded! Get back up there', 2.5); callout(c.infiniteAmmo ? "You're patched up. Go!" : "You're loaded and patched up. Go!", true, 'Wheeler ground crew');
     }
   }
   if (jet.speed > 20) jet.reloaded = false;
@@ -2401,7 +2402,7 @@ function updateJet(dt) {
     T3.x += rand(-1, 1) * 0.004; T3.y += rand(-1, 1) * 0.004; T3.z += rand(-1, 1) * 0.004;
     T3.normalize().multiplyScalar(c.bulletSpeed).add(jet.vel);
     const sp = T3.length(); fireBullet(T2, T3.divideScalar(sp), sp, false);
-    jet.ammo--; stats.shots++; jet.flashT = 0.05; wingFlashes[jet.gunSide].material.rotation = rand(0, 6);
+    if (!c.infiniteAmmo) jet.ammo--; stats.shots++; jet.flashT = 0.05; wingFlashes[jet.gunSide].material.rotation = rand(0, 6);
     sndGun(); shake = Math.max(shake, 0.08);
   } else if (trigger && jet.ammo <= 0 && (ammoWarnT -= dt) <= 0) { ammoWarnT = 3; msg('Out of ammo! Land at Wheeler Field to reload', 2.5); }
   if (jet.cool < 0) jet.cool = 0;
@@ -2476,7 +2477,7 @@ function endPilot() {
     : `Your P-40 hit the ${jet.why === 'water' ? 'water' : 'ground'}. You shot down ${stats.kills} before the crash.`;
   const acc = stats.shots ? Math.round(stats.hits / stats.shots * 100) : 0;
   $('endStats').innerHTML = [[score.toLocaleString(), 'Score'], [stats.kills, 'Planes shot down'], [stats.byType.hunter, 'Zeros in dogfights'],
-    [stats.reloads, 'Reloads at Wheeler'], [acc + '%', 'Accuracy'], [pb.toLocaleString(), 'Best score']]
+    [stats.reloads, CONFIG.pilot.infiniteAmmo ? 'Repairs at Wheeler' : 'Reloads at Wheeler'], [acc + '%', 'Accuracy'], [pb.toLocaleString(), 'Best score']]
     .map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
   $('endHistory').textContent = 'The real pilots, Second Lieutenants George Welch and Kenneth Taylor, were among the very few Americans to get fighters into the air that morning. They took off from Haleiwa, flew into the attack, landed at Wheeler Field to reload, and went back up. Welch was credited with four planes and Taylor with two, and both were awarded the Distinguished Service Cross.';
   $('endNext').textContent = 'Coming next: D-Day.';
@@ -2523,7 +2524,7 @@ function drawPilotHUD() {
   // ammo and damage
   g2.textAlign = 'left'; g2.font = '500 15px Oswald, sans-serif'; g2.fillStyle = jet.ammo < 120 ? '#ff8a6a' : '#f3efe3';
   const lx = cx + 1.5 * (r * 2 + 16) + 4;
-  g2.fillText(`AMMO ${jet.ammo}`, lx, gy - 8);
+  g2.fillText(CONFIG.pilot.infiniteAmmo ? 'AMMO \u221E' : `AMMO ${jet.ammo}`, lx, gy - 8);
   g2.fillStyle = 'rgba(16,17,13,.8)'; g2.fillRect(lx, gy + 2, 110, 9);
   g2.fillStyle = jet.hp > 50 ? '#9fc46a' : jet.hp > 25 ? '#e8b04a' : '#d9534f'; g2.fillRect(lx, gy + 2, 110 * jet.hp / c.health, 9);
   g2.fillStyle = '#f3efe3'; g2.fillText('PLANE', lx, gy + 28);
@@ -2534,7 +2535,7 @@ function drawPilotHUD() {
   if (!jet.onGround && !jet.dead && jet.stalled && blink) { g2.fillStyle = '#ff5a4a'; g2.fillText('STALL: THROTTLE UP, NOSE DOWN', cx, cy + 90); }
   else if (!jet.onGround && !jet.dead && agl < 90 && jet.vel.y < -12 && blink) { g2.fillStyle = '#ff5a4a'; g2.fillText('PULL UP!', cx, cy + 90); }
   // map markers for the airfields and the harbor
-  const marks = [[WHEELER.x, FIELD_H, WHEELER.z, 'Wheeler Field', jet.ammo < 120 ? '#7dff8a' : 'rgba(200,255,200,.7)'],
+  const marks = [[WHEELER.x, FIELD_H, WHEELER.z, 'Wheeler Field', (CONFIG.pilot.infiniteAmmo ? jet.hp < 40 : jet.ammo < 120) ? '#7dff8a' : 'rgba(200,255,200,.7)'],
     [HALEIWA.x, FIELD_H, HALEIWA.z, 'Haleiwa', 'rgba(200,255,200,.6)'], [-250, 0, 0, 'Pearl Harbor', 'rgba(255,220,150,.8)']];
   g2.font = '500 13px Oswald, sans-serif';
   let stack = 0; // labels in the same direction are stacked so they don't overlap
