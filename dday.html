@@ -2056,13 +2056,72 @@ function updateFlak(dt) {
 
 /* ---------- Sound (made with the Web Audio API, no files) ---------- */
 let ac = null, master = null, muffleF = null, noiseBuf = null, engGain = null, engOsc = [], windGain = null;
+/* ---------- The war all around you: a recorded battle, looped quietly, with a big shell now and then ----------
+   Made from "Environment War 1" by mensageirocs (freesound.org/s/232641), CC BY-NC 3.0, cut and looped.
+   Without the .wav files next to this page, the game simply sounds as it did before. */
+const WAR = { loops: [], blasts: [], gain: null, tone: null, vol: -1, checkT: 0, blastT: 6, asked: false };
+function loadWar() { // called once the sound is switched on
+  if (WAR.asked || !ac) return; WAR.asked = true;
+  const get = f => fetch(f).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)));
+  WAR.gain = ac.createGain(); WAR.gain.gain.value = 0; WAR.gain.connect(master);
+  get('war_loop.wav').then(buf => { // two copies at different speeds, so you never hear the same ten seconds come round
+    for (const [rate, vol, tone] of [[1, 0.75, 5200], [0.79, 0.7, 900]]) {
+      const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate;
+      f.type = 'lowpass'; f.frequency.value = tone; g.gain.value = vol; s.connect(f); f.connect(g); g.connect(WAR.gain); s.start(0, Math.random() * buf.duration); WAR.loops.push({ s, rate });
+    }
+  }).catch(() => {});
+  for (const f of ['war_blast1.wav', 'war_blast2.wav']) get(f).then(b => WAR.blasts.push(b)).catch(() => {});
+}
+function warBlast(vol, tone = 700, rate = 1) { // one of the big shells: the lower the tone, the further away it sounds
+  if (!ac || !WAR.blasts.length) return;
+  const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(); s.buffer = WAR.blasts[Math.floor(Math.random() * WAR.blasts.length)]; s.playbackRate.value = rate * (0.85 + Math.random() * 0.25);
+  f.type = 'lowpass'; f.frequency.value = tone; g.gain.value = vol; s.connect(f); f.connect(g);
+  if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.random() * 1.4 - 0.7; g.connect(p); p.connect(master); } else g.connect(master);
+  s.start();
+}
+function updateWar(dt) { // how loud the battle is depends on where you are; silent in the menus and when paused
+  if (!WAR.gain || (WAR.checkT -= dt) > 0) return; WAR.checkT = 0.2;
+  const quiet = phase === 'menu' || phase === 'paused' || phase === 'between' || (phase === 'end' && film.mode !== 'outro'), v = quiet ? 0 : warLevel(), slow = film.slowT > 0 ? 0.6 : 1;
+  if (v !== WAR.vol) { WAR.vol = v; WAR.gain.gain.setTargetAtTime(v, ac.currentTime, quiet ? 0.12 : 1.2); }
+  for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
+  if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
+}
+const warLevel = () => mapMode === 'beach' ? 0.55 : mapMode === 'normandy' ? (phase === 'foot' || phase === 'footDead' ? 0.2 : 0.09) : 0.24;
+/* ---------- Recorded guns ----------
+   gun_rifle: "An M1 Garand being shot once in the woods" by serøutōnin//deprivəd (CC0). Every other gun is cut from it, at its own pitch and length.
+   gun_bolt: Thompson bolt by American Sub Gunner, from smill.and.welson (CC BY 4.0). tank_*: from "Tiger II audio test" by newciv1 (CC BY-NC 3.0).
+   Each one falls back to the game's own sound when its file isn't there. */
+const REC = {}; let recVoices = 0;
+const GUN_SOUND = { // rate: lower = deeper and heavier · dur: how much of the echo is kept (seconds) · vol
+  garand: { rate: 1, dur: 1.5, vol: 0.72 }, mosin: { rate: 0.88, dur: 1.6, vol: 0.8 }, kar98: { rate: 0.93, dur: 1, vol: 0.8 }, carbine: { rate: 1.22, dur: 0.7, vol: 0.55 }, bar: { rate: 0.95, dur: 0.2, vol: 0.62 },
+  thompson: { rate: 0.8, dur: 0.17, vol: 0.52 }, ppsh: { rate: 1.2, dur: 0.1, vol: 0.46 }, mg42: { rate: 1.12, dur: 0.085, vol: 0.75 }, shotgun: { rate: 0.68, dur: 0.9, vol: 0.85 }, pistol: { rate: 1.12, dur: 0.35, vol: 0.55 }, ptrd: { rate: 0.6, dur: 1.9, vol: 1 },
+};
+function loadRec() {
+  for (const f of ['gun_rifle', 'gun_bolt', 'tank_shot1', 'tank_shot2', 'tank_boom']) fetch(f + '.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(b => { REC[f] = b; }).catch(() => {});
+}
+function playRec(name, vol, o = {}) { // o: rate, dur, when, pos (a place in the world: quieter, duller and to one side), tone. False = no recording, so use the built-in sound
+  const buf = REC[name]; if (!ac || !buf) return false;
+  let v = vol, tone = o.tone || 0, pan = 0;
+  if (o.pos) {
+    const d = camera.position.distanceTo(o.pos); v *= clamp((o.reach || 14) / (d + 4), 0, 1); if (v < 0.006 || recVoices > 18) return true; // (too far off to hear, or plenty going on already)
+    tone = clamp(180000 / (d + 12), 650, 12000); const m = camera.matrixWorld.elements, x = o.pos.x - camera.position.x, y = o.pos.y - camera.position.y, z = o.pos.z - camera.position.z; pan = clamp((m[0] * x + m[1] * y + m[2] * z) / (Math.hypot(x, y, z) || 1), -1, 1) * 0.85;
+  }
+  const rate = (o.rate || 1) * (0.97 + Math.random() * 0.06), t = ac.currentTime + (o.when || 0), len = Math.min(o.dur || 9, buf.duration / rate), s = ac.createBufferSource(), g = ac.createGain(); let out = g;
+  s.buffer = buf; s.playbackRate.value = rate; g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + len * 0.55); g.gain.linearRampToValueAtTime(0, t + len); s.connect(g);
+  if (tone) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = tone; out.connect(f); out = f; }
+  if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; out.connect(p); out = p; }
+  out.connect(master); recVoices++; s.onended = () => { recVoices--; }; s.start(t); s.stop(t + len + 0.02); return true;
+}
+const recShot = (k, pos) => { const G = GUN_SOUND[k]; return playRec('gun_rifle', G.vol * (pos ? 1.05 : 0.68), { rate: G.rate, dur: G.dur, pos }); };
+const boltClack = when => playRec('gun_bolt', 0.5, { when }); // an open bolt slamming home
+const tankGun = (pos, vol = 1.2) => playRec(Math.random() < 0.5 ? 'tank_shot1' : 'tank_shot2', vol, { pos, reach: 34 }) || noiseAt(1.6, 'lowpass', 180, vol, pos);
 function initAudio() {
   if (ac) { ac.resume?.(); return; }
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)();
     master = ac.createGain(); master.gain.value = 0.55;
     muffleF = ac.createBiquadFilter(); muffleF.type = 'lowpass'; muffleF.frequency.value = 20000; // close blasts muffle everything
-    master.connect(muffleF); muffleF.connect(ac.destination);
+    master.connect(muffleF); const lim = ac.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 10; lim.attack.value = 0.002; lim.release.value = 0.18; muffleF.connect(lim); lim.connect(ac.destination);
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // the C-47's two engines: two low droning notes that beat against each other
@@ -2075,6 +2134,7 @@ function initAudio() {
     const wf = ac.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 650; wf.Q.value = 0.6;
     windGain = ac.createGain(); windGain.gain.value = 0;
     w.connect(wf); wf.connect(windGain); windGain.connect(master); w.start();
+    loadWar(); loadRec();
   } catch (e) { ac = null; }
 }
 function noise(dur, type, freq, vol, when = 0) {
@@ -3016,7 +3076,7 @@ function soldierShot(s, t, mg) {
   const m = muzzle(s, V()), tp = tpos(t), d = Math.hypot(tp.x - s.pos.x, tp.z - s.pos.z);
   puff(glowPool, m, { life: 0.12, s0: mg ? 1.3 : 1.1, s1: 0.4, color: '#ffd27a' }); // muzzle flashes are often all you can see of the enemy at night
   lightFlash(m, 0.8);
-  if (s.de) noiseAt(mg ? 0.05 : 0.3, mg ? 'bandpass' : 'lowpass', mg ? 850 : 650, mg ? 0.5 : 0.8, m); else sndGarandAt(m);
+  if (s.de && recShot(mg ? 'mg42' : 'kar98', m)) { /* (recorded) */ } else if (s.de) noiseAt(mg ? 0.05 : 0.3, mg ? 'bandpass' : 'lowpass', mg ? 850 : 650, mg ? 0.5 : 0.8, m); else sndGarandAt(m);
   let hit = false;
   if (t === 'P' && phase === 'foot') {
     const chance = DIFF.hit * (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * (mapMode === 'beach' ? coverFactor(s.pos) : lowCover(s.pos)); // walls, carts, sandbags and wrecks give cover
@@ -3203,7 +3263,9 @@ function swapGun() {
   holdGun(k); foot.ammo = carry.mags[k].ammo; foot.spare = carry.mags[k].spare; foot.reloadT = 0; foot.fireCool = 0.45; foot.throwT = 0.35; carry.trigger = false;
   noise(0.05, 'bandpass', 1900, 0.2); noise(0.05, 'bandpass', 2600, 0.2, 0.2); msg(gun().name, 1);
 }
+const KIND_SOUND = { shotgun: 'shotgun', smg: 'thompson', pistol: 'pistol' };
 function gunSound(kind) {
+  if ((kind !== 'rifle' || gun().auto) && recShot(kind === 'rifle' ? 'bar' : KIND_SOUND[kind] || 'carbine')) { if (kind === 'shotgun') { noise(0.06, 'bandpass', 1500, 0.22, 0.38); noise(0.05, 'bandpass', 2100, 0.22, 0.52); } return; }
   if (kind === 'rifle') sndGarand();
   else if (kind === 'shotgun') { noise(0.42, 'lowpass', 720, 0.95); noise(0.06, 'bandpass', 1700, 0.5); noise(0.9, 'lowpass', 220, 0.25, 0.05); noise(0.06, 'bandpass', 1500, 0.22, 0.38); noise(0.05, 'bandpass', 2100, 0.22, 0.52); } // boom, then the pump
   else if (kind === 'smg') { noise(0.13, 'lowpass', 1300, 0.55); noise(0.035, 'bandpass', 2300, 0.32); }
@@ -3311,8 +3373,8 @@ function noiseAt(dur, type, freq, vol, pos, when = 0) { // a sound coming from a
   } else g.connect(master);
   src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
 }
-function sndGarand() { noise(0.3, 'lowpass', 1000, 0.75); noise(0.05, 'bandpass', 2200, 0.45); noise(1.1, 'lowpass', 260, 0.22, 0.05); }
-function sndGarandAt(p) { noiseAt(0.3, 'lowpass', 900, 0.8, p); noiseAt(0.05, 'bandpass', 2000, 0.4, p); }
+function sndGarand() { if (recShot('garand')) return; noise(0.3, 'lowpass', 1000, 0.75); noise(0.05, 'bandpass', 2200, 0.45); noise(1.1, 'lowpass', 260, 0.22, 0.05); }
+function sndGarandAt(p) { if (recShot(Math.random() < 0.8 ? 'garand' : 'carbine', p)) return; noiseAt(0.3, 'lowpass', 900, 0.8, p); noiseAt(0.05, 'bandpass', 2000, 0.4, p); }
 function sndPing() { // the famous "ping" of the empty Garand clip flying out
   if (!ac) return;
   const t = ac.currentTime + 0.05;
@@ -3470,7 +3532,7 @@ function oneBullet(spread, range, n) { // follow one bullet until it hits a Germ
 }
 function reload() {
   if (foot.reloadT > 0 || foot.ammo === gun().clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg(gunShapes ? 'Out of ammo! Switch guns' : 'Out of ammo!', 1.5); return; }
-  const k = gun().reload / 2.2; foot.reloadT = gun().reload; noise(0.05, 'bandpass', 3000, 0.2, 0.3 * k); noise(0.06, 'bandpass', 2200, 0.25, 1.4 * k); noise(0.07, 'bandpass', 1700, 0.3, 1.9 * k);
+  const k = gun().reload / 2.2; foot.reloadT = gun().reload; noise(0.05, 'bandpass', 3000, 0.2, 0.3 * k); noise(0.06, 'bandpass', 2200, 0.25, 1.4 * k); noise(0.07, 'bandpass', 1700, 0.3, 1.9 * k); if (gun().sound === 'smg') boltClack(gun().reload - 0.25);
 }
 function cricket() {
   if (mt - foot.lastClick < 0.8) return;
@@ -4673,7 +4735,7 @@ addEventListener('resize', resize); resize();
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const real = Math.min(0.05, (now - last) / 1000), opening = updateFilm(real), dt = filmTime(real); last = now;
+  const real = Math.min(0.05, (now - last) / 1000), opening = updateFilm(real), dt = filmTime(real); last = now; updateWar(real);
   pathBudget = COZY.pathsPerFrame;
   if (phase !== 'menu' && phase !== 'end' && phase !== 'paused' && phase !== 'film') quality.update(real); // (only judged while you're playing)
   if (opening) {} // (the opening shots: the mission hasn't started yet)
@@ -5432,7 +5494,7 @@ function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo 
   for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
   if (ac) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
 }
-function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (!playRec('tank_boom', 0.75)) warBlast(0.9, 6000, 0.9); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
 function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
   if (film.slowT <= 0) return dt;
   if (phase === 'paused') return dt;

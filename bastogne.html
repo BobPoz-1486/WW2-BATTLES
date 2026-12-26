@@ -1392,13 +1392,72 @@ function updateBullets(dt) {
 
 /* ---------- Sound (made with the Web Audio API, no files) ---------- */
 let ac = null, master = null, muffleF = null, noiseBuf = null, engGain = null, engOsc = [], windGain = null;
+/* ---------- The war all around you: a recorded battle, looped quietly, with a big shell now and then ----------
+   Made from "Environment War 1" by mensageirocs (freesound.org/s/232641), CC BY-NC 3.0, cut and looped.
+   Without the .wav files next to this page, the game simply sounds as it did before. */
+const WAR = { loops: [], blasts: [], gain: null, tone: null, vol: -1, checkT: 0, blastT: 6, asked: false };
+function loadWar() { // called once the sound is switched on
+  if (WAR.asked || !ac) return; WAR.asked = true;
+  const get = f => fetch(f).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)));
+  WAR.gain = ac.createGain(); WAR.gain.gain.value = 0; WAR.gain.connect(master);
+  get('war_loop.wav').then(buf => { // two copies at different speeds, so you never hear the same ten seconds come round
+    for (const [rate, vol, tone] of [[1, 0.75, 5200], [0.79, 0.7, 900]]) {
+      const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate;
+      f.type = 'lowpass'; f.frequency.value = tone; g.gain.value = vol; s.connect(f); f.connect(g); g.connect(WAR.gain); s.start(0, Math.random() * buf.duration); WAR.loops.push({ s, rate });
+    }
+  }).catch(() => {});
+  for (const f of ['war_blast1.wav', 'war_blast2.wav']) get(f).then(b => WAR.blasts.push(b)).catch(() => {});
+}
+function warBlast(vol, tone = 700, rate = 1) { // one of the big shells: the lower the tone, the further away it sounds
+  if (!ac || !WAR.blasts.length) return;
+  const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(); s.buffer = WAR.blasts[Math.floor(Math.random() * WAR.blasts.length)]; s.playbackRate.value = rate * (0.85 + Math.random() * 0.25);
+  f.type = 'lowpass'; f.frequency.value = tone; g.gain.value = vol; s.connect(f); f.connect(g);
+  if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.random() * 1.4 - 0.7; g.connect(p); p.connect(master); } else g.connect(master);
+  s.start();
+}
+function updateWar(dt) { // how loud the battle is depends on where you are; silent in the menus and when paused
+  if (!WAR.gain || (WAR.checkT -= dt) > 0) return; WAR.checkT = 0.2;
+  const quiet = phase === 'menu' || phase === 'paused' || phase === 'between' || (phase === 'end' && film.mode !== 'outro'), v = quiet ? 0 : warLevel(), slow = film.slowT > 0 ? 0.6 : 1;
+  if (v !== WAR.vol) { WAR.vol = v; WAR.gain.gain.setTargetAtTime(v, ac.currentTime, quiet ? 0.12 : 1.2); }
+  for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
+  if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
+}
+const warLevel = () => mapMode === 'xmas' ? 0.36 : mapMode === 'drop' ? 0.18 : 0.26;
+/* ---------- Recorded guns ----------
+   gun_rifle: "An M1 Garand being shot once in the woods" by serøutōnin//deprivəd (CC0). Every other gun is cut from it, at its own pitch and length.
+   gun_bolt: Thompson bolt by American Sub Gunner, from smill.and.welson (CC BY 4.0). tank_*: from "Tiger II audio test" by newciv1 (CC BY-NC 3.0).
+   Each one falls back to the game's own sound when its file isn't there. */
+const REC = {}; let recVoices = 0;
+const GUN_SOUND = { // rate: lower = deeper and heavier · dur: how much of the echo is kept (seconds) · vol
+  garand: { rate: 1, dur: 1.5, vol: 0.72 }, mosin: { rate: 0.88, dur: 1.6, vol: 0.8 }, kar98: { rate: 0.93, dur: 1, vol: 0.8 }, carbine: { rate: 1.22, dur: 0.7, vol: 0.55 }, bar: { rate: 0.95, dur: 0.2, vol: 0.62 },
+  thompson: { rate: 0.8, dur: 0.17, vol: 0.52 }, ppsh: { rate: 1.2, dur: 0.1, vol: 0.46 }, mg42: { rate: 1.12, dur: 0.085, vol: 0.75 }, shotgun: { rate: 0.68, dur: 0.9, vol: 0.85 }, pistol: { rate: 1.12, dur: 0.35, vol: 0.55 }, ptrd: { rate: 0.6, dur: 1.9, vol: 1 },
+};
+function loadRec() {
+  for (const f of ['gun_rifle', 'gun_bolt', 'tank_shot1', 'tank_shot2', 'tank_boom']) fetch(f + '.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(b => { REC[f] = b; }).catch(() => {});
+}
+function playRec(name, vol, o = {}) { // o: rate, dur, when, pos (a place in the world: quieter, duller and to one side), tone. False = no recording, so use the built-in sound
+  const buf = REC[name]; if (!ac || !buf) return false;
+  let v = vol, tone = o.tone || 0, pan = 0;
+  if (o.pos) {
+    const d = camera.position.distanceTo(o.pos); v *= clamp((o.reach || 14) / (d + 4), 0, 1); if (v < 0.006 || recVoices > 18) return true; // (too far off to hear, or plenty going on already)
+    tone = clamp(180000 / (d + 12), 650, 12000); const m = camera.matrixWorld.elements, x = o.pos.x - camera.position.x, y = o.pos.y - camera.position.y, z = o.pos.z - camera.position.z; pan = clamp((m[0] * x + m[1] * y + m[2] * z) / (Math.hypot(x, y, z) || 1), -1, 1) * 0.85;
+  }
+  const rate = (o.rate || 1) * (0.97 + Math.random() * 0.06), t = ac.currentTime + (o.when || 0), len = Math.min(o.dur || 9, buf.duration / rate), s = ac.createBufferSource(), g = ac.createGain(); let out = g;
+  s.buffer = buf; s.playbackRate.value = rate; g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + len * 0.55); g.gain.linearRampToValueAtTime(0, t + len); s.connect(g);
+  if (tone) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = tone; out.connect(f); out = f; }
+  if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; out.connect(p); out = p; }
+  out.connect(master); recVoices++; s.onended = () => { recVoices--; }; s.start(t); s.stop(t + len + 0.02); return true;
+}
+const recShot = (k, pos) => { const G = GUN_SOUND[k]; return playRec('gun_rifle', G.vol * (pos ? 1.05 : 0.68), { rate: G.rate, dur: G.dur, pos }); };
+const boltClack = when => playRec('gun_bolt', 0.5, { when }); // an open bolt slamming home
+const tankGun = (pos, vol = 1.2) => playRec(Math.random() < 0.5 ? 'tank_shot1' : 'tank_shot2', vol, { pos, reach: 34 }) || noiseAt(1.6, 'lowpass', 180, vol, pos);
 function initAudio() {
   if (ac) { ac.resume?.(); return; }
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)();
     master = ac.createGain(); master.gain.value = 0.55;
     muffleF = ac.createBiquadFilter(); muffleF.type = 'lowpass'; muffleF.frequency.value = 20000; // close blasts muffle everything
-    master.connect(muffleF); muffleF.connect(ac.destination);
+    master.connect(muffleF); const lim = ac.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 10; lim.attack.value = 0.002; lim.release.value = 0.18; muffleF.connect(lim); lim.connect(ac.destination);
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // a low rumble (distant guns), and wind
@@ -1411,6 +1470,7 @@ function initAudio() {
     const wf = ac.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 650; wf.Q.value = 0.6;
     windGain = ac.createGain(); windGain.gain.value = 0;
     w.connect(wf); wf.connect(windGain); windGain.connect(master); w.start();
+    loadWar(); loadRec();
   } catch (e) { ac = null; }
 }
 function noise(dur, type, freq, vol, when = 0) {
@@ -1538,7 +1598,7 @@ const blocked = (x, z, r = 0.35) => gridAt(x - r, z - r) || gridAt(x + r, z - r)
 function los(ax, az, bx, bz) { // can you see from a to b, or is a hedge or wall in the way?
   const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (GRID.cs === 1 ? 0.5 : 1.5)); // small steps in town, so thin walls are not missed
   for (let k = 1; k < n; k++) { const t = k / n; if (gridAt(ax + (bx - ax) * t, az + (bz - az) * t) === 1) return false; }
-  return true;
+  return !(TER.h && mapMode === 'woods' && terHides(ax, az, eyeOver(ax, az), bx, bz, eyeOver(bx, bz))); // (a rise in the ground hides men too)
 }
 
 /* =====================================================================
@@ -1638,7 +1698,6 @@ const smooth01 = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 const LINE_Z0 = -62, LINE_Z1 = -240;   // the foxhole line runs from here to here
 const EDGE_X = -13;                    // the edge of the woods: the field is west of it
 const FAR_X = -122;                    // the German side: the trees across the field
-function groundY(x, z) { return 0; }   // flat, snowy ground
 const inWater = () => false;
 const playerLow = () => false;
 
@@ -1665,9 +1724,196 @@ function curHoles() { return mapMode === 'drop' ? DROP_HOLES : mapMode === 'xmas
 function holeAt(x, z) { for (const h of curHoles()) if (Math.hypot(x - h[0], z - h[1]) < 0.95) return h; return null; }
 function nearestHole(x, z, maxD = 99) { let best = null, bd = maxD; for (const h of curHoles()) { const d = Math.hypot(x - h[0], z - h[1]); if (d < bd) { best = h; bd = d; } } return best; }
 
-/* ---------- Building it ---------- */
+/* =====================================================================
+   REAL GROUND for the Foxhole Line: hills, gullies, a ditch, shell craters, dug-out foxholes.
+   One grid of heights is shared by everything (the picture, your feet, bullets, what men can see).
+   Ideas and some formulas (height lookup, slope blending, large-scale colour variation, near/far
+   detail rings, planting to the slope) come from Terrain3D: github.com/TokisanGames/Terrain3D,
+   Copyright (c) 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors. MIT licence:
+   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+   associated documentation files (the "Software"), to deal in the Software without restriction,
+   including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+   and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+   subject to the following conditions: The above copyright notice and this permission notice shall be
+   included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS",
+   WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+   OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+   CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+   OTHER DEALINGS IN THE SOFTWARE.
+   ===================================================================== */
+const TER = { x0: -200, z0: -300, nx: 281, nz: 401, h: null, dirt: null, grass: null, chunks: [], C: 40 }; // 1 m squares
+const terIx = (i, j) => Math.max(0, Math.min(TER.nz - 1, j)) * TER.nx + Math.max(0, Math.min(TER.nx - 1, i));
+function terAt(a, x, z) { // read between the four nearest corners
+  const fx = x - TER.x0, fz = z - TER.z0, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  return (a[terIx(i, j)] * (1 - u) + a[terIx(i + 1, j)] * u) * (1 - v) + (a[terIx(i, j + 1)] * (1 - u) + a[terIx(i + 1, j + 1)] * u) * v;
+}
+function groundY(x, z) { return TER.h && mapMode === 'woods' ? terAt(TER.h, x, z) : 0; } // (Parts 2 and 3 are flat)
+function groundN(x, z, out) { const s = 0.5; return out.set(groundY(x - s, z) - groundY(x + s, z), 2 * s, groundY(x, z - s) - groundY(x, z + s)).normalize(); } // which way the ground faces
+const terHash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const terNoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = smooth01(x - i), v = smooth01(z - j); return (terHash(i, j) * (1 - u) + terHash(i + 1, j) * u) * (1 - v) + (terHash(i, j + 1) * (1 - u) + terHash(i + 1, j + 1) * u) * v * 1; };
+// two deer paths leave the trail through gaps in the firs and come back near the machine gun's flanks
+const PATHS = [[[-11, 34], [-29, 30], [-41, 12], [-31, -8], [-41, -28], [-32, -50], [-11, -58]], [[12, 36], [20, 24], [18, 4], [20, -18], [20, -36], [11, -46]]];
+const TRAIL = [[0, 50], [1, 20], [-1, -10], [0, -40], [0, -64]];
+const DITCH = [[-15, -69], [-24, -74], [-32, -84], [-31, -110], [-33.5, -135], [-31, -160], [-33, -185], [-31, -208], [-26, -226], [-15, -234]]; // a farm ditch in the field: the quiet way up the line
+const LOGS = [[-6, 10, 0.3], [5, -2, -0.2], [-3, -22, 0.1], [7, -40, 0.4], [-8, -46, -0.3], [-30, -120, 0.2], [-55, -170, -0.4], [-40, -205, 0.1], [-75, -140, 0.5], [-90, -215, 0]];
+const KIT_HOLES = [[-33, 20], [-35, -18], [20, 12], [20, -26], [-6, 16], [6, -12]];
 {
-  const gr = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), lambert('#d3d8de')); gr.position.set(-60, 0, -100); scene.add(gr); // snow
+  const N = TER.nx * TER.nz, h = new Float32Array(N), dirt = new Float32Array(N), grass = new Float32Array(N);
+  const flats = [[0, 44, 5], [1, -47, 5.5], [0, -60, 3], [-88.5, -213, 5], ...LOGS.map(([x, z]) => [x, z, 3]), ...HOLES.map(([x, z]) => [x, z, 2.4]), ...KIT_HOLES.map(([x, z]) => [x, z, 2])];
+  // shell craters: many in the field, a few along the line and beside the trail
+  const craters = [], tryCrater = (x, z, r) => {
+    if (Math.abs(z + 198) < 9 && x < -50) return;                                       // the tank comes this way
+    if (flats.some(([a, b, c]) => Math.hypot(a - x, b - z) < c + r * 0.9) || craters.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + r) || polyDist(DITCH, x, z).d < r + 1.5) return;
+    craters.push([x, z, r]);
+  };
+  for (let k = 0; k < 90; k++) tryCrater(-112 + terHash(k, 1) * 94, -240 + terHash(k, 2) * 166, 2 + terHash(k, 3) * 2.4);
+  for (let k = 0; k < 60; k++) tryCrater(-12 + terHash(k, 4) * 19, -236 + terHash(k, 5) * 275, 1.3 + terHash(k, 6) * 0.9);
+  for (let j = 0; j < TER.nz; j++) for (let i = 0; i < TER.nx; i++) {
+    const x = TER.x0 + i, z = TER.z0 + j, k = j * TER.nx + i;
+    let y = (terNoise(x / 38 + 9, z / 38) - 0.5) * 2.6 + (terNoise(x / 13, z / 13 + 5) - 0.5) * 0.8 + (terNoise(x / 4.5 + 3, z / 4.5) - 0.5) * 0.16;
+    let d = 0, g = smooth01((terNoise(x / 7 + 40, z / 7) - 0.52) * 4);
+    // the woods: the trail runs in a shallow dip, the deer paths in deep gullies you can't see into
+    const wood = smooth01((z + 70) / 14);
+    if (wood > 0) {
+      const t = polyDist(TRAIL, x, z), a = polyDist(PATHS[0], x, z).d, b = polyDist(PATHS[1], x, z).d;
+      y += wood * (0.9 * smooth01((t.d - 3) / 7) - 2.1 * smooth01(1 - (a - 0.8) / 5.2) * smooth01((Math.hypot(x, z - 40) - 11) / 9) * smooth01((Math.hypot(x, z + 60) - 10) / 10) - 1.7 * smooth01(1 - (b - 0.6) / 4.6) * smooth01((Math.hypot(x, z - 40) - 11) / 9) * smooth01((Math.hypot(x, z + 48) - 11) / 8));
+      d = Math.max(d, wood * 0.62 * smooth01(1.6 - t.d / 1.5) * (0.55 + terNoise(x / 3, z / 5)));
+    }
+    // the line: a low ridge, falling away to the field; folds in the field, then up to the German trees
+    const line = smooth01((-56 - z) / 14);
+    if (line > 0) {
+      const e = EDGE_X - x; // metres out from the edge of the woods
+      y += line * (1.3 * smooth01((8 - e) / 24) - 0.8 * smooth01((e - 6) / 20) - 0.75 * Math.exp(-Math.pow((e - 44 - 5 * Math.sin(z / 23)) / 7, 2)) - 0.7 * Math.exp(-Math.pow((e - 76 + 6 * Math.sin(z / 31)) / 8, 2)) + 1.7 * smooth01((e - 62) / 45));
+      if (e > 2) g = Math.max(g, 0.25 + 0.6 * smooth01((terNoise(x / 11, z / 9 + 70) - 0.45) * 4)); // stubble showing in the field
+      const q = polyDist(DITCH, x, z), w = q.end ? 0 : smooth01(Math.min(q.at, 30) / 8);
+      y += line * (-1.15 * smooth01(1.9 - q.d / 1.3) + 0.28 * Math.exp(-Math.pow((q.d - 3.2) / 0.8, 2))) * w; d = Math.max(d, line * w * 0.5 * smooth01(1.7 - q.d / 1.3));
+    }
+    h[k] = y; dirt[k] = d; grass[k] = g;
+  }
+  const near = (x, z, r, f) => { for (let j = Math.floor(z - r - TER.z0); j <= Math.ceil(z + r - TER.z0); j++) for (let i = Math.floor(x - r - TER.x0); i <= Math.ceil(x + r - TER.x0); i++) if (i >= 0 && j >= 0 && i < TER.nx && j < TER.nz) { const q = Math.hypot(TER.x0 + i - x, TER.z0 + j - z); if (q <= r) f(j * TER.nx + i, q); } };
+  for (const [x, z, r] of craters) near(x, z, r * 1.6, (k, q) => {
+    const t = q / r, deep = Math.min(1.25, r * 0.36);
+    h[k] += t < 1 ? -deep * (1 - t * t) + 0.18 * t * t : 0.18 * smooth01((1.6 - t) / 0.6);           // a bowl with a rim of thrown-up earth
+    dirt[k] = Math.max(dirt[k], t < 1 ? 0.95 - 0.25 * t : 0.7 * smooth01((1.6 - t) / 0.6) * (0.6 + terHash(k, 8) * 0.8)); grass[k] *= Math.min(1, t * 0.6);
+  });
+  for (const [x, z, r] of flats) { const c = terAt(h, x, z); near(x, z, r * 1.9, (k, q) => { const w = smooth01((r * 1.9 - q) / (r * 0.9)); h[k] += (c - h[k]) * w; }); } // level spots for guns, logs and holes
+  for (let j = 0; j < TER.nz; j++) for (let i = 0; i < TER.nx; i++) { // the tank's lane is smoothed; the far edges settle to nothing
+    const x = TER.x0 + i, z = TER.z0 + j, k = j * TER.nx + i;
+    h[k] *= smooth01(Math.min(i, j, TER.nx - 1 - i, TER.nz - 1 - j) / 20);
+  }
+  for (const [x, z] of HOLES) near(x, z, 2.6, (k, q) => { dirt[k] = Math.max(dirt[k], 0.95 * smooth01((2.7 - q) / 1.1)); });
+  Object.assign(TER, { h, dirt, grass, craters });
+}
+// does the ground itself hide b from a? (ha, hb: how high the eyes are)
+function terHides(ax, az, ha, bx, bz, hb) {
+  const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.5), ya = groundY(ax, az) + ha, yb = groundY(bx, bz) + hb;
+  for (let k = 1; k < n; k++) { const t = k / n; if (groundY(ax + (bx - ax) * t, az + (bz - az) * t) > ya + (yb - ya) * t) return true; }
+  return false;
+}
+const eyeOver = (x, z) => x === player.pos.x && z === player.pos.z ? Math.max(0.4, foot.eye + pfy - 0.12) : 1.4; // (your own eyes sink when you crouch)
+/* ---------- The picture of the ground ---------- */
+function terTex(kind) { // a small repeating picture: snow crust or frozen earth. The alpha is its bumps, used for ragged edges
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), im = c.createImageData(N, N), d = im.data;
+  const n = (x, y, p) => { const i = Math.floor(x), j = Math.floor(y), u = smooth01(x - i), v = smooth01(y - j), q = (a, b) => terHash(((a % p) + p) % p + (kind === 'snow' ? 0 : 50), ((b % p) + p) % p + p); return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const a = n(x / 32, y / 32, 8), b = n(x / 10.667, y / 10.667, 24), e = n(x / 4, y / 4, 64), f = terHash(x + 3, y * 1.7), k = (y * N + x) * 4;
+    const v = kind === 'snow' ? 0.9 + 0.07 * a + 0.05 * b - 0.05 * e * e : 0.42 + 0.22 * a + 0.3 * b * b + 0.2 * e + (f > 0.985 ? 0.35 : 0) - (f < 0.02 ? 0.25 : 0);
+    d[k] = d[k + 1] = d[k + 2] = Math.max(0, Math.min(255, v * 255)); d[k + 3] = 255;
+  }
+  c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+const terMat = new THREE.MeshLambertMaterial({ map: terTex('snow') });
+terMat.onBeforeCompile = sh => {
+  sh.uniforms.earthMap = { value: terTex('earth') };
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixv; varying vec3 vMix; varying vec2 vGr;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = mixv; vGr = position.xz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D earthMap; varying vec3 vMix; varying vec2 vGr;').replace('#include <map_fragment>', `
+    vec2 turned = vec2(vGr.x * .8 - vGr.y * .6, vGr.x * .6 + vGr.y * .8);          // the same picture turned and stretched, so no pattern repeats
+    float big = texture2D(earthMap, turned / 71.).r, mid = texture2D(earthMap, vGr / 19.).r;
+    vec3 snowC = texture2D(map, vGr / 5.).rgb * mix(vec3(.86, .85, .84), vec3(1.05, 1.0, .93), smoothstep(.45, .85, big)) * (.88 + .16 * mid);
+    float e = texture2D(earthMap, turned / 3.3).r;
+    vec3 earthC = mix(vec3(.20, .155, .12), vec3(.42, .34, .27), e) * (.75 + .5 * mid);
+    vec3 grassC = mix(vec3(.30, .27, .18), vec3(.60, .54, .38), e);
+    float g = smoothstep(.55, .95, vMix.y * .75 + (e - .5) * .9 + (mid - .5) * .5);
+    float dd = smoothstep(.38, .62, vMix.x + (e - .62) * .55);                            // earth pokes through where it is highest
+    diffuseColor.rgb = mix(mix(snowC, grassC, g * .72), earthC, dd) * vMix.z;`);
+};
+const terHoles = HOLES.map(([x, z]) => ({ x, z }));
+function terBuild(cx, cz, step) { // one 40 m patch of ground, drawn with corners every "step" metres
+  const C = TER.C, n = C / step, P = [], NR = [], M = [], I = [], nv = V(), at = (x, z) => terAt(TER.h, x, z);
+  const vert = (x, y, z, nx, ny, nz, a, b, c) => { P.push(x, y, z); NR.push(nx, ny, nz); M.push(a, b, c); return P.length / 3 - 1; };
+  const surf = (x, z, dy = 0) => {
+    const s = Math.max(1, step * 0.6), l = at(x - s, z), r = at(x + s, z), u = at(x, z - s), w = at(x, z + s), y = at(x, z); nv.set(l - r, 2 * s, u - w).normalize();
+    const steep = 1 - Math.max(0, Math.min(1, 1 * 2 * (nv.y - 1) * 2.3 + 1));                                      // (the slope blend: banks lose their snow)
+    const dip = Math.max(-0.5, Math.min(1, (l + r + u + w) / 4 - y));                                             // hollows are darker, crests brighter
+    return vert(x, y + dy, z, nv.x, nv.y, nv.z, Math.min(1, terAt(TER.dirt, x, z) + steep * 0.8), terAt(TER.grass, x, z) + steep * 0.6, Math.max(0.68, Math.min(1.06, 1 - dip * 1.1)));
+  };
+  const mine = step === 1 ? terHoles.filter(o => o.x > cx && o.x < cx + C && o.z > cz && o.z < cz + C) : [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) surf(cx + i * step, cz + j * step);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = cx + (i + 0.5) * step, z = cz + (j + 0.5) * step; if (mine.some(o => Math.abs(o.x - x) < 1 && Math.abs(o.z - z) < 1)) continue; // left out: a foxhole goes here
+    const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if ((i + j) % 2) I.push(a, c, b, b, c, d); else I.push(a, c, d, a, d, b);
+  }
+  for (const o of mine) { // the hole itself: earth walls going down to a floor
+    const R = 14, base = P.length / 3, depth = (x, z) => 0.82 * smooth01((1 - Math.hypot(x - o.x, z - o.z)) / 0.24);
+    for (let j = 0; j <= R; j++) for (let i = 0; i <= R; i++) {
+      const x = o.x - 1 + i * 2 / R, z = o.z - 1 + j * 2 / R, q = depth(x, z), s = 0.05; nv.set(depth(x + s, z) - depth(x - s, z), 2 * s, depth(x, z + s) - depth(x, z - s)).normalize();
+      vert(x, at(x, z) - q, z, nv.x, nv.y, nv.z, 1, 0, 1 - q * 0.72);
+    }
+    for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const a = base + j * (R + 1) + i; I.push(a, a + R + 1, a + 1, a + 1, a + R + 1, a + R + 2); }
+  }
+  if (step > 1) for (const o of terHoles) if (o.x > cx && o.x < cx + C && o.z > cz && o.z < cz + C) { // far off, a hole is just a dark patch
+    const y = Math.max(at(o.x - 1, o.z), at(o.x + 1, o.z), at(o.x, o.z)) + 0.06, m = vert(o.x, y, o.z, 0, 1, 0, 1, 0, 0.3), r0 = P.length / 3;
+    for (let k = 0; k < 8; k++) vert(o.x + Math.cos(k * Math.PI / 4), y, o.z + Math.sin(k * Math.PI / 4), 0, 1, 0, 1, 0, 0.3); for (let k = 0; k < 8; k++) I.push(m, r0 + (k + 1) % 8, r0 + k);
+  }
+  const edge = (f, flip) => { const base = P.length / 3; for (let k = 0; k <= n; k++) { const [x, z] = f(k * step); surf(x, z); surf(x, z, -0.9); } for (let k = 0; k < n; k++) { const a = base + k * 2; if (flip) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); else I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }; // a hem hanging down, so no gaps show between fine and coarse patches
+  edge(t => [cx + t, cz], true); edge(t => [cx + t, cz + C], false); edge(t => [cx, cz + t], false); edge(t => [cx + C, cz + t], true);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NR, 3)); g.setAttribute('mixv', new THREE.Float32BufferAttribute(M, 3));
+  const uv = new Float32Array(P.length / 3 * 2); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(I); g.computeBoundingSphere(); g.userData.shared = true;
+  const m = new THREE.Mesh(g, terMat); m.userData.painted = true; m.matrixAutoUpdate = false; return m;
+}
+const terGroup = new THREE.Group(); scene.add(terGroup);
+for (let z = TER.z0; z < TER.z0 + TER.nz - 1; z += TER.C) for (let x = TER.x0; x < TER.x0 + TER.nx - 1; x += TER.C) {
+  const lod = [null, null, null]; TER.chunks.push({ x, z, lod, on: -1 });
+}
+{ const g = [], b = [-200, 80, -300, 100], q = (x0, x1, z0, z1) => g.push(tf(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), (x0 + x1) / 2, 0, (z0 + z1) / 2)); // flat snow beyond the edge, lost in the fog
+  q(-510, b[0], -550, 350); q(b[1], 390, -550, 350); q(b[0], b[1], -550, b[2]); q(b[0], b[1], b[3], 350); terGroup.add(new THREE.Mesh(mergeGeos(g), lambert('#d3d8de'))); }
+/* ---------- Dry grass poking through the snow, planted round you as you walk ---------- */
+const TUFTS = Math.round(620 * DETAIL), tuftGeo = (() => {
+  const P = [], C = [], NR = []; for (let k = 0; k < 7; k++) { const a = k * 2.4, r = 0.05 + (k % 3) * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.3 + (k * 37 % 5) * 0.07, lx = Math.cos(a) * (0.1 + (k % 2) * 0.12), lz = Math.sin(a) * (0.1 + (k % 2) * 0.12), w = 0.008, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+    P.push(x - px, -0.05, z - pz, x + px, -0.05, z + pz, x + lx, h, z + lz); for (const c of [[0.24, 0.2, 0.14], [0.24, 0.2, 0.14], [0.52, 0.46, 0.33]]) { C.push(...c); NR.push(0, 1, 0); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NR, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g; })();
+const tufts = new THREE.InstancedMesh(tuftGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), TUFTS);
+tufts.count = 0; tufts.frustumCulled = false; tufts.userData.painted = true; terGroup.add(tufts);
+let tuftX = 1e9, tuftZ = 1e9; const tuM = new THREE.Matrix4(), tuQ = new THREE.Quaternion(), tuT = new THREE.Quaternion(), tuN = V(), tuUp = V(0, 1, 0), tuP = V(), tuS = V();
+function plantTufts(x0, z0) {
+  tuftX = x0; tuftZ = z0; let n = 0; const R = 26, cell = 1.15, i0 = Math.round(x0 / cell), j0 = Math.round(z0 / cell), W = Math.ceil(R / cell);
+  for (let r = 0; r <= W && n < TUFTS; r++) for (let j = -r; j <= r && n < TUFTS; j++) for (let i = -r; i <= r && n < TUFTS; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) { // from your feet outward
+    const a = i0 + i, b = j0 + j, h1 = terHash(a, b), h2 = terHash(b, a + 9), x = (a + h1) * cell, z = (b + h2) * cell;
+    if (Math.hypot(x - x0, z - z0) > R || terAt(TER.grass, x, z) < 0.25 + terHash(a + 5, b) * 0.6 || terAt(TER.dirt, x, z) > 0.45 || nearestHole(x, z, 1.6)) continue;
+    const s = (0.7 + h2 * 0.75) * smooth01((R - Math.hypot(x - x0, z - z0)) / 6 + 0.25); groundN(x, z, tuN); tuT.setFromUnitVectors(tuUp, tuN); tuQ.setFromAxisAngle(tuUp, h1 * 6.28).premultiply(tuT); // stands square to the slope
+    tufts.setMatrixAt(n++, tuM.compose(tuP.set(x, groundY(x, z), z), tuQ, tuS.set(s * 1.3, s, s * 1.3)));
+  }
+  tufts.count = n; tufts.instanceMatrix.needsUpdate = true;
+}
+let terTick = 0;
+function updateTerrain() { // fine ground near you, coarse far away
+  if (mapMode !== 'woods') return;
+  const x = camera.position.x, z = camera.position.z;
+  if (Math.hypot(x - tuftX, z - tuftZ) > 3) plantTufts(x, z);
+  if (terTick-- > 0) return; terTick = 8;
+  let built = 0; const list = TER.chunks.map(c => [Math.hypot(Math.max(c.x - x, 0, x - c.x - TER.C), Math.max(c.z - z, 0, z - c.z - TER.C)), c]).sort((a, b) => a[0] - b[0]);
+  for (const [d, c] of list) {
+    const far = d > 210, k = far ? -2 : d < 16 + (c.on === 0 ? 5 : 0) ? 0 : d < 55 + (c.on === 1 ? 6 : 0) ? 1 : 2; if (k === c.on) continue; // (past 210 m the fog hides everything)
+    if (k >= 0 && !c.lod[k]) { if (built >= 3 && c.on >= 0) { terTick = 0; continue; } built++; c.lod[k] = terBuild(c.x, c.z, [1, 2, 5][k]); terGroup.add(c.lod[k]); }
+    c.on = k; c.lod.forEach((m, i) => { if (m) m.visible = i === k; });
+  }
+}
+
+/* ---------- Building it ---------- */
+const tfFlat = tf, spotFlat = spot; // (inside this block, everything placed is lifted onto the ground)
+{
+  const tf = (geo, x, y, z, ...r) => tfFlat(geo, x, y + groundY(x, z), z, ...r), low = (x, z) => Math.min(groundY(x, z), groundY(x - 0.8, z), groundY(x + 0.8, z), groundY(x, z - 0.8), groundY(x, z + 0.8)), spot = (n, x, y, z, ...r) => spotFlat(n, x, y + (/pine|fir|brush/.test(n) ? low(x, z) : groundY(x, z)), z, ...r); // (trees and bushes are sunk to the low side of a slope)
   const trees = [], logs = [], dirt = [], dark = [], wood = [], woodSpots = [], under = [], underSpots = [], holeParts = [], holeSpots = [];
   const pine = (x, z, s = 1, tall = false) => { // a snowy pine: trunk, three layers of branches with snow on them
     const h = rand(8, 13) * s; woodSpots.push(tall || Math.random() < 0.62 ? spot(pick(['pine_a', 'pine_b']), x, 0, z, rand(0, 6), s * 1.05, h / 10.5, s * 1.05) : spot('fir', x, 0, z, rand(0, 6), s * 0.95, h / 10.5, s * 0.95));
@@ -1678,8 +1924,6 @@ function nearestHole(x, z, maxD = 99) { let best = null, bd = maxD; for (const h
     }
   };
   // thick woods (you can't walk or see through them) everywhere except the trail, the line and the field
-  // two deer paths leave the trail through gaps in the firs and come back near the machine gun's flanks
-  const PATHS = [[[-11, 34], [-29, 30], [-41, 12], [-31, -8], [-41, -28], [-32, -50], [-11, -58]], [[12, 36], [20, 24], [18, 4], [20, -18], [20, -36], [11, -46]]];
   const onPath = (x, z) => polyDist(PATHS[0], x, z).d < 3.6 || polyDist(PATHS[1], x, z).d < 2.7;
   const open = (x, z) => (z > LINE_Z0 - 6 && z < 50 && Math.abs(x) < 14) || (z > LINE_Z0 - 2 && onPath(x, z)) ||  // the trail, and the paths
     (z <= LINE_Z0 + 2 && z > LINE_Z1 - 12 && x > EDGE_X - 1 && x < 8) ||                 // the strip of woods behind the line
@@ -1704,7 +1948,7 @@ function nearestHole(x, z, maxD = 99) { let best = null, bd = maxD; for (const h
   for (let k = 0; k < 10; k++) { const x = rand(FAR_X + 10, EDGE_X - 15), z = rand(LINE_Z1, LINE_Z0 - 10); pine(x, z, rand(0.7, 1)); cellsRect(Math.floor(x), Math.floor(x) + 1, Math.floor(z), Math.floor(z) + 1, 1); }
   for (let k = 0; k < 25; k++) { const x = rand(-12, 6), z = rand(LINE_Z1, 40); if (gridAt(x, z)) continue; trees.push([tf(new THREE.CylinderGeometry(0.15, 0.25, rand(1, 3), 5), x, 0.7, z, rand(-0.2, 0.2), 0, rand(-0.2, 0.2)), '#4a3a2c']); }
   // fallen logs: low cover
-  for (const [x, z, a] of [[-6, 10, 0.3], [5, -2, -0.2], [-3, -22, 0.1], [7, -40, 0.4], [-8, -46, -0.3], [-30, -120, 0.2], [-55, -170, -0.4], [-40, -205, 0.1], [-75, -140, 0.5], [-90, -215, 0]]) {
+  for (const [x, z, a] of LOGS) {
     logs.push([tf(new THREE.CylinderGeometry(0.3, 0.35, 4.5, 7).rotateZ(Math.PI / 2), x, 0.3, z, 0, a, 0), '#4a3a2c'], [tf(new THREE.BoxGeometry(4.4, 0.08, 0.4), x, 0.62, z, 0, a, 0), '#e4e8ec']);
     cellsRect(x - 2, x + 2, z - 0.5, z + 0.5, 3);
   }
@@ -1714,7 +1958,6 @@ function nearestHole(x, z, maxD = 99) { let best = null, bd = maxD; for (const h
   // foxholes: a dark hole with a ring of dug-up earth and snow around it (open at the back)
   for (const [x, z] of HOLES) {
     holeSpots.push(spot('foxhole', x, 0, z, 0));
-    dark.push(tf(new THREE.CircleGeometry(0.95, 10).rotateX(-Math.PI / 2), x, 0.02, z));
     for (let k = 0; k < 9; k++) {
       const a = Math.PI + Math.PI * (-0.65 + k / 8 * 1.3), r = 1.45; // (centred on the west, toward the field; open at the back)
       const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
@@ -1727,11 +1970,11 @@ function nearestHole(x, z, maxD = 99) { let best = null, bd = maxD; for (const h
   for (let z = LINE_Z0 - 8; z > LINE_Z1; z -= 4) if (Math.sin(z * 0.7) > -0.45) underSpots.push(spot('fence', EDGE_X - 16, 0, z, rand(-0.04, 0.04))); // the farmer's fence out in the field
   for (let k = 0; k < 40; k++) { const x = rand(FAR_X + 6, EDGE_X - 4), z = rand(LINE_Z1, LINE_Z0 - 6); underSpots.push(spot('brush', x, -0.1, z, rand(0, 6), rand(0.35, 0.7))); }
   dress(woodMesh, 'bulge', woodSpots); dress(underMesh, 'bulge', underSpots); dress(holeMesh, 'bulge', holeSpots);
-  scene.add(new THREE.Mesh(mergeColored(trees), tColorMat), new THREE.Mesh(mergeColored([...logs, ...dirt]), tColorMat), new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#16120e' })));
+  scene.add(new THREE.Mesh(mergeColored(trees), tColorMat), new THREE.Mesh(mergeColored([...logs, ...dirt]), tColorMat));
 }
 
 
-routeKit(scene, { snow: true, keep: [[0, 44, 5], [3, 18, 2], [-4, -8, 2], [4, -34, 2], [1, -47, 5], [0, -60, 3]] })
+routeKit(scene, { snow: true, y: groundY, keep: [[0, 44, 5], [3, 18, 2], [-4, -8, 2], [4, -34, 2], [1, -47, 5], [0, -60, 3]] })
   .wall('pines', [-9, 27], [4, 25]).wall('pines', [1, 8], [10, 6]).wall('pines', [-10, -4], [-2, -13]).wall('pines', [0, -20], [10, -22]).wall('pines', [-9, -32], [0, -33])
   .wall('pines', [-13, 38], [-13, 37]).hole(-33, 20).hole(-35, -18).hole(20, 12).hole(20, -26).hole(-6, 16).hole(6, -12).done();
 const woodsMapObjs = scene.children.slice(preMap); // everything that belongs to Part 1's map
@@ -1855,7 +2098,7 @@ function soldierShot(s, t, mg) {
   const m = muzzle(s, V()), tp = tpos(t), d = Math.hypot(tp.x - s.pos.x, tp.z - s.pos.z);
   puff(glowPool, m, { life: 0.12, s0: mg ? 1.3 : 1.1, s1: 0.4, color: '#ffd27a' }); // muzzle flashes are often all you can see of the enemy at night
   lightFlash(m, 0.8);
-  if (s.de) noiseAt(mg ? 0.05 : 0.3, mg ? 'bandpass' : 'lowpass', mg ? 850 : 650, mg ? 0.5 : 0.8, m); else sndGarandAt(m);
+  if (s.de && recShot(mg ? 'mg42' : 'kar98', m)) { /* (recorded) */ } else if (s.de) noiseAt(mg ? 0.05 : 0.3, mg ? 'bandpass' : 'lowpass', mg ? 850 : 650, mg ? 0.5 : 0.8, m); else sndGarandAt(m);
   let hit = false;
   if (t === 'P' && phase === 'foot') {
     const chance = DIFF.hit * (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * coverFactor(s.pos); // walls, and the side of the boat, give cover
@@ -1864,7 +2107,7 @@ function soldierShot(s, t, mg) {
   } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
   else if (t !== 'P' && s.de && !t.name && Math.random() < 0.12 * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false); // other soldiers can be hit (your squad mates are lucky)
   if (mg && Math.random() < 0.5) { // machine-gun tracers
-    const aim = T4.set(tp.x, hit ? 1.2 : rand(0.3, 2.2), tp.z).add(T3.set(rand(-1, 1), 0, rand(-1, 1)).multiplyScalar(hit ? 0 : 2)).sub(m).normalize();
+    const aim = T4.set(tp.x, groundY(tp.x, tp.z) + (hit ? 1.2 : rand(0.3, 2.2)), tp.z).add(T3.set(rand(-1, 1), 0, rand(-1, 1)).multiplyScalar(hit ? 0 : 2)).sub(m).normalize();
     fireBullet(m, aim, 750, false);
     const b = bullets[bullets.length - 1]; if (b.mesh) b.mesh.scale.set(0.08, 3, 0.08); // thin tracers up close
   }
@@ -1882,7 +2125,7 @@ function animateSoldier(s, dt) {
   const gy = baseY(s);
   if (!s.alive) {
     s.deadT += dt; const k = Math.min(1, s.deadT * 2.4);
-    s.g.position.set(s.pos.x, gy, s.pos.z); s.g.rotation.set(-k * 1.45, s.yaw, 0);
+    s.g.position.set(s.pos.x, gy, s.pos.z); s.g.rotation.set(-k * (1.45 - Math.atan((groundY(s.pos.x - Math.sin(s.yaw) * 1.6, s.pos.z - Math.cos(s.yaw) * 1.6) - groundY(s.pos.x, s.pos.z)) / 1.6)), s.yaw, 0);
     return;
   }
   if (s.moving > 0.2) { // walking
@@ -2046,8 +2289,8 @@ function noiseAt(dur, type, freq, vol, pos, when = 0) { // a sound coming from a
   } else g.connect(master);
   src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
 }
-function sndGarand() { noise(0.3, 'lowpass', 1000, 0.75); noise(0.05, 'bandpass', 2200, 0.45); noise(1.1, 'lowpass', 260, 0.22, 0.05); }
-function sndGarandAt(p) { noiseAt(0.3, 'lowpass', 900, 0.8, p); noiseAt(0.05, 'bandpass', 2000, 0.4, p); }
+function sndGarand() { if (recShot('garand')) return; noise(0.3, 'lowpass', 1000, 0.75); noise(0.05, 'bandpass', 2200, 0.45); noise(1.1, 'lowpass', 260, 0.22, 0.05); }
+function sndGarandAt(p) { if (recShot(Math.random() < 0.8 ? 'garand' : 'carbine', p)) return; noiseAt(0.3, 'lowpass', 900, 0.8, p); noiseAt(0.05, 'bandpass', 2000, 0.4, p); }
 function sndPing() { // the famous "ping" of the empty Garand clip flying out
   if (!ac) return;
   const t = ac.currentTime + 0.05;
@@ -2090,7 +2333,7 @@ function shoot() {
   T1.add(T2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(spread)).normalize();
   const o = camera.position;
   let endT = 300; // how far until the bullet hits a hedge, wall or the ground
-  for (let t = 1; t < 300; t += 0.8) { const y = o.y + T1.y * t; if (y < groundY(o.x + T1.x * t, o.z + T1.z * t) || (y < 10 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || (y < 1.05 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 3)) { endT = t; break; } }
+  for (let t = 1; t < 300; t += 0.8) { const y = o.y + T1.y * t; if (y < groundY(o.x + T1.x * t, o.z + T1.z * t) || (y - groundY(o.x + T1.x * t, o.z + T1.z * t) < 10 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || (y - groundY(o.x + T1.x * t, o.z + T1.z * t) < 1.05 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 3)) { endT = t; break; } }
   let hit = null, ht = endT;
   const dxz = Math.hypot(T1.x, T1.z);
   for (const s of soldiers) {
@@ -2111,7 +2354,7 @@ function shoot() {
 }
 function reload() {
   if (foot.reloadT > 0 || foot.swapT > 0 || foot.ammo === wSpec().clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg('Out of ammo!', 1.5); return; }
-  foot.reloadT = wSpec().reload; foot.trigger = false; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9);
+  foot.reloadT = wSpec().reload; foot.trigger = false; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9); if (foot.weapon === 'tommy') boltClack(wSpec().reload - 0.25);
 }
 
 function updateFoot(dt) {
@@ -2195,14 +2438,14 @@ const pFloorY = () => pfy;                       // how far down you are (in a f
 
 /* ---------- Machine guns (German MG42s) ---------- */
 function makeMG(x, z, yaw) {
-  const flash = dot('#ffd27a', 0.016, 0); flash.position.set(x + Math.sin(yaw) * 0.9, 1.0, z + Math.cos(yaw) * 0.9); scene.add(flash);
+  const flash = dot('#ffd27a', 0.016, 0); flash.position.set(x + Math.sin(yaw) * 0.9, groundY(x, z) + 1.0, z + Math.cos(yaw) * 0.9); scene.add(flash);
   return { pos: flash.position.clone(), flash, t: rand(0, 2), burst: 0, len: 1, fireT: 0, aim: V(), aimFrom: V(), aimTo: V(), kind: 'spot', victim: null, crew: null, home: V(x, 0, z), yaw };
 }
 const TRAIL_NEST = { x: 1, z: -48.4 }, FIELD_NEST = { x: -88.5, z: -213 };
 let fieldLogs = null;
 const mgs = [makeMG(TRAIL_NEST.x, TRAIL_NEST.z, 0), makeMG(FIELD_NEST.x, FIELD_NEST.z, Math.PI / 2)];
 { // logs in front of the gun out in the field
-  const g = []; for (const dz of [-2, -0.7, 0.7, 2]) for (const y of [0.3, 0.8]) g.push([tf(new THREE.CylinderGeometry(0.3, 0.3, 1.5, 7).rotateX(Math.PI / 2), FIELD_NEST.x + 1.6, y, FIELD_NEST.z + dz, 0, rand(-0.1, 0.1), 0), '#4a3a2c']);
+  const g = []; for (const dz of [-2, -0.7, 0.7, 2]) for (const y of [0.3, 0.8]) g.push([tf(new THREE.CylinderGeometry(0.3, 0.3, 1.5, 7).rotateX(Math.PI / 2), FIELD_NEST.x + 1.6, y + groundY(FIELD_NEST.x, FIELD_NEST.z), FIELD_NEST.z + dz, 0, rand(-0.1, 0.1), 0), '#4a3a2c']);
   fieldLogs = new THREE.Mesh(mergeColored(g), tColorMat); scene.add(fieldLogs); cellsRect(FIELD_NEST.x + 1, FIELD_NEST.x + 2.2, FIELD_NEST.z - 3, FIELD_NEST.z + 3, 3);
 }
 const mgLive = mg => mg.crew && mg.crew.alive && mg.crew.role === 'crew';
@@ -2228,7 +2471,7 @@ function updateMGs(dt) {
       while (mg.fireT <= 0) {
         mg.fireT += 1 / 20; // the MG42 fires very fast
         mg.aim.lerpVectors(mg.aimFrom, mg.aimTo, clamp(k * 1.3 + rand(-0.05, 0.05), 0, 1)).add(T1.set(rand(-1, 1), 0, rand(-1, 1)).multiplyScalar(0.6));
-        mg.aim.y = mg.kind === 'player' ? pFloorY() + 1.1 : 0;
+        mg.aim.y = groundY(mg.aim.x, mg.aim.z) + (mg.kind === 'player' ? pFloorY() + 1.1 : 0);
         T2.subVectors(mg.aim, mg.pos); const d = T2.length(); T2.normalize();
         if (Math.random() < 0.4) { fireBullet(mg.pos, T2, 750, false); const b = bullets[bullets.length - 1]; if (b.mesh) b.mesh.scale.set(0.1, 4, 0.1); }
         impacts.push({ t: d / 750, pos: mg.aim.clone(), mg, kind: mg.kind, victim: mg.victim });
@@ -2302,11 +2545,11 @@ function whistle(dur = 0.9) { // an incoming shell: a falling whistle that ends 
 function shellHit(x, z, kind) {
   const d = Math.hypot(x - player.pos.x, z - player.pos.z);
   const tree = mapMode === 'woods' && x > EDGE_X && kind !== 'tank'; // in the woods, shells burst in the treetops
-  const y = tree ? rand(6, 9) : 0.5, R = kind === 'tank' ? CWD.tankBlast : tree ? CWD.treeBurstRange : CWD.groundBurstRange;
+  const gy = groundY(x, z), y = gy + (tree ? rand(6, 9) : 0.5), R = kind === 'tank' ? CWD.tankBlast : tree ? CWD.treeBurstRange : CWD.groundBurstRange;
   explosion(V(x, y, z), tree ? 5 : 4.5);
   if (camera.position.distanceTo(T1.set(x, y, z)) < 150) {
     if (tree) for (let i = 0; i < 10; i++) puff(smokePool, T1.set(x + rand(-4, 4), y + rand(-1, 2), z + rand(-4, 4)), { life: rand(1.5, 2.5), s0: 0.4, s1: 1.4, color: i % 2 ? '#f0f2f4' : '#3a2e24', op: 0.8, vy: -rand(1, 4), grav: 3 }); // snow and splinters falling from the trees
-    else for (let i = 0; i < 6; i++) puff(smokePool, T1.set(x + rand(-1, 1), 0.3, z + rand(-1, 1)), { life: rand(1.2, 2), s0: 1, s1: 3, color: i % 2 ? '#eef0f2' : '#4a3c30', op: 0.85, vy: rand(4, 8), grav: 8 }); // snow and earth thrown up
+    else for (let i = 0; i < 6; i++) puff(smokePool, T1.set(x + rand(-1, 1), gy + 0.3, z + rand(-1, 1)), { life: rand(1.2, 2), s0: 1, s1: 3, color: i % 2 ? '#eef0f2' : '#4a3c30', op: 0.85, vy: rand(4, 8), grav: 8 }); // snow and earth thrown up
   }
   if (d < 45) { shake = Math.max(shake, 1.2 - d / 40); if (d < 15) muffle(clamp(1 - d / 15, 0.2, 1)); }
   if (phase === 'foot' && d < R) {
@@ -2328,7 +2571,7 @@ function updateSnow(dt) {
   const cx = camera.position.x, cz = camera.position.z, drift = Math.sin(mt * 0.3) * 0.6;
   for (let i = 0; i < CWD.snowflakes; i++) {
     const k = i * 3; snowPos[k + 1] -= dt * (1.0 + (i % 7) * 0.12); snowPos[k] += dt * drift;
-    if (snowPos[k + 1] < 0) { snowPos[k + 1] = 20; snowPos[k] = cx + rand(-SNOW_BOX, SNOW_BOX); snowPos[k + 2] = cz + rand(-SNOW_BOX, SNOW_BOX); }
+    if (snowPos[k + 1] < -3) { snowPos[k + 1] = 20; snowPos[k] = cx + rand(-SNOW_BOX, SNOW_BOX); snowPos[k + 2] = cz + rand(-SNOW_BOX, SNOW_BOX); }
     if (Math.abs(snowPos[k] - cx) > SNOW_BOX) snowPos[k] = cx + rand(-SNOW_BOX, SNOW_BOX); // keep the snow around you as you walk
     if (Math.abs(snowPos[k + 2] - cz) > SNOW_BOX) snowPos[k + 2] = cz + rand(-SNOW_BOX, SNOW_BOX);
   }
@@ -2356,7 +2599,7 @@ function updateTank(dt) {
   if (tank.state === 'drive') {
     T1.subVectors(TANK_STOP, tank.pos); const d = T1.length();
     tank.pos.addScaledVector(T1.normalize(), Math.min(d, 3 * dt));
-    if (Math.random() < dt * 5) puff(smokePool, T2.copy(tank.pos).add(T1.set(-3, 1, 0)), { life: 2, s0: 0.6, s1: 2, color: '#4a4846', op: 0.5, vy: 1 });
+    if (Math.random() < dt * 5) puff(smokePool, T2.copy(tank.pos).add(T1.set(-3, 1 + groundY(tank.pos.x, tank.pos.z), 0)), { life: 2, s0: 0.6, s1: 2, color: '#4a4846', op: 0.5, vy: 1 });
     if (d < 0.2) { tank.state = 'aim'; tank.t = 0; }
   } else if (tank.state === 'aim') { // swing the gun onto your hole, then fire
     const want = Math.atan2(player.pos.x - tank.pos.x, player.pos.z - tank.pos.z) - tank.g.rotation.y;
@@ -2365,19 +2608,20 @@ function updateTank(dt) {
     if (tank.aimT > CWD.tankFireEvery - CWD.tankAim && !tank.warned) { tank.warned = true; if (!foot.said.tankAim) { foot.said.tankAim = 1; callout("The tank's turning its gun on us! Keep your head down!", true, 'Sgt. Novak'); } }
     if (tank.aimT > CWD.tankFireEvery) {
       tank.aimT = 0; tank.warned = false;
-      const a = tank.turret.rotation.y + tank.g.rotation.y, mz = T1.set(tank.pos.x + Math.sin(a) * 4.2, 2.5, tank.pos.z + Math.cos(a) * 4.2);
+      const a = tank.turret.rotation.y + tank.g.rotation.y, mz = T1.set(tank.pos.x + Math.sin(a) * 4.2, 2.5 + groundY(tank.pos.x, tank.pos.z), tank.pos.z + Math.cos(a) * 4.2);
       for (let i = 0; i < 4; i++) puff(glowPool, mz, { life: 0.2, s0: 3, s1: 1, color: '#ffd27a' });
-      puff(smokePool, mz, { life: 2.5, s0: 2, s1: 6, color: '#8a8680', op: 0.6, vy: 0.5 }); noiseAt(1.4, 'lowpass', 180, 1.3, tank.pos);
+      puff(smokePool, mz, { life: 2.5, s0: 2, s1: 6, color: '#8a8680', op: 0.6, vy: 0.5 }); tankGun(tank.pos);
       const r = rand(1.5, 5), b = rand(0, 6.28); incoming.push({ t: 0.25, x: player.pos.x + Math.cos(b) * r, z: player.pos.z + Math.sin(b) * r, kind: 'tank' });
     }
-  } else if (tank.state === 'dead' && Math.random() < dt * 8) puff(smokePool, T1.copy(tank.pos).setY(2.5), { life: 5, s0: 1.5, s1: 6, color: '#1e1c1a', op: 0.7, vy: 2.5 });
-  tank.g.position.copy(tank.pos); tank.g.rotation.y = Math.PI / 2; // (facing +x, toward the line)
+  } else if (tank.state === 'dead' && Math.random() < dt * 8) puff(smokePool, T1.copy(tank.pos).setY(2.5 + groundY(tank.pos.x, tank.pos.z)), { life: 5, s0: 1.5, s1: 6, color: '#1e1c1a', op: 0.7, vy: 2.5 });
+  { const x = tank.pos.x, z = tank.pos.z, f = groundY(x + 2.6, z), b = groundY(x - 2.6, z), l = groundY(x, z - 1.5), r = groundY(x, z + 1.5); // it tips over every rise (facing +x, toward the line)
+    tank.g.rotation.order = 'YXZ'; tank.g.position.set(x, (f + b + l + r) / 4, z); tank.g.rotation.set(-Math.atan2(f - b, 5.2), Math.PI / 2, Math.atan2(l - r, 3)); }
 }
 // Pvt. Hale's bazooka: a rocket from the line into the tank
 const rocket = { sp: glowSprite('#ffd090', 1.2), t: -1, from: V(), to: V() }; scene.add(rocket.sp);
 function fireBazooka() {
   const hale = soldiers.find(s => s.name === 'Pvt. Hale' && s.alive);
-  rocket.from.copy(hale ? hale.pos : player.pos).setY(1.2); rocket.to.copy(tank.pos).setY(1.4); rocket.t = 0;
+  rocket.from.copy(hale ? hale.pos : player.pos); rocket.from.y = groundY(rocket.from.x, rocket.from.z) + 1.2; rocket.to.copy(tank.pos).setY(1.4 + groundY(tank.pos.x, tank.pos.z)); rocket.t = 0;
   noise(0.5, 'bandpass', 700, 0.6); callout('Bazooka! Back blast clear!', true, 'Pvt. Hale');
 }
 function updateRocket(dt) {
@@ -2386,8 +2630,8 @@ function updateRocket(dt) {
   rocket.sp.position.lerpVectors(rocket.from, rocket.to, k); rocket.sp.material.opacity = 1;
   puff(smokePool, rocket.sp.position, { life: 1.2, s0: 0.3, s1: 1, color: '#c8c8c4', op: 0.5 });
   if (k >= 1) {
-    rocket.t = -1; tank.state = 'dead'; slowMoment(1.6); explosion(V(tank.pos.x, 1.8, tank.pos.z), 8); shake = Math.max(shake, 0.6);
-    addGroundFire(tank.pos.x, 2.2, tank.pos.z, 1.6, fireLights[0]);
+    rocket.t = -1; tank.state = 'dead'; slowMoment(1.6); explosion(V(tank.pos.x, 1.8 + groundY(tank.pos.x, tank.pos.z), tank.pos.z), 8); shake = Math.max(shake, 0.6);
+    addGroundFire(tank.pos.x, 2.2 + groundY(tank.pos.x, tank.pos.z), tank.pos.z, 1.6, fireLights[0]);
     foot.score += CWD.scoring.tank; msg('The tank is burning', 2);
     later(1.5, () => callout("Got him! Right in the side!", true, 'Sgt. Novak'));
   }
@@ -2512,7 +2756,7 @@ function updateStage(dt) {
     const gun = mgLive(mgs[0]);
     setObjective(gun ? 'Get back to the line: knock out the machine gun on the trail' : `Get back to the foxhole line: ${Math.max(0, Math.round(z - LINE_Z0))} m`);
     mark.on = true;
-    if (gun) { mark.p.set(TRAIL_NEST.x, 1.5, TRAIL_NEST.z); mark.label = 'Machine gun'; } else { mark.p.set(0, 1.5, LINE_Z0); mark.label = 'The line'; }
+    if (gun) { mark.p.set(TRAIL_NEST.x, 1.5 + groundY(TRAIL_NEST.x, TRAIL_NEST.z), TRAIL_NEST.z); mark.label = 'Machine gun'; } else { mark.p.set(0, 1.5 + groundY(0, LINE_Z0), LINE_Z0); mark.label = 'The line'; }
     say('a', 2, "Quiet now. Krauts got in behind us in the night. The line's straight down this trail.");
     say('b', 12, "Machine gun on the trail! Work around it through the trees, either side!", 'Pvt. Russo');
     if (!gun && !foot.said.mg) { foot.said.mg = 1; msg('Machine gun silenced', 2); foot.score += 500; }
@@ -2526,14 +2770,14 @@ function updateStage(dt) {
   } else if (st === 'barrage') {
     const dist = Math.round(Math.hypot(player.pos.x - MG_HOLE[0], z - MG_HOLE[1]));
     setObjective(`Take the ammo to the machine gun at the north end of the line: ${dist} m`);
-    mark.on = true; mark.p.set(MG_HOLE[0], 1, MG_HOLE[1]); mark.label = 'Machine gun';
+    mark.on = true; mark.p.set(MG_HOLE[0], 1 + groundY(MG_HOLE[0], MG_HOLE[1]), MG_HOLE[1]); mark.label = 'Machine gun';
     setUse(dist < 2.2 ? 'ammo' : null);
   } else if (st === 'attack') {
     const n = foot.wave;
     foot.waveT += dt;
     setObjective(n > 0 ? `Hold the line: attack ${n} of ${CWD.waves.length} · ${waveLeft(n)} Germans` : n < 0 ? 'Hold on: the tank is still out there' : 'Get ready: watch the edge of the field');
     const PH = HOLES[HOLES.length - 4], dh = Math.hypot(player.pos.x - PH[0], z - PH[1]);
-    mark.on = dh > 10; mark.p.set(PH[0], 1, PH[1]); mark.label = 'Your hole';
+    mark.on = dh > 10; mark.p.set(PH[0], 1 + groundY(PH[0], PH[1]), PH[1]); mark.label = 'Your hole';
     setUse(dh < 2.4 && foot.boxT <= 0 ? 'box' : null); foot.boxT -= dt;
     if (n > 0) { // (0 = between attacks, -1 = all of them beaten)
       const left = waveLeft(n);
@@ -2663,7 +2907,7 @@ function updateMenuView(dt) {
   flashLight.intensity *= Math.exp(-dt * 9); flashScore *= Math.exp(-dt * 8);
   if ((ambT -= dt) <= 0) { ambT = rand(2, 4); shellHit(rand(-10, 8), rand(-200, -120), 'shell'); }
   const t = mt * 0.04;
-  camera.position.set(-2 + Math.sin(t) * 3, 1.7, -100 - (mt * 0.6) % 60); camera.lookAt(-60, 3, camera.position.z - 30);
+  camera.position.set(-2 + Math.sin(t) * 3, 1.7, -100 - (mt * 0.6) % 60); camera.position.y += groundY(camera.position.x, camera.position.z); camera.lookAt(-60, camera.position.y - 0.4, camera.position.z - 30);
 }
 
 
@@ -2731,7 +2975,7 @@ addEventListener('keydown', e => { if (e.code === 'Space') foot.trigger = true; 
 addEventListener('keyup', e => { if (e.code === 'Space') foot.trigger = false; });
 $('fbFire').addEventListener('pointerdown', () => { foot.trigger = true; });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('fbFire').addEventListener(ev, () => { foot.trigger = false; });
-function sndTommy() { noise(0.07, 'bandpass', 1200, 0.5); noise(0.14, 'lowpass', 600, 0.5); } // a deeper thump than the Thompson
+function sndTommy() { if (recShot('thompson')) return; noise(0.07, 'bandpass', 1200, 0.5); noise(0.14, 'lowpass', 600, 0.5); } // a deeper thump than the Thompson
 function updateWeapons(dt) {
   foot.swapT -= dt;
   if (foot.trigger && foot.weapon === 'tommy' && phase === 'foot') shoot();
@@ -3321,7 +3565,7 @@ function updateXTanks(dt) {
         t.aimT = rand(-1, 1); t.warned = false;
         if (sees && Math.abs(dif) < 0.2 && xTankCool <= 0) { xTankCool = CX.tankShotGap; // (one tank at a time)
           const a = t.turret.rotation.y, mz = T1.set(t.pos.x + Math.sin(a) * 4.2, 2.5, t.pos.z + Math.cos(a) * 4.2);
-          explosion(mz.clone(), 1.2); puff(smokePool, mz, { life: 2.5, s0: 2, s1: 6, color: '#8a8680', op: 0.6, vy: 0.5 }); noiseAt(1.4, 'lowpass', 180, 1.3, t.pos);
+          explosion(mz.clone(), 1.2); puff(smokePool, mz, { life: 2.5, s0: 2, s1: 6, color: '#8a8680', op: 0.6, vy: 0.5 }); tankGun(t.pos);
           const r = rand(2.5, 7), b = rand(0, 6.28); incoming.push({ t: 0.25, x: P.x + Math.cos(b) * r, z: P.z + Math.sin(b) * r, kind: 'tank' });
         }
       }
@@ -3338,7 +3582,7 @@ function updateXTanks(dt) {
     td.t += dt; td.g.position.set(-30, 0, Math.min(-2, 12 - td.t * 4)); td.g.rotation.y = Math.PI;
     if (td.t > 5 && !td.fired) {
       const target = xtanks.filter(tankAlive).sort((a, b) => b.pos.z - a.pos.z)[0];
-      if (target) { td.fired = true; const m = V(-30, 2.3, -6); explosion(m, 1.4); noiseAt(1.2, 'lowpass', 200, 1.3, m); tdShot.from.copy(m); tdShot.to.copy(target.pos).setY(1.6); tdShot.t = 0; tdShot.target = target; }
+      if (target) { td.fired = true; const m = V(-30, 2.3, -6); explosion(m, 1.4); tankGun(m); tdShot.from.copy(m); tdShot.to.copy(target.pos).setY(1.6); tdShot.t = 0; tdShot.target = target; }
     }
   }
   if (tdShot.t >= 0) {
@@ -3540,7 +3784,7 @@ function updateXmasStage(dt) {
       setObjective(`Clear the roadblock: ${left} Germans${pak.alive ? ' · the anti-tank gun' : ''}`);
       mark.on = true; mark.p.set(0, 1.5, BLOCK_Z - 2); mark.label = 'Roadblock';
       if (pak.alive && pak.crew.length && pak.crew.every(s => !s.alive)) pak.alive = false; // (no crew, no gun)
-      if (pak.alive && (pak.fireT -= dt) <= 0) { pak.fireT = rand(5, 9); const m = V(pak.pos.x, 1, pak.pos.z + 3.6); explosion(m, 1.2); noiseAt(1.2, 'lowpass', 220, 1.2, m); shellHit(rand(-6, 6), BLOCK_Z + rand(60, 90), 'shell'); }
+      if (pak.alive && (pak.fireT -= dt) <= 0) { pak.fireT = rand(5, 9); const m = V(pak.pos.x, 1, pak.pos.z + 3.6); explosion(m, 1.2); tankGun(m, 0.9); shellHit(rand(-6, 6), BLOCK_Z + rand(60, 90), 'shell'); }
       if (left === 0 && !pak.alive) {
         foot.blockClear = true; foot.score += CX.scoring.roadblock; msg('The roadblock is clear', 2.5);
         later(1.5, () => callout("Road's open! Listen... engines. Ours this time!", true, 'Pvt. Hale')); later(3, startShermans);
@@ -3991,11 +4235,11 @@ const shadowTex = (() => { const cv = document.createElement('canvas'); cv.width
 const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: POL.shadowDarkness, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), SHADOW_MAX);
 shadows.frustumCulled = false; shadows.renderOrder = 1; shadows.userData.painted = true; scene.add(shadows);
-const shM = new THREE.Matrix4(), shQ = new THREE.Quaternion(), shS = V(), shP = V(), shUp = V(0, 1, 0);
+const shM = new THREE.Matrix4(), shQ = new THREE.Quaternion(), shS = V(), shP = V(), shUp = V(0, 1, 0), shN = V(), shT = new THREE.Quaternion();
 function updateShadows() {
   let n = 0; shadows.visible = POL.shadows && isPlaying();
   if (!shadows.visible) return;
-  const put = (x, y, z, w, l, yaw) => { if (n >= SHADOW_MAX) return; shQ.setFromAxisAngle(shUp, yaw); shP.set(x, y + 0.04, z); shS.set(w, 1, l); shM.compose(shP, shQ, shS); shadows.setMatrixAt(n++, shM); };
+  const put = (x, y, z, w, l, yaw) => { if (n >= SHADOW_MAX) return; shQ.setFromAxisAngle(shUp, yaw); if (mapMode === 'woods') shQ.premultiply(shT.setFromUnitVectors(shUp, groundN(x, z, shN))); shP.set(x, y + 0.04, z); shS.set(w, 1, l); shM.compose(shP, shQ, shS); shadows.setMatrixAt(n++, shM); };
   const cx = camera.position.x, cz = camera.position.z;
   for (const s of soldiers) {
     if (s.gone || !s.g.visible || Math.hypot(s.pos.x - cx, s.pos.z - cz) > 70) continue;
@@ -4020,7 +4264,7 @@ if (POL.vignette > 0) {
 
 let polishT = 0;
 function updatePolish(dt) { // called once a frame, just before drawing
-  if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
+  updateTerrain(); if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
   updateFarSoldiers(); updateShadows();
 }
 
@@ -4116,7 +4360,7 @@ addEventListener('resize', resize); resize();
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const real = Math.min(0.05, (now - last) / 1000), opening = updateFilm(real), dt = filmTime(real); last = now;
+  const real = Math.min(0.05, (now - last) / 1000), opening = updateFilm(real), dt = filmTime(real); last = now; updateWar(real);
   pathBudget = COZY.pathsPerFrame;
   if (opening) { /* the opening shots: the mission hasn't started yet */ }
   else if (film.mode === 'outro') { film.mt = mt; film.clock = dt; filmGame.live(dt); updateOutro(real); }
@@ -4242,9 +4486,9 @@ const filmGame = {
     updateFires(dt); updateHorizon(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); flashLight.intensity *= Math.exp(-dt * 9); screenFlash = Math.max(0, screenFlash - dt * 2); flashScore *= Math.exp(-dt * 8);
   } };
 const FILM_PARTS = {
-  woods: { shots: () => { const h = HOLES[Math.floor(HOLES.length / 2)]; return [
+  woods: { shots: () => { const h = HOLES[Math.floor(HOLES.length / 2)], gy = groundY(h[0], h[1]); return [
       { move: moveShot(V(9, 12, 46), V(6, 9.5, 36), V(0, 0, 4)) },
-      { move: moveShot(V(h[0] + 3.4, 1.5, h[1] + 3.2), V(h[0] + 2.6, 1.35, h[1] + 2.4), V(h[0] - 24, 1.2, h[1] - 8)), start: () => { shellHit(h[0] - 32, h[1] - 14, 'shell'); setTimeout(() => film.mode === 'intro' && shellHit(h[0] - 46, h[1] - 4, 'shell'), 600); } }, squadShot()]; },
+      { move: moveShot(V(h[0] + 3.4, gy + 1.5, h[1] + 3.2), V(h[0] + 2.6, gy + 1.35, h[1] + 2.4), V(h[0] - 24, gy + 0.6, h[1] - 8)), start: () => { shellHit(h[0] - 32, h[1] - 14, 'shell'); setTimeout(() => film.mode === 'intro' && shellHit(h[0] - 46, h[1] - 4, 'shell'), 600); } }, squadShot()]; },
     orders: ['20 DECEMBER 1944', 'THE BOIS JACQUES, NEAR BASTOGNE', '', 'BRING THE PATROL HOME.', 'GET TO THE FOXHOLE LINE.', 'HOLD IT.'] },
   drop: { shots: () => [
       { move: moveShot(V(-34, 17, 26), V(-28, 14, 18), V(6, 0, -50)) },
@@ -4275,7 +4519,7 @@ function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo 
   for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
   if (ac) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
 }
-function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (!playRec('tank_boom', 0.75)) warBlast(0.9, 6000, 0.9); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
 function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
   if (film.slowT <= 0) return dt;
   if (phase === 'paused') return dt;
