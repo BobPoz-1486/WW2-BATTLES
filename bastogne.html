@@ -1025,6 +1025,14 @@ const CONFIG = {
     strikeInfantry: 6,       // Germans coming out of the trees with the half-tracks
     scoring: { mark: 300, bundle: 500, strike: 1500, med: 2500 },
     medals: { gold: 4.25 * 60, silver: 6 * 60 },
+    ground: {                // the shape of the snowfield (metres). Set them all to 0 for a flat field
+      hills: 0.8,            // how much the field rises and falls
+      hollows: 0.7,          // how deep the two snowy hollows across the field are
+      trench: 0.6,           // how deep the trenches are
+      hole: 0.5,             // how deep the small holes are
+      craters: 30,           // shell craters (dark frozen earth thrown up on the snow)
+      tufts: 150,            // dead grass poking through the snow round your feet (fewer on phones)
+    },
   },
   // Part 3, Christmas Day (and the link-up on the 26th)
   xmas: {
@@ -1045,6 +1053,12 @@ const CONFIG = {
     rocketsLinkup: 2,        // rockets left for the 26th
     scoring: { tank: 1200, tanksDone: 2000, roadblock: 2000, linkup: 3000 },
     medals: { gold: 4.5 * 60, silver: 6.5 * 60 },
+    ground: {                // the shape of the fields north of the village (metres). Set them all to 0 for flat fields
+      hills: 0.8,            // how much the fields rise and fall
+      hollows: 0.9,          // how deep the two hollows across the field are (a tank down in one can't see you, and you can't see it)
+      craters: 30,           // shell craters
+      tufts: 150,            // dead grass poking through the snow round your feet (fewer on phones)
+    },
   },
   look: { touchSensitivity: 1 },
   polish: { // picture polish: painted surfaces, shadows, far-away soldiers
@@ -1521,7 +1535,7 @@ canvas.addEventListener('pointerdown', e => {
   }
   setTouchMode();
   if (e.clientX < innerWidth * 0.45 && phase === 'foot' && stick.id === null) { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; }
-  else if (lookId === null) { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; }
+  else { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; } // (a new touch always takes over looking)
 });
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
@@ -1547,6 +1561,9 @@ document.addEventListener('pointerlockchange', () => {
   if (!foot.locked && phase === 'foot') pauseGame(); // Esc frees the mouse: pause so you aren't shot while away
 });
 document.addEventListener('pointerlockerror', () => { lockTried = true; }); // not allowed here: keep turning at the screen edges
+const freeTouch = () => { lookId = null; stick.id = null; stick.x = stick.y = 0; };
+for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, e => { if (!e.touches.length) freeTouch(); }, true);
+addEventListener('blur', freeTouch); document.addEventListener('visibilitychange', freeTouch);
 const endPointer = e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; } if (e.pointerId === lookId) lookId = null; };
 addEventListener('pointerup', endPointer); addEventListener('pointercancel', endPointer);
 function setMouse(e) { mouse.x = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); mouse.y = clamp(-(e.clientY / innerHeight) * 2 + 1, -1, 1); }
@@ -1598,7 +1615,7 @@ const blocked = (x, z, r = 0.35) => gridAt(x - r, z - r) || gridAt(x + r, z - r)
 function los(ax, az, bx, bz) { // can you see from a to b, or is a hedge or wall in the way?
   const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (GRID.cs === 1 ? 0.5 : 1.5)); // small steps in town, so thin walls are not missed
   for (let k = 1; k < n; k++) { const t = k / n; if (gridAt(ax + (bx - ax) * t, az + (bz - az) * t) === 1) return false; }
-  return !(TER.h && mapMode === 'woods' && terHides(ax, az, eyeOver(ax, az), bx, bz, eyeOver(bx, bz))); // (a rise in the ground hides men too)
+  return !(TER.h && mapMode === 'woods' && terHides(ax, az, eyeOver(ax, az), bx, bz, eyeOver(bx, bz))) && !(mapMode === 'drop' && GK_DROP.ready && GK_DROP.hides(ax, az, bx, bz)) && !(mapMode === 'xmas' && GK_XMAS.ready && GK_XMAS.hides(ax, az, bx, bz)); // (a rise in the ground hides men too)
 }
 
 /* =====================================================================
@@ -1748,7 +1765,158 @@ function terAt(a, x, z) { // read between the four nearest corners
   const fx = x - TER.x0, fz = z - TER.z0, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   return (a[terIx(i, j)] * (1 - u) + a[terIx(i + 1, j)] * u) * (1 - v) + (a[terIx(i, j + 1)] * (1 - u) + a[terIx(i + 1, j + 1)] * u) * v;
 }
-function groundY(x, z) { return TER.h && mapMode === 'woods' ? terAt(TER.h, x, z) : 0; } // (Parts 2 and 3 are flat)
+/* =====================================================================
+   GROUND KIT: real ground for any level. Hills, dips, trenches and holes dug in, shell craters,
+   near/middle/far detail in 40 m patches, grass round your feet, and the ground hiding men.
+   Built the same way as Bastogne's ground, which takes ideas from Terrain3D (github.com/TokisanGames/Terrain3D,
+   Copyright (c) 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors, MIT licence; the full notice is in bastogne.html).
+   One grid of heights (1 m squares) is shared by everything: the picture, your feet, bullets and what men can see.
+   How a level uses it:
+     const K = groundKit({ x0, z0, nx, nz, shape(x, z) => [height, bareEarth 0..1], holes, hole, colours });
+     K.heights() before placing anything; K.craters(n, area, ok) once hedges are on the grid; K.build(group);
+     K.update() every frame; groundY returns K.h(x, z) on that map; los asks K.hides(...).
+   ===================================================================== */
+const gkHash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const gkSmooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const gkNoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = gkSmooth(x - i), v = gkSmooth(z - j); return (gkHash(i, j) * (1 - u) + gkHash(i + 1, j) * u) * (1 - v) + (gkHash(i, j + 1) * (1 - u) + gkHash(i + 1, j + 1) * u) * v; };
+const gkHills = (x, z) => (gkNoise(x / 34 + 9, z / 34) - 0.5) * 2 + (gkNoise(x / 12, z / 12 + 5) - 0.5) * 0.6; // rolling land, about -1.3 to 1.3
+const gkLine = (pts, x, z) => { // how far from a line of points
+  let best = 1e9; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)); best = Math.min(best, Math.hypot(x - ax - dx * k, z - az - dz * k)); }
+  return best;
+};
+function gkTex(seed) { // a small repeating picture of light and dark, for the grass and the earth
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), im = c.createImageData(N, N), d = im.data;
+  const n = (x, y, p) => { const i = Math.floor(x), j = Math.floor(y), u = gkSmooth(x - i), v = gkSmooth(y - j), q = (a, b) => gkHash(((a % p) + p) % p + seed, ((b % p) + p) % p + p); return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const a = n(x / 32, y / 32, 8), b = n(x / 10.667, y / 10.667, 24), e = n(x / 4, y / 4, 64), f = gkHash(x + 3 + seed, y * 1.7), k = (y * N + x) * 4;
+    const v = 0.42 + 0.22 * a + 0.3 * b * b + 0.2 * e + (f > 0.985 ? 0.3 : 0) - (f < 0.03 ? 0.22 : 0);
+    d[k] = d[k + 1] = d[k + 2] = Math.max(0, Math.min(255, v * 255)); d[k + 3] = 255;
+  }
+  c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+const GK_SUMMER = { grassLo: [0.26, 0.34, 0.17], grassHi: [0.42, 0.49, 0.26], earthLo: [0.21, 0.17, 0.12], earthHi: [0.43, 0.35, 0.25], bladeLo: [0.17, 0.23, 0.1], bladeHi: [0.46, 0.53, 0.27], tintA: [0.9, 0.97, 0.86], tintB: [1.08, 1.03, 0.86] }; // (tintA/B: the big patches of light and shade across the land)
+const GK_SNOW = { grassLo: [0.8, 0.83, 0.87], grassHi: [0.93, 0.95, 0.97], earthLo: [0.26, 0.23, 0.21], earthHi: [0.5, 0.46, 0.42], bladeLo: [0.3, 0.26, 0.17], bladeHi: [0.6, 0.54, 0.37], tintA: [0.97, 0.98, 1], tintB: [1.03, 1.03, 1.02] }; // winter: snow, frozen earth, dead grass
+
+function groundKit(o) {
+  const K = { x0: o.x0, z0: o.z0, nx: o.nx, nz: o.nz, C: 40, h: null, dirt: null, chunks: [], group: null, tick: 0, ready: false, list: [] };
+  const col = Object.assign({}, GK_SUMMER, o.colours || {}), v3 = a => `vec3(${a.map(n => n.toFixed(3)).join(',')})`;
+  const ix = (i, j) => Math.max(0, Math.min(K.nz - 1, j)) * K.nx + Math.max(0, Math.min(K.nx - 1, i));
+  const at = (a, x, z) => { const fx = x - K.x0, fz = z - K.z0, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j; return (a[ix(i, j)] * (1 - u) + a[ix(i + 1, j)] * u) * (1 - v) + (a[ix(i, j + 1)] * (1 - u) + a[ix(i + 1, j + 1)] * u) * v; };
+  const near = (x, z, r, f) => { for (let j = Math.floor(z - r - K.z0); j <= Math.ceil(z + r - K.z0); j++) for (let i = Math.floor(x - r - K.x0); i <= Math.ceil(x + r - K.x0); i++) if (i >= 0 && j >= 0 && i < K.nx && j < K.nz) { const q = Math.hypot(K.x0 + i - x, K.z0 + j - z); if (q <= r) f(j * K.nx + i, q); } };
+  K.h = (x, z) => K.ready ? at(K.h_, x, z) : 0;
+  K.bare = (x, z) => K.ready ? at(K.dirt, x, z) : 0;
+  K.n = (x, z, out) => { const s = 0.5; return out.set(K.h(x - s, z) - K.h(x + s, z), 2 * s, K.h(x, z - s) - K.h(x, z + s)).normalize(); };
+  K.heights = () => { // step 1, before anything is placed
+    if (K.ready) return; const N = K.nx * K.nz, h = new Float32Array(N), dirt = new Float32Array(N);
+    for (let j = 0; j < K.nz; j++) for (let i = 0; i < K.nx; i++) { const k = j * K.nx + i, r = o.shape(K.x0 + i, K.z0 + j); h[k] = r[0] * (o.edges === false ? 1 : gkSmooth(Math.min(i, j, K.nx - 1 - i, K.nz - 1 - j) / 20)); dirt[k] = r[1] || 0; } // (the far edges settle to nothing, unless edges: false because the shape already meets the land around it)
+    for (const [x, z] of o.holes || []) near(x, z, 1.5, (k, q) => { h[k] -= (o.hole || 0.5) * gkSmooth((1.35 - q) / 0.7); dirt[k] = Math.max(dirt[k], 0.95 * gkSmooth((1.8 - q) / 0.8)); });
+    K.h_ = h; K.dirt = dirt; K.ready = true;
+  };
+  K.craters = (n, [ax, bx, az, bz], ok = () => true) => { // step 2, once the hedges are on the grid: craters only in the open
+    const free = (x, z, r) => { for (let a = -r - 1; a <= r + 1; a++) for (let b = -r - 1; b <= r + 1; b++) if (a * a + b * b <= (r + 1) * (r + 1) && gridAt(x + a, z + b)) return false; return true; };
+    for (let k = 0; k < n * 6 && K.list.length < n; k++) { const x = rand(ax, bx), z = rand(az, bz), r = rand(1.3, 2.6); if (free(x, z, r * 1.6) && ok(x, z, r * 1.6) && !(o.holes || []).some(([hx, hz]) => Math.hypot(hx - x, hz - z) < r + 3) && !K.list.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + r + 1)) K.list.push([x, z, r]); }
+    for (const [x, z, r] of K.list) near(x, z, r * 1.6, (k, q) => {
+      const t = q / r, deep = Math.min(1.1, r * 0.34);
+      K.h_[k] += t < 1 ? -deep * (1 - t * t) + 0.16 * t * t : 0.16 * gkSmooth((1.6 - t) / 0.6);                    // a bowl with a rim of thrown-up earth
+      K.dirt[k] = Math.max(K.dirt[k], (o.craterDirt ?? 1) * (t < 1 ? 0.95 - 0.25 * t : 0.7 * gkSmooth((1.6 - t) / 0.6) * (0.6 + gkHash(k, 8) * 0.8))); // (craterDirt below 1: snow settles on the rims)
+    });
+  };
+  K.hides = (ax, az, bx, bz) => { // does the ground itself hide b from a? (your own eyes sink when you crouch)
+    const eye = (x, z) => x === player.pos.x && z === player.pos.z ? Math.max(0.45, foot.eye - 0.1) : 1.3;
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.5), ya = K.h(ax, az) + eye(ax, az), yb = K.h(bx, bz) + eye(bx, bz);
+    for (let k = 1; k < n; k++) { const t = k / n; if (K.h(ax + (bx - ax) * t, az + (bz - az) * t) > ya + (yb - ya) * t) return true; }
+    return false;
+  };
+  K.lift = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + K.h(p.getX(i), p.getZ(i))); p.needsUpdate = true; g.computeBoundingSphere(); return g; }; // every corner of a shape built flat onto the ground
+  let mat = null;
+  const material = () => {
+    if (mat) return mat;
+    mat = new THREE.MeshLambertMaterial({ map: gkTex(0) });
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.earthMap = { value: gkTex(50) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixv; varying vec3 vMix; varying vec2 vGr;' + (o.tint ? ' attribute vec3 tintv; varying vec3 vTint;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = mixv; vGr = position.xz;' + (o.tint ? ' vTint = tintv;' : ''));
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D earthMap; varying vec3 vMix; varying vec2 vGr;' + (o.tint ? ' varying vec3 vTint;' : '')).replace('#include <map_fragment>', `
+      vec2 turned = vec2(vGr.x * .8 - vGr.y * .6, vGr.x * .6 + vGr.y * .8);          // the same picture turned and stretched, so no pattern repeats
+      float big = texture2D(earthMap, turned / 71.).r, mid = texture2D(map, vGr / 19.).r, g = texture2D(map, turned / 3.1).r, e = texture2D(earthMap, vGr / 2.7).r;
+      vec3 grassC = mix(${v3(col.grassLo)}, ${v3(col.grassHi)}, g) * mix(${v3(col.tintA)}, ${v3(col.tintB)}, smoothstep(.4, .85, big)) * (.86 + .2 * mid)${o.tint ? ' * vTint' : ''};
+      vec3 earthC = mix(${v3(col.earthLo)}, ${v3(col.earthHi)}, e) * (.8 + .4 * mid);
+      float dd = smoothstep(.36, .62, vMix.x + (e - .6) * .5);                              // bare earth breaks through the grass at the edges
+      diffuseColor.rgb = mix(grassC, earthC, dd) * vMix.z;`);
+    };
+    return mat;
+  };
+  const chunk = (cx, cz, step, CX = K.C, CZ = K.C) => { // one patch of ground (40 m, or 80 m far off), with corners every "step" metres
+    const n = CX / step, nz = CZ / step, P = [], NR = [], M = [], TN = [], I = [], nv = V(), H = (x, z) => at(K.h_, x, z);
+    const surf = (x, z, dy = 0) => {
+      const s = Math.max(1, step * 0.6), l = H(x - s, z), r = H(x + s, z), u = H(x, z - s), w = H(x, z + s), y = H(x, z); nv.set(l - r, 2 * s, u - w).normalize();
+      const steep = 1 - Math.max(0, Math.min(1, (nv.y - 1) * 4.6 + 1)), dip = Math.max(-0.5, Math.min(1, (l + r + u + w) / 4 - y)); // steep banks lose their grass; hollows are darker, crests brighter
+      P.push(x, y + dy, z); NR.push(nv.x, nv.y, nv.z); M.push(Math.min(1, at(K.dirt, x, z) + steep * (o.steepBare ?? 0.8)), 0, Math.max(0.7, Math.min(1.06, 1 - dip * 1.1))); if (o.tint) TN.push(...o.tint(x, z)); // (tint: each field its own shade, to match a painted map)
+    };
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= n; i++) surf(cx + i * step, cz + j * step);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if ((i + j) % 2) I.push(a, c, b, b, c, d); else I.push(a, c, d, a, d, b); }
+    const edge = (f, flip) => { const base = P.length / 3, n = Math.round((f(1)[0] !== f(0)[0] ? CX : CZ) / step); for (let k = 0; k <= n; k++) { const [x, z] = f(k * step); surf(x, z); surf(x, z, -0.9); } for (let k = 0; k < n; k++) { const a = base + k * 2; if (flip) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); else I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }; // a hem hanging down, so no gaps show between fine and coarse patches
+    edge(t => [cx + t, cz], true); edge(t => [cx + t, cz + CZ], false); edge(t => [cx, cz + t], false); edge(t => [cx + CX, cz + t], true);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NR, 3)); g.setAttribute('mixv', new THREE.Float32BufferAttribute(M, 3)); if (o.tint) g.setAttribute('tintv', new THREE.Float32BufferAttribute(TN, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeBoundingSphere(); g.userData.shared = true;
+    const m = new THREE.Mesh(g, material()); m.userData.painted = true; m.matrixAutoUpdate = false; K.group.add(m); return m;
+  };
+  K.build = G => { // step 3: the ground, the flat fields beyond it, and the grass round your feet
+    K.group = new THREE.Group(); G.add(K.group);
+    for (let z = K.z0; z < K.z0 + K.nz - 1; z += K.C) for (let x = K.x0; x < K.x0 + K.nx - 1; x += K.C) K.chunks.push({ x, z, lod: [null, null, null], on: -1 });
+    const x0 = K.x0, x1 = K.x0 + K.nx - 1, z0 = K.z0, z1 = K.z0 + K.nz - 1, P = [], I = [];
+    if (!o.noFar) for (const [a, b, c, d] of [[-1500, x0, -1500, 1500], [x1, 1500, -1500, 1500], [x0, x1, -1500, z0], [x0, x1, z1, 1500]]) { const s = P.length / 3; P.push(a, 0, c, b, 0, c, a, 0, d, b, 0, d); I.push(s, s + 2, s + 1, s + 1, s + 2, s + 3); } // flat land out to the horizon
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 1 ? 1 : 0), 3));
+    g.setAttribute('mixv', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 2 ? 1 : 0), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
+    if (o.tint) g.setAttribute('tintv', new THREE.Float32BufferAttribute(P.map(() => 1), 3));
+    const far = new THREE.Mesh(g, material()); far.userData.painted = true; if (!o.noFar) K.group.add(far); // (noFar: the map has its own land beyond)
+    K.supers = []; // far off, four patches are drawn as one 80 m patch (fewer draws for the iPad). Patches never overlap
+    for (let z = K.z0; z < K.z0 + K.nz - 1; z += 2 * K.C) for (let x = K.x0; x < K.x0 + K.nx - 1; x += 2 * K.C) {
+      const kids = K.chunks.filter(c => c.x >= x && c.x < x + 2 * K.C && c.z >= z && c.z < z + 2 * K.C), w = Math.min(2 * K.C, K.x0 + K.nx - 1 - x), h = Math.min(2 * K.C, K.z0 + K.nz - 1 - z);
+      const m = chunk(x, z, 5, w, h); m.visible = false; for (const c of kids) { c.lod[2] = chunk(c.x, c.z, 5); c.lod[2].visible = false; } K.supers.push({ kids, m });
+    }
+    K.whole = chunk(K.x0, K.z0, 5, K.nx - 1, K.nz - 1); K.whole.visible = false; // when you are far from all of it: the whole ground in one piece, one draw
+    const B = [], BC = []; for (let k = 0; k < 7; k++) { const a = k * 2.4, r = 0.05 + (k % 3) * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.32 + (k * 37 % 5) * 0.08, lx = Math.cos(a) * (0.1 + (k % 2) * 0.12), lz = Math.sin(a) * (0.1 + (k % 2) * 0.12), w = 0.01, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+      B.push(x - px, -0.05, z - pz, x + px, -0.05, z + pz, x + lx, h, z + lz); BC.push(...col.bladeLo, ...col.bladeLo, ...col.bladeHi); } // a tuft: seven thin blades
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(B, 3)); tg.setAttribute('normal', new THREE.Float32BufferAttribute(B.map((v, i) => i % 3 === 1 ? 1 : 0), 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(BC, 3));
+    K.tufts = new THREE.InstancedMesh(tg, new (o.litTufts ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ vertexColors: true, side: THREE.DoubleSide }), Math.max(1, Math.round((o.tufts || 700) * DETAIL)));
+    K.tufts.count = 0; K.tufts.frustumCulled = false; K.tufts.userData.painted = true; K.group.add(K.tufts);
+  };
+  const T = { x: 1e9, z: 1e9, M: new THREE.Matrix4(), Q: new THREE.Quaternion(), R: new THREE.Quaternion(), N: V(), up: V(0, 1, 0), P: V(), S: V() };
+  const plant = (x0, z0) => { // grass from your feet outward, square to the slope
+    T.x = x0; T.z = z0; const t = K.tufts, max = t.instanceMatrix.count; let n = 0; const R = 24, cell = 1.05, i0 = Math.round(x0 / cell), j0 = Math.round(z0 / cell), W = Math.ceil(R / cell);
+    for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) {
+      const a = i0 + i, b = j0 + j, h1 = gkHash(a, b), h2 = gkHash(b, a + 9), x = (a + h1) * cell, z = (b + h2) * cell, q = Math.hypot(x - x0, z - z0);
+      if (q > R || h1 > 0.75 || x < K.x0 || z < K.z0 || x > K.x0 + K.nx - 1 || z > K.z0 + K.nz - 1 || K.bare(x, z) > 0.4 || gridAt(x, z) || (o.tuftOk && !o.tuftOk(x, z))) continue; // (tuftOk: where grass may grow, e.g. not on the sand)
+      const s = (0.75 + h2 * 0.8) * gkSmooth((R - q) / 6 + 0.25); K.n(x, z, T.N); T.R.setFromUnitVectors(T.up, T.N); T.Q.setFromAxisAngle(T.up, h1 * 8.4).premultiply(T.R);
+      t.setMatrixAt(n++, T.M.compose(T.P.set(x, K.h(x, z), z), T.Q, T.S.set(s * 1.3, s, s * 1.3)));
+    }
+    t.count = n; t.instanceMatrix.needsUpdate = true;
+  };
+  K.update = () => { // fine ground near you, coarse far away (call it every frame on this map, also during the film)
+    if (!K.group) return;
+    const x = camera.position.x, z = camera.position.z, first = K.chunks.every(c => c.on < 0) || Math.hypot(x - (K.lx ?? 1e9), z - (K.lz ?? 1e9)) > 12; K.lx = x; K.lz = z; // (a jump, like a film cut: build everything near at once)
+    if (Math.hypot(x - T.x, z - T.z) > 3) plant(x, z);
+    if (!first && K.tick-- > 0) return; K.tick = 8;
+    let built = 0; const want = c => { const d = Math.hypot(Math.max(c.x - x, 0, x - c.x - K.C), Math.max(c.z - z, 0, z - c.z - K.C)); return d < 16 + (c.on === 0 ? 5 : 0) ? 0 : d < 55 + (c.on === 1 ? 6 : 0) ? 1 : 2; };
+    const show = (c, k) => { c.on = k; c.lod.forEach((m, i) => { if (m) m.visible = i === k; }); };
+    const allFar = K.supers.every(S => S.kids.every(c => want(c) === 2)); K.whole.visible = allFar;
+    if (allFar) { for (const S of K.supers) { S.m.visible = false; for (const c of S.kids) show(c, 3); } return; }
+    for (const S of K.supers) {
+      const ks = S.kids.map(want);
+      if (ks.every(k => k === 2)) { S.m.visible = true; for (const c of S.kids) show(c, 3); continue; } // all far: the one big patch
+      if (S.kids.some((c, i) => !c.lod[ks[i]] && !(first || built < 3 ? (built++, c.lod[ks[i]] = chunk(c.x, c.z, [1, 2][ks[i]])) : null))) { K.tick = 0; continue; } // (not built yet: keep what shows now)
+      S.m.visible = false; S.kids.forEach((c, i) => show(c, ks[i]));
+    }
+  };
+  return K;
+}
+// a vehicle sits on the ground and tips over every rise (its rotation order must be 'YXZ')
+function gkPlace(K, mesh, x, z, yaw, len = 5.2, wid = 3, bob = 0) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), hl = len / 2, hw = wid / 2, f = K.h(x + s * hl, z + c * hl), b = K.h(x - s * hl, z - c * hl), r = K.h(x + c * hw, z - s * hw), l = K.h(x - c * hw, z + s * hw);
+  mesh.rotation.order = 'YXZ'; mesh.position.set(x, (f + b + l + r) / 4 + bob, z); mesh.rotation.set(-Math.atan2(f - b, len), yaw, Math.atan2(r - l, wid));
+}
+
+function groundY(x, z) { return TER.h && mapMode === 'woods' ? terAt(TER.h, x, z) : mapMode === 'drop' ? GK_DROP.h(x, z) : mapMode === 'xmas' ? GK_XMAS.h(x, z) : 0; }
 function groundN(x, z, out) { const s = 0.5; return out.set(groundY(x - s, z) - groundY(x + s, z), 2 * s, groundY(x, z - s) - groundY(x, z + s)).normalize(); } // which way the ground faces
 const terHash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const terNoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = smooth01(x - i), v = smooth01(z - j); return (terHash(i, j) * (1 - u) + terHash(i + 1, j) * u) * (1 - v) + (terHash(i, j + 1) * (1 - u) + terHash(i + 1, j + 1) * u) * v * 1; };
@@ -3020,11 +3188,27 @@ const skyClouds = scene.children.filter(o => o.isSprite && o.position.y >= 480).
 const dropMG = makeMG(-6, TREE_Z - 1, 0); mgs.push(dropMG);
 
 /* ---------- Building the field, the wall and the edge of town ---------- */
+
+/* ---------- Real ground for Part 2: the snowfield rises and falls, two hollows cross it, trenches dug in, shell craters.
+   Behind the wall, the town, the woods round the edge and every spot with a job to do stay level (settings in CONFIG.drop.ground) ---------- */
+const CDG = CONFIG.drop.ground;
+const DROP_TRENCHES = [[[-61, -3], [-64, -18], [-54, -28], [-50, -42], [-37, -45]], [[47, -3], [54, -16], [50, -32], [46, -42], [37, -45]], [[-15, -3], [-8, -14], [-14, -32], [-6, -44], [-8, -58], [-2, -61]], [[-34, -52], [-48, -68], [-54, -84], [-46, -100]], [[36, -48], [44, -72], [40, -92], [50, -110]]];
+const DROP_DUG = [[-60, -56], [62, -60], [-2, -24], [28, -62], [-36, -96]]; // the small holes on the trench routes
+const DROP_FLATS = [[-32, -42, 5], [0, -64, 5], [32, -42, 5], [-55, -60, 2.6], [50, -66, 2.6], [-12, -120, 2.6], [24, -130, 2.6], [-60, -125, 2.6], [58, -100, 2.6], [-66, -30, 4], [30, -132, 4], [0, -2, 4],
+  ...[[-40, -18], [-14, -22], [12, -20], [38, -24], [-28, -50], [20, -54], [-6, -78], [-42, -84], [34, -82], [8, -104], [-24, -108], [42, -112]].map(([x, z]) => [x, z, 2.6])]; // smoke marks, haystacks, the shed, the medical bundle, the wall gate, the foxholes
+const GK_DROP = groundKit({ x0: -120, z0: -240, nx: 241, nz: 321, holes: DROP_DUG, hole: CDG.hole, tufts: CDG.tufts, litTufts: true, colours: GK_SNOW, craterDirt: 0.72, shape(x, z) {
+  const w = gkSmooth((76 - Math.abs(x)) / 8) * gkSmooth((-5 - z) / 8) * gkSmooth((z + 140) / 8); // only out in the open field
+  let y = (CDG.hills * gkHills(x, z) - CDG.hollows * (Math.exp(-Math.pow((z + 36 + 4 * Math.sin(x / 15)) / 5, 2)) + Math.exp(-Math.pow((z + 92 + 5 * Math.sin(x / 19 + 1)) / 6, 2)))) * w;
+  for (const [fx, fz, fr] of DROP_FLATS) { const q = Math.hypot(fx - x, fz - z); if (q < fr * 1.9) y *= 1 - gkSmooth((fr * 1.9 - q) / (fr * 0.9)); } // level spots
+  const t = Math.min(...DROP_TRENCHES.map(p => gkLine(p, x, z)));
+  return [y - CDG.trench * gkSmooth(1.9 - t / 1.1), 0.7 * gkSmooth(1.7 - t / 1.2)];
+} });
+const gkSpotFlat = spot; // (the usual way of placing a piece)
 function buildDrop() {
-  if (dropBuilt) return; dropBuilt = true;
+  if (dropBuilt) return; dropBuilt = true; GK_DROP.heights();
+  const spot = (n, x, y, z, ...r) => gkSpotFlat(n, x, y + GK_DROP.h(x, z), z, ...r), L = GK_DROP.lift; // (everything stands on the ground)
   Object.assign(GRID, DROP_GRID);
   const roofs = [], wins = [], homes = [], shells = [], broken = [], drifts = [], wood = [], woodSpots = [], holeParts = [], holeSpots = [], G = dropGroup, parts = [], dark = [];
-  const gr = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), lambert('#dde2e8')); gr.position.set(0, 0, -60); G.add(gr); // snow, bright in the sun
   const pine = (x, z, s = 1) => {
     const h = rand(8, 13) * s; woodSpots.push(Math.random() < 0.5 ? spot(pick(['pine_a', 'pine_b']), x, 0, z, rand(0, 6), s * 1.05, h / 10.5, s * 1.05) : spot('fir', x, 0, z, rand(0, 6), s, h / 10, s));
     wood.push([tf(new THREE.CylinderGeometry(0.12 * s, 0.22 * s, h, 5), x, h / 2, z), '#3e3228']);
@@ -3069,20 +3253,21 @@ function buildDrop() {
     for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + Math.PI * (-0.65 + k / 8 * 1.3), px = x + Math.cos(a) * 1.45, pz = z + Math.sin(a) * 1.45; holeParts.push([tf(new THREE.DodecahedronGeometry(0.55, 0), px, 0.15, pz, 0, rand(0, 3), 0, 1.3, 0.55, 1), '#4e4034'], [tf(new THREE.DodecahedronGeometry(0.45, 0), px, 0.38, pz, 0, rand(0, 3), 0, 1.3, 0.3, 1), '#e4e8ec']); }
   }
   // trenches out to the markers, and fir windbreaks that hide one stretch of field from the next
-  routeKit(G, { snow: true, keep: [...MARKS.map(m => [m.x, m.z, 5]), [0, 8, 6], [30, -132, 5], [-6, -148, 6], ...DROP_HOLES.map(h => [h[0], h[1], 2.4])] })
+  const rk = routeKit(G, { snow: true, y: GK_DROP.h, keep: [...MARKS.map(m => [m.x, m.z, 5]), [0, 8, 6], [30, -132, 5], [-6, -148, 6], ...DROP_HOLES.map(h => [h[0], h[1], 2.4])] })
     .trench([[-61, -3], [-64, -18], [-54, -28], [-50, -42], [-37, -45]]).trench([[47, -3], [54, -16], [50, -32], [46, -42], [37, -45]]).trench([[-15, -3], [-8, -14], [-14, -32], [-6, -44], [-8, -58], [-2, -61]])
     .trench([[-34, -52], [-48, -68], [-54, -84], [-46, -100]]).trench([[36, -48], [44, -72], [40, -92], [50, -110]])
     .wall('pines', [-46, -14], [-30, -12]).wall('pines', [22, -13], [36, -15]).wall('pines', [-26, -24], [-24, -40]).wall('pines', [6, -30], [8, -48]).wall('pines', [24, -32], [24, -20]).wall('pines', [-74, -46], [-60, -50]).wall('pines', [60, -40], [74, -36])
     .wall('pines', [-30, -66], [-14, -70]).wall('pines', [10, -72], [14, -86]).wall('pines', [54, -78], [70, -82]).wall('pines', [-74, -84], [-62, -80]).wall('pines', [-6, -96], [6, -98])
-    .hole(-60, -56).hole(62, -60).hole(-2, -24).hole(28, -62).hole(-36, -96).done();
+    .hole(-60, -56).hole(62, -60).hole(-2, -24).hole(28, -62).hole(-36, -96); rk.done();
+  GK_DROP.craters(CDG.craters, [-70, 70, -134, -12], (x, z, r) => !DROP_FLATS.some(([fx, fz, fr]) => Math.hypot(fx - x, fz - z) < fr * 1.9 + r)); GK_DROP.build(G); // (craters once the walls are on the grid)
   // the jeep and its trailer (its own mesh, so it can drive off)
   const jp = []; jp.push([tf(new THREE.BoxGeometry(1.6, 0.8, 3.2), JEEP.x, 0.75, JEEP.z), '#4d5238'], [tf(new THREE.BoxGeometry(1.5, 0.05, 1), JEEP.x, 1.5, JEEP.z - 0.6, 0.3, 0, 0), '#3a3e2c'],
     ...[[-0.8, -1.1], [0.8, -1.1], [-0.8, 1.1], [0.8, 1.1]].map(([x, z]) => [tf(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 10).rotateZ(Math.PI / 2), JEEP.x + x, 0.38, JEEP.z + z), '#1e1e1c']),
     [tf(new THREE.BoxGeometry(1.4, 0.6, 2), JEEP.x, 0.65, JEEP.z + 3.2), '#4d5238'], ...[-0.8, 0.8].map(x => [tf(new THREE.CylinderGeometry(0.33, 0.33, 0.2, 10).rotateZ(Math.PI / 2), JEEP.x + x, 0.33, JEEP.z + 3.2), '#1e1e1c']));
   jeepG.add(new THREE.Mesh(mergeColored(jp), tColorMat));
   cellsRect(JEEP.x - 1, JEEP.x + 1, JEEP.z - 2, JEEP.z + 4, 1);
-  G.add(new THREE.Mesh(mergeColored(parts), tColorMat), new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#16120e' })));
-  const woodMesh = new THREE.Mesh(mergeColored(wood), tColorMat), holeMesh = new THREE.Mesh(mergeColored(holeParts), tColorMat); G.add(woodMesh, holeMesh); dress(woodMesh, 'bulge', woodSpots, { cell: 40 }); dress(holeMesh, 'bulge', holeSpots);
+  G.add(new THREE.Mesh(L(mergeColored(parts)), tColorMat), new THREE.Mesh(L(mergeGeos(dark)), new THREE.MeshBasicMaterial({ color: '#16120e' })));
+  const woodMesh = new THREE.Mesh(L(mergeColored(wood)), tColorMat), holeMesh = new THREE.Mesh(L(mergeColored(holeParts)), tColorMat); G.add(woodMesh, holeMesh); dress(woodMesh, 'bulge', woodSpots, { cell: 40 }); dress(holeMesh, 'bulge', holeSpots);
   const roofMesh = new THREE.Mesh(mergeColored(roofs), tColorMat), winMesh = new THREE.Mesh(mergeGeos(wins), new THREE.MeshBasicMaterial({ color: '#16120e' })); G.add(roofMesh, winMesh);
   dress([roofMesh, winMesh], 'village', homes, { cell: 60, tint: '#dcdce0' });
   if (broken.length) { const m = new THREE.Mesh(mergeColored(broken), tColorMat); G.add(m); dress(m, 'stalingrad', shells, { cell: 60, tint: '#c8c4c0' }); }
@@ -3123,7 +3308,7 @@ function makeBundle(kind, land) { // a bundle, its parachute and the lines betwe
   const g = new THREE.Group(), chute = new THREE.Mesh(chuteGeo, chuteMats[kind]), box = new THREE.Mesh(bundleGeo, bundleMat);
   chute.position.y = 4.5; box.position.y = 0.55; g.add(chute, box);
   const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([V(-2, 4.5, 0), V(0, 1.1, 0), V(2, 4.5, 0), V(0, 1.1, 0), V(0, 4.5, -2), V(0, 1.1, 0), V(0, 4.5, 2), V(0, 1.1, 0)]), new THREE.LineBasicMaterial({ color: '#3a3a36' }));
-  g.add(lines); g.visible = false; dropGroup.add(g);
+  g.add(lines); g.visible = false; dropGroup.add(g); land.y = groundY(land.x, land.z); // (where the ground is)
   const b = { g, chute, box, lines, kind, land, state: 'wait', y: 0, from: V(), sway: rand(0, 6) }; bundles.push(b); return b;
 }
 function clearDrop() {
@@ -3161,12 +3346,12 @@ function updatePlanes(dt) {
     if (b.state !== 'fall') continue;
     b.fallT += dt; b.y -= CD.fallSpeed * dt;
     const k = clamp(b.fallT * CD.fallSpeed / (CD.planeHeight - 2), 0, 1);
-    b.g.position.set(b.from.x + (b.land.x - b.from.x) * k + Math.sin(mt * 1.3 + b.sway) * 0.8, Math.max(0, b.y), b.from.z + (b.land.z - b.from.z) * k);
+    b.g.position.set(b.from.x + (b.land.x - b.from.x) * k + Math.sin(mt * 1.3 + b.sway) * 0.8, Math.max(b.land.y, b.y), b.from.z + (b.land.z - b.from.z) * k);
     b.g.rotation.z = Math.sin(mt * 1.1 + b.sway) * 0.12;
-    if (b.y <= 0) { // landed: the canopy collapses into the snow beside it
-      b.state = 'ground'; b.g.position.set(b.land.x, 0, b.land.z); b.g.rotation.z = 0;
+    if (b.y <= b.land.y) { // landed: the canopy collapses into the snow beside it
+      b.state = 'ground'; b.g.position.copy(b.land); b.g.rotation.z = 0;
       b.chute.position.set(2.2, 0.2, 0); b.chute.scale.set(1, 0.15, 1); b.chute.rotation.z = -0.3; b.lines.visible = false;
-      puff(smokePool, T1.copy(b.land).setY(0.3), { life: 1.2, s0: 0.6, s1: 1.8, color: '#eef1f4', op: 0.8, vy: 1.5 });
+      puff(smokePool, T1.copy(b.land).setY(b.land.y + 0.3), { life: 1.2, s0: 0.6, s1: 1.8, color: '#eef1f4', op: 0.8, vy: 1.5 });
     }
   }
 }
@@ -3213,12 +3398,12 @@ function updateHalftracks(dt) {
     if (h.state === 'off') continue;
     if (h.state === 'drive') {
       h.pos.z += 3.6 * dt; if (h.pos.z >= h.stopZ) { h.pos.z = h.stopZ; h.state = 'stop'; }
-      if (Math.random() < dt * 4) puff(smokePool, T1.copy(h.pos).add(T2.set(0, 1, -3)), { life: 2, s0: 0.5, s1: 1.8, color: '#4a4846', op: 0.5, vy: 1 });
+      if (Math.random() < dt * 4) puff(smokePool, T1.copy(h.pos).add(T2.set(0, 1 + groundY(h.pos.x, h.pos.z), -3)), { life: 2, s0: 0.5, s1: 1.8, color: '#4a4846', op: 0.5, vy: 1 });
       if (Math.random() < dt * 3) noiseAt(0.3, 'lowpass', 110, 0.6, h.pos);
-    } else if (h.state === 'dead' && Math.random() < dt * 6) puff(smokePool, T1.copy(h.pos).setY(2), { life: 5, s0: 1.2, s1: 5, color: '#1e1c1a', op: 0.7, vy: 2.5 });
-    h.g.position.copy(h.pos);
+    } else if (h.state === 'dead' && Math.random() < dt * 6) puff(smokePool, T1.copy(h.pos).setY(2 + groundY(h.pos.x, h.pos.z)), { life: 5, s0: 1.2, s1: 5, color: '#1e1c1a', op: 0.7, vy: 2.5 });
+    gkPlace(GK_DROP, h.g, h.pos.x, h.pos.z, 0, 5.8, 2.2); // (it tips over every rise)
     if (h.crew && h.crew.alive) { h.crew.pos.set(h.pos.x, 0, h.pos.z + 0.6); } // the gunner rides on top
-    h.mg.pos.set(h.pos.x, 2.1, h.pos.z + 1.8); h.mg.flash.position.copy(h.mg.pos); h.mg.home.copy(h.pos);
+    h.mg.pos.set(h.pos.x, 2.1 + groundY(h.pos.x, h.pos.z), h.pos.z + 1.8); h.mg.flash.position.copy(h.mg.pos); h.mg.home.copy(h.pos);
   }
 }
 const p47Geo = mergeColored([
@@ -3246,15 +3431,15 @@ function updateP47s(dt) {
     if (Math.random() < dt * 6) noiseAt(0.3, 'lowpass', 220, 1.0, p.m.position);
     if (dz < 110 && dz > 20 && Math.random() < dt * 25) { // strafing: a line of strikes walking up to the half-track
       const hz = T.z + dz * 0.4 + rand(-3, 3), hx = T.x + rand(-2, 2);
-      puff(smokePool, T1.set(hx, 0.3, hz), { life: 0.8, s0: 0.4, s1: 1.4, color: '#e4e8ec', op: 0.8, vy: 2 }); noiseAt(0.04, 'bandpass', 900, 0.8, T1);
+      puff(smokePool, T1.set(hx, 0.3 + groundY(hx, hz), hz), { life: 0.8, s0: 0.4, s1: 1.4, color: '#e4e8ec', op: 0.8, vy: 2 }); noiseAt(0.04, 'bandpass', 900, 0.8, T1);
       for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - hx, s.pos.z - hz) < 2.5) killSoldier(s, false);
     }
     if (!p.bombed && dz < 15) { // the bombs
       p.bombed = true;
       const h = p.target;
       later(0.6, () => {
-        explosion(V(T.x, 1.5, T.z), 10); shake = Math.max(shake, 0.8); sndBoom(0.9, true);
-        if (h) { h.state = 'dead'; if (h.crew) killSoldier(h.crew, false); addGroundFire(h.pos.x, 1.8, h.pos.z, 1.4, null); }
+        explosion(V(T.x, 1.5 + groundY(T.x, T.z), T.z), 10); shake = Math.max(shake, 0.8); sndBoom(0.9, true);
+        if (h) { h.state = 'dead'; if (h.crew) killSoldier(h.crew, false); addGroundFire(h.pos.x, 1.8 + groundY(h.pos.x, h.pos.z), h.pos.z, 1.4, null); }
         for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - T.x, s.pos.z - T.z) < 14) killSoldier(s, false);
       });
     }
@@ -3289,7 +3474,7 @@ function smokeAt(p, color) { smokes.push({ p: p.clone(), color: color === 'red' 
 function updateSmokes(dt) {
   for (let i = smokes.length - 1; i >= 0; i--) {
     const s = smokes[i]; if ((s.t -= dt) <= 0) { smokes.splice(i, 1); continue; }
-    if (Math.random() < dt * 9 * DETAIL) puff(smokePool, T1.copy(s.p).setY(0.3), { life: rand(4, 6), s0: 0.4, s1: 3.2, color: s.color, op: 0.55, vx: rand(0.5, 1.2), vz: rand(-0.3, 0.3), vy: rand(1.5, 2.5) });
+    if (Math.random() < dt * 9 * DETAIL) puff(smokePool, T1.copy(s.p).setY(groundY(s.p.x, s.p.z) + 0.3), { life: rand(4, 6), s0: 0.4, s1: 3.2, color: s.color, op: 0.55, vx: rand(0.5, 1.2), vz: rand(-0.3, 0.3), vy: rand(1.5, 2.5) });
   }
 }
 
@@ -3354,7 +3539,7 @@ function updateDropStage(dt) {
     setObjective(foot.carry ? 'Carry the bundle back to the jeep' : `Bring supply bundles to the jeep: ${foot.loaded}/${CD.bundlesNeeded}`);
     mark.on = true;
     if (foot.carry) { mark.p.set(JEEP.x, 1.5, JEEP.z); mark.label = 'Jeep'; }
-    else { let best = null, bd = 1e9; for (const b of bundles) if (b.state === 'ground' && b.kind !== 'med') { const d = Math.hypot(P.x - b.land.x, P.z - b.land.z); if (d < bd) { bd = d; best = b; } } mark.on = !!best; if (best) { mark.p.set(best.land.x, 1, best.land.z); mark.label = 'Bundle'; } }
+    else { let best = null, bd = 1e9; for (const b of bundles) if (b.state === 'ground' && b.kind !== 'med') { const d = Math.hypot(P.x - b.land.x, P.z - b.land.z); if (d < bd) { bd = d; best = b; } } mark.on = !!best; if (best) { mark.p.set(best.land.x, 1 + best.land.y, best.land.z); mark.label = 'Bundle'; } }
     if (bundles.some(b => b.state === 'fall') && !foot.said.look) { foot.said.look = 1; callout("Look at 'em! Look at all those chutes! Red ones are ammo!", true, 'Pvt. Russo'); }
     if (bundles.some(b => b.kind === 'med' && b.state === 'ground') && !foot.said.med) { foot.said.med = 1; later(2, () => callout("The white chute, the medical supplies, it came down way out by the Krauts. We'll get it, but not yet.", true, 'Sgt. Novak')); }
     if (foot.loaded >= CD.bundlesNeeded && !foot.carry) {
@@ -3371,10 +3556,10 @@ function updateDropStage(dt) {
     const med = bundles.find(b => b.kind === 'med');
     if (!foot.strikeDone) {
       setObjective(foot.strikeCalled ? 'Take cover: the P-47s are coming in' : alive.length ? `Get within ${CD.smokeRange} m of the half-tracks and throw red smoke (E / USE)` : 'Watch the trees');
-      mark.on = alive.length > 0 && !foot.strikeCalled; if (mark.on) { mark.p.set(alive[0].pos.x, 2, alive[0].pos.z); mark.label = 'Half-track'; }
+      mark.on = alive.length > 0 && !foot.strikeCalled; if (mark.on) { mark.p.set(alive[0].pos.x, 2 + groundY(alive[0].pos.x, alive[0].pos.z), alive[0].pos.z); mark.label = 'Half-track'; }
     } else {
       setObjective(foot.carry ? 'Carry the medical supplies back to the jeep' : 'Fetch the medical bundle (the white chute) by the German line');
-      mark.on = true; if (foot.carry) { mark.p.set(JEEP.x, 1.5, JEEP.z); mark.label = 'Jeep'; } else if (med) { mark.p.set(med.land.x, 1, med.land.z); mark.label = 'Medical bundle'; }
+      mark.on = true; if (foot.carry) { mark.p.set(JEEP.x, 1.5, JEEP.z); mark.label = 'Jeep'; } else if (med) { mark.p.set(med.land.x, 1 + med.land.y, med.land.z); mark.label = 'Medical bundle'; }
     }
   } else if (st === 'won') {
     setObjective('The medical supplies are on their way to the aid station');
@@ -3416,11 +3601,22 @@ SG.dew = { body: [soldierBody(true, DEC.skin, DEW)],
 const deW = (role, x, z, o = {}) => deS(role, x, z, { white: true, ...o });
 
 /* ---------- Building the village, the fields, the woods and the southern road ---------- */
+
+/* ---------- Real ground for Part 3: the fields the tanks cross rise and fall, two hollows, shell craters. The village, the southern road,
+   your woods edge, the haystacks and the lone trees stay level (settings in CONFIG.xmas.ground) ---------- */
+const CXG = CONFIG.xmas.ground;
+const XMAS_FLATS = [[-30, -60, 2.6], [-60, -95, 2.6], [-18, -120, 2.6], [-48, -40, 2.6], [-70, -150, 2.6], [-40, -110, 1.6], [-66, -60, 1.6], [-24, -30, 1.6]]; // haystacks and lone trees
+const GK_XMAS = groundKit({ x0: -120, z0: -200, nx: 241, nz: 401, tufts: CXG.tufts, litTufts: true, colours: GK_SNOW, craterDirt: 0.72, shape(x, z) {
+  const w = gkSmooth((-2 - x) / 6) * gkSmooth((x + 84) / 6) * gkSmooth((-12 - z) / 8) * gkSmooth((z + 172) / 6); // only out in the fields
+  let y = (CXG.hills * gkHills(x, z) - CXG.hollows * (Math.exp(-Math.pow((z + 72 + 4 * Math.sin(x / 13)) / 6, 2)) + Math.exp(-Math.pow((z + 128 + 5 * Math.sin(x / 17 + 1)) / 7, 2)))) * w;
+  for (const [fx, fz, fr] of XMAS_FLATS) { const q = Math.hypot(fx - x, fz - z); if (q < fr * 1.9) y *= 1 - gkSmooth((fr * 1.9 - q) / (fr * 0.9)); } // level spots
+  return [y, 0];
+} });
 function buildXmas() {
-  if (xmasBuilt) return; xmasBuilt = true;
+  if (xmasBuilt) return; xmasBuilt = true; GK_XMAS.heights();
+  const spot = (n, x, y, z, ...r) => gkSpotFlat(n, x, y + GK_XMAS.h(x, z), z, ...r), L = GK_XMAS.lift; // (everything stands on the ground)
   Object.assign(GRID, XMAS_GRID);
   const roofs = [], wins = [], homes = [], shells = [], broken = [], drifts = [], wood = [], woodSpots = [], holeParts = [], holeSpots = [], G = xmasGroup, parts = [], dark = [];
-  const gr = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2), lambert('#dde2e8')); gr.position.set(0, 0, 0); G.add(gr);
   const pine = (x, z, s = 1) => {
     const h = rand(8, 13) * s; woodSpots.push(Math.random() < 0.5 ? spot(pick(['pine_a', 'pine_b']), x, 0, z, rand(0, 6), s * 1.05, h / 10.5, s * 1.05) : spot('fir', x, 0, z, rand(0, 6), s, h / 10, s));
     wood.push([tf(new THREE.CylinderGeometry(0.12 * s, 0.22 * s, h, 5), x, h / 2, z), '#3e3228']);
@@ -3462,7 +3658,7 @@ function buildXmas() {
   for (const [x0, x1, z] of [[-60, -54, 15], [56, 64, 25], [57, 63, 15], [26, 30, 25]]) { parts.push([tf(new THREE.BoxGeometry(x1 - x0, 1, 0.6), (x0 + x1) / 2, 0.5, z), '#6a665e'], [tf(new THREE.BoxGeometry(x1 - x0, 0.1, 0.65), (x0 + x1) / 2, 1.03, z), '#eef1f4']); cellsRect(x0, x1, z - 0.3, z + 0.3, 3); }
   for (const [x, z] of [[40, 17], [-34, 23]]) { parts.push([tf(new THREE.BoxGeometry(2.6, 0.9, 1.5), x, 0.9, z), '#4a3a2a'], ...[-1, 1].map(s => [tf(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 10).rotateX(Math.PI / 2), x, 0.55, z + s * 0.8), '#2a2420'])); cellsRect(x - 1.3, x + 1.3, z - 0.8, z + 0.8, 3); }
   // garden walls and barricades: the street, the back gardens to the north and the lane to the south are three ways to the command post
-  routeKit(G, { snow: true, stone: '#7a7468', keep: [[56, 20, 6], [CP_SPOT.x, CP_SPOT.z, 5], [44, 2, 4], [0, 2, 3], [-38, 2, 4], [44, 18, 3], [7, -14, 5], [ROCKET_CART.x, ROCKET_CART.z, 3]] })
+  routeKit(G, { snow: true, y: GK_XMAS.h, stone: '#7a7468', keep: [[56, 20, 6], [CP_SPOT.x, CP_SPOT.z, 5], [44, 2, 4], [0, 2, 3], [-38, 2, 4], [44, 18, 3], [7, -14, 5], [ROCKET_CART.x, ROCKET_CART.z, 3]] })
     .wall('ruin', [24, 15], [24, 21]).wall('ruin', [12, 26], [12, 21]).wall('ruin', [-9, 15], [-9, 21]).wall('ruin', [-24, 26], [-24, 21])
     .wall('ruin', [56, 3], [50, 3]).wall('ruin', [30, 4], [30, -1]).wall('ruin', [16, -5], [16, 0]).wall('ruin', [-16, 4], [-16, -2])
     .wall('ruin', [43, 37], [43, 40]).wall('ruin', [26, 42], [26, 38]).wall('ruin', [-6, 36], [-6, 39]).wall('ruin', [-34, 42], [-34, 38])
@@ -3484,8 +3680,9 @@ function buildXmas() {
   for (const [x, a] of [[-8, 0.15], [-1, -0.1], [7, 0.08]]) parts.push([tf(new THREE.CylinderGeometry(0.4, 0.45, 9, 7).rotateZ(Math.PI / 2), x, 0.45, BLOCK_Z + 2, 0, a, 0), '#3e3026'], [tf(new THREE.ConeGeometry(1.6, 3, 6).rotateZ(Math.PI / 2), x + 4.8, 1, BLOCK_Z + 2, 0, a, 0), '#24321f']);
   cellsRect(-13, 13, BLOCK_Z + 1, BLOCK_Z + 3, 3);
   for (const dx of [-1.4, 0, 1.4]) parts.push([tf(new THREE.BoxGeometry(1.2, 0.4, 0.5), xmasMG.home.x + dx, 0.2, BLOCK_Z - 0.6), '#8a7a58'], [tf(new THREE.BoxGeometry(1.2, 0.4, 0.5), xmasMG.home.x + dx, 0.6, BLOCK_Z - 0.6), '#7a6c4e']);
-  G.add(new THREE.Mesh(mergeColored(parts), tColorMat), new THREE.Mesh(mergeGeos(dark), new THREE.MeshBasicMaterial({ color: '#16120e' })));
-  const woodMesh = new THREE.Mesh(mergeColored(wood), tColorMat), holeMesh = new THREE.Mesh(mergeColored(holeParts), tColorMat); G.add(woodMesh, holeMesh); dress(woodMesh, 'bulge', woodSpots, { cell: 40 }); dress(holeMesh, 'bulge', holeSpots);
+  GK_XMAS.craters(CXG.craters, [-80, -4, -168, -16], (x, z, r) => !XMAS_FLATS.some(([fx, fz, fr]) => Math.hypot(fx - x, fz - z) < fr * 1.9 + r)); GK_XMAS.build(G); // (craters once the walls are on the grid)
+  G.add(new THREE.Mesh(L(mergeColored(parts)), tColorMat), new THREE.Mesh(L(mergeGeos(dark)), new THREE.MeshBasicMaterial({ color: '#16120e' })));
+  const woodMesh = new THREE.Mesh(L(mergeColored(wood)), tColorMat), holeMesh = new THREE.Mesh(L(mergeColored(holeParts)), tColorMat); G.add(woodMesh, holeMesh); dress(woodMesh, 'bulge', woodSpots, { cell: 40 }); dress(holeMesh, 'bulge', holeSpots);
   const roofMesh = new THREE.Mesh(mergeColored(roofs), tColorMat), winMesh = new THREE.Mesh(mergeGeos(wins), new THREE.MeshBasicMaterial({ color: '#16120e' })); G.add(roofMesh, winMesh);
   dress([roofMesh, winMesh], 'village', homes, { cell: 60, tint: '#dcdce0' });
   if (broken.length) { const m = new THREE.Mesh(mergeColored(broken), tColorMat); G.add(m); dress(m, 'stalingrad', shells, { cell: 60, tint: '#c8c4c0' }); }
@@ -3528,8 +3725,8 @@ function dismount(t) { // the riders jump down and go for the village on foot
 }
 function killXTank(t, how) {
   t.state = 'dead'; dismount(t);
-  slowMoment(); explosion(V(t.pos.x, 1.8, t.pos.z), 8); shake = Math.max(shake, 0.6); sndBoom(0.9, true);
-  addGroundFire(t.pos.x, 2.2, t.pos.z, 1.6, fireLights[xtanks.indexOf(t) % 2]);
+  slowMoment(); explosion(V(t.pos.x, 1.8 + groundY(t.pos.x, t.pos.z), t.pos.z), 8); shake = Math.max(shake, 0.6); sndBoom(0.9, true);
+  addGroundFire(t.pos.x, 2.2 + groundY(t.pos.x, t.pos.z), t.pos.z, 1.6, fireLights[xtanks.indexOf(t) % 2]);
   for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - t.pos.x, s.pos.z - t.pos.z) < 4) killSoldier(s, how === 'player');
   if (how === 'player') { foot.score += CX.scoring.tank; foot.tanksKilled = (foot.tanksKilled || 0) + 1; }
   const left = xtanks.filter(tankAlive).length + xtanks.filter(q => q.state === 'wait').length;
@@ -3550,7 +3747,7 @@ function updateXTanks(dt) {
       if ((t.rumbleT -= dt) <= 0) { t.rumbleT = 0.3; noiseAt(0.35, 'lowpass', 85, 0.8, t.pos); }
       if (t.state === 'drive') {
         t.pos.z += CX.tankSpeed * dt;
-        if (Math.random() < dt * 5) puff(smokePool, T2.copy(t.pos).add(T1.set(0, 1, -3)), { life: 2, s0: 0.6, s1: 2, color: '#4a4846', op: 0.5, vy: 1 });
+        if (Math.random() < dt * 5) puff(smokePool, T2.copy(t.pos).add(T1.set(0, 1 + groundY(t.pos.x, t.pos.z), -3)), { life: 2, s0: 0.6, s1: 2, color: '#4a4846', op: 0.5, vy: 1 });
         if (t.pos.z >= CX.tankStopZ) { t.pos.z = CX.tankStopZ; t.state = 'stop'; }
         if (t.riders.length && (t.state === 'stop' || t.pos.z > -50)) dismount(t);
       }
@@ -3564,14 +3761,14 @@ function updateXTanks(dt) {
       if (t.aimT > CX.tankFireEvery) {
         t.aimT = rand(-1, 1); t.warned = false;
         if (sees && Math.abs(dif) < 0.2 && xTankCool <= 0) { xTankCool = CX.tankShotGap; // (one tank at a time)
-          const a = t.turret.rotation.y, mz = T1.set(t.pos.x + Math.sin(a) * 4.2, 2.5, t.pos.z + Math.cos(a) * 4.2);
+          const a = t.turret.rotation.y, mz = T1.set(t.pos.x + Math.sin(a) * 4.2, 2.5 + groundY(t.pos.x, t.pos.z), t.pos.z + Math.cos(a) * 4.2);
           explosion(mz.clone(), 1.2); puff(smokePool, mz, { life: 2.5, s0: 2, s1: 6, color: '#8a8680', op: 0.6, vy: 0.5 }); tankGun(t.pos);
           const r = rand(2.5, 7), b = rand(0, 6.28); incoming.push({ t: 0.25, x: P.x + Math.cos(b) * r, z: P.z + Math.sin(b) * r, kind: 'tank' });
         }
       }
       for (const s of t.riders) if (s.alive) s.pos.set(t.pos.x + s.dx, 0, t.pos.z - 1.2);
-    } else if (t.state === 'dead' && Math.random() < dt * 8) puff(smokePool, T1.copy(t.pos).setY(2.5), { life: 5, s0: 1.5, s1: 6, color: '#1e1c1a', op: 0.7, vy: 2.5 });
-    t.g.position.copy(t.pos);
+    } else if (t.state === 'dead' && Math.random() < dt * 8) puff(smokePool, T1.copy(t.pos).setY(2.5 + groundY(t.pos.x, t.pos.z)), { life: 5, s0: 1.5, s1: 6, color: '#1e1c1a', op: 0.7, vy: 2.5 });
+    gkPlace(GK_XMAS, t.g, t.pos.x, t.pos.z, 0, 6, 3.2); // (it tips over every rise)
   }
   // an American tank destroyer comes up and takes on one of the last tanks
   if (st === 'tanks' && !td.used && (foot.tanksKilled || 0) >= CX.tankCount - 2 && xtanks.some(tankAlive)) {
@@ -3582,7 +3779,7 @@ function updateXTanks(dt) {
     td.t += dt; td.g.position.set(-30, 0, Math.min(-2, 12 - td.t * 4)); td.g.rotation.y = Math.PI;
     if (td.t > 5 && !td.fired) {
       const target = xtanks.filter(tankAlive).sort((a, b) => b.pos.z - a.pos.z)[0];
-      if (target) { td.fired = true; const m = V(-30, 2.3, -6); explosion(m, 1.4); tankGun(m); tdShot.from.copy(m); tdShot.to.copy(target.pos).setY(1.6); tdShot.t = 0; tdShot.target = target; }
+      if (target) { td.fired = true; const m = V(-30, 2.3, -6); explosion(m, 1.4); tankGun(m); tdShot.from.copy(m); tdShot.to.copy(target.pos).setY(1.6 + groundY(target.pos.x, target.pos.z)); tdShot.t = 0; tdShot.target = target; }
     }
   }
   if (tdShot.t >= 0) {
@@ -3630,7 +3827,7 @@ function updateRockets(dt) {
       for (const t of xtanks) {
         if (!tankAlive(t) && t.state !== 'dead') continue;
         const lx = r.p.x - t.pos.x, lz = r.p.z - t.pos.z;
-        if (Math.abs(lx) < 1.7 && Math.abs(lz) < 3.1 && r.p.y > 0 && r.p.y < 2.8) {
+        if (Math.abs(lx) < 1.7 && Math.abs(lz) < 3.1 && r.p.y > groundY(t.pos.x, t.pos.z) && r.p.y < 2.8 + groundY(t.pos.x, t.pos.z)) {
           done = true;
           if (t.state === 'dead') { rocketBlast(r.p, false); break; }
           const vz = r.v.z / r.v.length(); // the tank faces +z: a rocket travelling toward -z hit it head on
@@ -3767,7 +3964,7 @@ function updateXmasStage(dt) {
     setObjective(alive ? `Knock out the tanks: ${alive} left · ${rockets} rockets` : 'The tanks are finished');
     const near = xtanks.filter(tankAlive).sort((a, b) => Math.hypot(P.x - a.pos.x, P.z - a.pos.z) - Math.hypot(P.x - b.pos.x, P.z - b.pos.z))[0];
     if (!rockets && alive) { mark.on = true; mark.p.set(ROCKET_CART.x, 1.2, ROCKET_CART.z); mark.label = 'Rockets'; }
-    else if (near) { mark.on = true; mark.p.set(near.pos.x, 3, near.pos.z); mark.label = 'Tank'; }
+    else if (near) { mark.on = true; mark.p.set(near.pos.x, 3 + groundY(near.pos.x, near.pos.z), near.pos.z); mark.label = 'Tank'; }
     else mark.on = false;
     if (rockets === 0 && alive && !foot.said.noRockets) { foot.said.noRockets = 1; callout("Out of rockets? There's a cart of 'em at the corner of the woods!", true, 'Pvt. Russo'); }
     if (!alive && foot.tanksStarted && !foot.tanksDone) {
@@ -4239,7 +4436,7 @@ const shM = new THREE.Matrix4(), shQ = new THREE.Quaternion(), shS = V(), shP = 
 function updateShadows() {
   let n = 0; shadows.visible = POL.shadows && isPlaying();
   if (!shadows.visible) return;
-  const put = (x, y, z, w, l, yaw) => { if (n >= SHADOW_MAX) return; shQ.setFromAxisAngle(shUp, yaw); if (mapMode === 'woods') shQ.premultiply(shT.setFromUnitVectors(shUp, groundN(x, z, shN))); shP.set(x, y + 0.04, z); shS.set(w, 1, l); shM.compose(shP, shQ, shS); shadows.setMatrixAt(n++, shM); };
+  const put = (x, y, z, w, l, yaw) => { if (n >= SHADOW_MAX) return; shQ.setFromAxisAngle(shUp, yaw); if (mapMode === 'woods' || mapMode === 'drop' || mapMode === 'xmas') shQ.premultiply(shT.setFromUnitVectors(shUp, mapMode === 'drop' ? GK_DROP.n(x, z, shN) : mapMode === 'xmas' ? GK_XMAS.n(x, z, shN) : groundN(x, z, shN))); shP.set(x, y + 0.04, z); shS.set(w, 1, l); shM.compose(shP, shQ, shS); shadows.setMatrixAt(n++, shM); };
   const cx = camera.position.x, cz = camera.position.z;
   for (const s of soldiers) {
     if (s.gone || !s.g.visible || Math.hypot(s.pos.x - cx, s.pos.z - cz) > 70) continue;
@@ -4264,7 +4461,7 @@ if (POL.vignette > 0) {
 
 let polishT = 0;
 function updatePolish(dt) { // called once a frame, just before drawing
-  updateTerrain(); if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
+  updateTerrain(); if (mapMode === 'drop') GK_DROP.update(); if (mapMode === 'xmas') GK_XMAS.update(); if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
   updateFarSoldiers(); updateShadows();
 }
 

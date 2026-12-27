@@ -1043,6 +1043,12 @@ const CONFIG = {
     drownPerSecond: 11,    // health lost each second while stuck in the water
     treeDamage: 10, roofDamage: 20, steepleDamage: 20,
   },
+  fields: {                // the shape of the fields round the drop zone and the lanes (metres). Set them all to 0 for flat fields
+    hills: 0.8,            // how much the fields rise and fall (the lanes, hedges, farms and village stay level)
+    ditch: 0.5,            // how deep the ditches along some of the hedges are
+    craters: 40,           // shell craters out in the fields
+    tufts: 600,            // clumps of long grass round your feet (fewer on phones)
+  },
   // on the ground after you land: finding your squad and the fight for the crossroads
   ground: {
     health: 100,
@@ -1070,6 +1076,16 @@ const CONFIG = {
     fuseTime: 4,             // seconds until it goes off
     gunEvery: 3.5,           // seconds between shots from each German gun still working
     scoring: { gun: 1000, map: 500, out: 1500, healthBonus: 10 },
+    ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground
+      hills: 1.1,            // how high the fields roll
+      lane: 0.9,             // how deep the sunken lane round the west is
+      ditch: 0.8,            // how deep the ditch straight at the guns is
+      trench: 0.6,           // how deep the battery's trench and the crawl trench are
+      hole: 0.5,             // how deep the foxholes are
+      rise: 1.5,             // how high the rise beside the east farm track is (it hides you from the guns)
+      craters: 45,           // shell craters in the open fields
+      tufts: 700,            // clumps of long grass round your feet (fewer on phones)
+    },
   },
   // Part 3: Omaha Beach
   beach: {
@@ -1094,6 +1110,15 @@ const CONFIG = {
     placeTime: 2.5,          // seconds to push the Bangalore torpedo under the wire (you're exposed while you do)
     fuseTime: 5,             // seconds from lighting the fuse to the blast: get clear!
     scoring: { ashore: 1000, shingle: 1000, wire: 1500, bunker: 2500, healthBonus: 10 },
+    ground: {                // the shape of the beach round your route (metres). Set them all to 0 for the old smooth beach
+      sand: 0.45,            // low dips in the sand
+      craters: 25,           // shell holes in the sand (crouch in one and the guns up on the bluff can't pick you out)
+      shingle: 0.35,         // how lumpy the bank of stones is
+      marsh: 0.5,            // soggy hollows at the foot of the bluff
+      bluff: 1.6,            // humps and ribs on the slope of the bluff
+      gully: 1.4,            // how deep the two paths up the bluff are sunk (down in them the bunkers can't see you)
+      tufts: 500,            // grass on the marsh and the bluff round your feet (fewer on phones)
+    },
   },
   look: { mouseYaw: 1.5, mousePitch: 0.8, touchSensitivity: 1 },
   clockStart: 70,          // minutes after midnight when the mission starts (1:10 AM)
@@ -1331,6 +1356,159 @@ const flashLight = new THREE.PointLight('#ffb070', 0, 420, 2); scene.add(flashLi
 const fireLights = [new THREE.PointLight('#ff7a2a', 0, 300, 2), new THREE.PointLight('#ff7a2a', 0, 300, 2)];
 fireLights.forEach(l => scene.add(l));
 
+/* =====================================================================
+   GROUND KIT: real ground for any level. Hills, dips, trenches and holes dug in, shell craters,
+   near/middle/far detail in 40 m patches, grass round your feet, and the ground hiding men.
+   Built the same way as Bastogne's ground, which takes ideas from Terrain3D (github.com/TokisanGames/Terrain3D,
+   Copyright (c) 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors, MIT licence; the full notice is in bastogne.html).
+   One grid of heights (1 m squares) is shared by everything: the picture, your feet, bullets and what men can see.
+   How a level uses it:
+     const K = groundKit({ x0, z0, nx, nz, shape(x, z) => [height, bareEarth 0..1], holes, hole, colours });
+     K.heights() before placing anything; K.craters(n, area, ok) once hedges are on the grid; K.build(group);
+     K.update() every frame; groundY returns K.h(x, z) on that map; los asks K.hides(...).
+   ===================================================================== */
+const gkHash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const gkSmooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const gkNoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = gkSmooth(x - i), v = gkSmooth(z - j); return (gkHash(i, j) * (1 - u) + gkHash(i + 1, j) * u) * (1 - v) + (gkHash(i, j + 1) * (1 - u) + gkHash(i + 1, j + 1) * u) * v; };
+const gkHills = (x, z) => (gkNoise(x / 34 + 9, z / 34) - 0.5) * 2 + (gkNoise(x / 12, z / 12 + 5) - 0.5) * 0.6; // rolling land, about -1.3 to 1.3
+const gkLine = (pts, x, z) => { // how far from a line of points
+  let best = 1e9; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)); best = Math.min(best, Math.hypot(x - ax - dx * k, z - az - dz * k)); }
+  return best;
+};
+function gkTex(seed) { // a small repeating picture of light and dark, for the grass and the earth
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), im = c.createImageData(N, N), d = im.data;
+  const n = (x, y, p) => { const i = Math.floor(x), j = Math.floor(y), u = gkSmooth(x - i), v = gkSmooth(y - j), q = (a, b) => gkHash(((a % p) + p) % p + seed, ((b % p) + p) % p + p); return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const a = n(x / 32, y / 32, 8), b = n(x / 10.667, y / 10.667, 24), e = n(x / 4, y / 4, 64), f = gkHash(x + 3 + seed, y * 1.7), k = (y * N + x) * 4;
+    const v = 0.42 + 0.22 * a + 0.3 * b * b + 0.2 * e + (f > 0.985 ? 0.3 : 0) - (f < 0.03 ? 0.22 : 0);
+    d[k] = d[k + 1] = d[k + 2] = Math.max(0, Math.min(255, v * 255)); d[k + 3] = 255;
+  }
+  c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+const GK_SUMMER = { grassLo: [0.26, 0.34, 0.17], grassHi: [0.42, 0.49, 0.26], earthLo: [0.21, 0.17, 0.12], earthHi: [0.43, 0.35, 0.25], bladeLo: [0.17, 0.23, 0.1], bladeHi: [0.46, 0.53, 0.27], tintA: [0.9, 0.97, 0.86], tintB: [1.08, 1.03, 0.86] }; // (tintA/B: the big patches of light and shade across the land)
+const GK_SNOW = { grassLo: [0.8, 0.83, 0.87], grassHi: [0.93, 0.95, 0.97], earthLo: [0.26, 0.23, 0.21], earthHi: [0.5, 0.46, 0.42], bladeLo: [0.3, 0.26, 0.17], bladeHi: [0.6, 0.54, 0.37], tintA: [0.97, 0.98, 1], tintB: [1.03, 1.03, 1.02] }; // winter: snow, frozen earth, dead grass
+
+function groundKit(o) {
+  const K = { x0: o.x0, z0: o.z0, nx: o.nx, nz: o.nz, C: 40, h: null, dirt: null, chunks: [], group: null, tick: 0, ready: false, list: [] };
+  const col = Object.assign({}, GK_SUMMER, o.colours || {}), v3 = a => `vec3(${a.map(n => n.toFixed(3)).join(',')})`;
+  const ix = (i, j) => Math.max(0, Math.min(K.nz - 1, j)) * K.nx + Math.max(0, Math.min(K.nx - 1, i));
+  const at = (a, x, z) => { const fx = x - K.x0, fz = z - K.z0, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j; return (a[ix(i, j)] * (1 - u) + a[ix(i + 1, j)] * u) * (1 - v) + (a[ix(i, j + 1)] * (1 - u) + a[ix(i + 1, j + 1)] * u) * v; };
+  const near = (x, z, r, f) => { for (let j = Math.floor(z - r - K.z0); j <= Math.ceil(z + r - K.z0); j++) for (let i = Math.floor(x - r - K.x0); i <= Math.ceil(x + r - K.x0); i++) if (i >= 0 && j >= 0 && i < K.nx && j < K.nz) { const q = Math.hypot(K.x0 + i - x, K.z0 + j - z); if (q <= r) f(j * K.nx + i, q); } };
+  K.h = (x, z) => K.ready ? at(K.h_, x, z) : 0;
+  K.bare = (x, z) => K.ready ? at(K.dirt, x, z) : 0;
+  K.n = (x, z, out) => { const s = 0.5; return out.set(K.h(x - s, z) - K.h(x + s, z), 2 * s, K.h(x, z - s) - K.h(x, z + s)).normalize(); };
+  K.heights = () => { // step 1, before anything is placed
+    if (K.ready) return; const N = K.nx * K.nz, h = new Float32Array(N), dirt = new Float32Array(N);
+    for (let j = 0; j < K.nz; j++) for (let i = 0; i < K.nx; i++) { const k = j * K.nx + i, r = o.shape(K.x0 + i, K.z0 + j); h[k] = r[0] * (o.edges === false ? 1 : gkSmooth(Math.min(i, j, K.nx - 1 - i, K.nz - 1 - j) / 20)); dirt[k] = r[1] || 0; } // (the far edges settle to nothing, unless edges: false because the shape already meets the land around it)
+    for (const [x, z] of o.holes || []) near(x, z, 1.5, (k, q) => { h[k] -= (o.hole || 0.5) * gkSmooth((1.35 - q) / 0.7); dirt[k] = Math.max(dirt[k], 0.95 * gkSmooth((1.8 - q) / 0.8)); });
+    K.h_ = h; K.dirt = dirt; K.ready = true;
+  };
+  K.craters = (n, [ax, bx, az, bz], ok = () => true) => { // step 2, once the hedges are on the grid: craters only in the open
+    const free = (x, z, r) => { for (let a = -r - 1; a <= r + 1; a++) for (let b = -r - 1; b <= r + 1; b++) if (a * a + b * b <= (r + 1) * (r + 1) && gridAt(x + a, z + b)) return false; return true; };
+    for (let k = 0; k < n * 6 && K.list.length < n; k++) { const x = rand(ax, bx), z = rand(az, bz), r = rand(1.3, 2.6); if (free(x, z, r * 1.6) && ok(x, z, r * 1.6) && !(o.holes || []).some(([hx, hz]) => Math.hypot(hx - x, hz - z) < r + 3) && !K.list.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + r + 1)) K.list.push([x, z, r]); }
+    for (const [x, z, r] of K.list) near(x, z, r * 1.6, (k, q) => {
+      const t = q / r, deep = Math.min(1.1, r * 0.34);
+      K.h_[k] += t < 1 ? -deep * (1 - t * t) + 0.16 * t * t : 0.16 * gkSmooth((1.6 - t) / 0.6);                    // a bowl with a rim of thrown-up earth
+      K.dirt[k] = Math.max(K.dirt[k], (o.craterDirt ?? 1) * (t < 1 ? 0.95 - 0.25 * t : 0.7 * gkSmooth((1.6 - t) / 0.6) * (0.6 + gkHash(k, 8) * 0.8))); // (craterDirt below 1: snow settles on the rims)
+    });
+  };
+  K.hides = (ax, az, bx, bz) => { // does the ground itself hide b from a? (your own eyes sink when you crouch)
+    const eye = (x, z) => x === player.pos.x && z === player.pos.z ? Math.max(0.45, foot.eye - 0.1) : 1.3;
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.5), ya = K.h(ax, az) + eye(ax, az), yb = K.h(bx, bz) + eye(bx, bz);
+    for (let k = 1; k < n; k++) { const t = k / n; if (K.h(ax + (bx - ax) * t, az + (bz - az) * t) > ya + (yb - ya) * t) return true; }
+    return false;
+  };
+  K.lift = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + K.h(p.getX(i), p.getZ(i))); p.needsUpdate = true; g.computeBoundingSphere(); return g; }; // every corner of a shape built flat onto the ground
+  let mat = null;
+  const material = () => {
+    if (mat) return mat;
+    mat = new THREE.MeshLambertMaterial({ map: gkTex(0) });
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.earthMap = { value: gkTex(50) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixv; varying vec3 vMix; varying vec2 vGr;' + (o.tint ? ' attribute vec3 tintv; varying vec3 vTint;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = mixv; vGr = position.xz;' + (o.tint ? ' vTint = tintv;' : ''));
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D earthMap; varying vec3 vMix; varying vec2 vGr;' + (o.tint ? ' varying vec3 vTint;' : '')).replace('#include <map_fragment>', `
+      vec2 turned = vec2(vGr.x * .8 - vGr.y * .6, vGr.x * .6 + vGr.y * .8);          // the same picture turned and stretched, so no pattern repeats
+      float big = texture2D(earthMap, turned / 71.).r, mid = texture2D(map, vGr / 19.).r, g = texture2D(map, turned / 3.1).r, e = texture2D(earthMap, vGr / 2.7).r;
+      vec3 grassC = mix(${v3(col.grassLo)}, ${v3(col.grassHi)}, g) * mix(${v3(col.tintA)}, ${v3(col.tintB)}, smoothstep(.4, .85, big)) * (.86 + .2 * mid)${o.tint ? ' * vTint' : ''};
+      vec3 earthC = mix(${v3(col.earthLo)}, ${v3(col.earthHi)}, e) * (.8 + .4 * mid);
+      float dd = smoothstep(.36, .62, vMix.x + (e - .6) * .5);                              // bare earth breaks through the grass at the edges
+      diffuseColor.rgb = mix(grassC, earthC, dd) * vMix.z;`);
+    };
+    return mat;
+  };
+  const chunk = (cx, cz, step, CX = K.C, CZ = K.C) => { // one patch of ground (40 m, or 80 m far off), with corners every "step" metres
+    const n = CX / step, nz = CZ / step, P = [], NR = [], M = [], TN = [], I = [], nv = V(), H = (x, z) => at(K.h_, x, z);
+    const surf = (x, z, dy = 0) => {
+      const s = Math.max(1, step * 0.6), l = H(x - s, z), r = H(x + s, z), u = H(x, z - s), w = H(x, z + s), y = H(x, z); nv.set(l - r, 2 * s, u - w).normalize();
+      const steep = 1 - Math.max(0, Math.min(1, (nv.y - 1) * 4.6 + 1)), dip = Math.max(-0.5, Math.min(1, (l + r + u + w) / 4 - y)); // steep banks lose their grass; hollows are darker, crests brighter
+      P.push(x, y + dy, z); NR.push(nv.x, nv.y, nv.z); M.push(Math.min(1, at(K.dirt, x, z) + steep * (o.steepBare ?? 0.8)), 0, Math.max(0.7, Math.min(1.06, 1 - dip * 1.1))); if (o.tint) TN.push(...o.tint(x, z)); // (tint: each field its own shade, to match a painted map)
+    };
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= n; i++) surf(cx + i * step, cz + j * step);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if ((i + j) % 2) I.push(a, c, b, b, c, d); else I.push(a, c, d, a, d, b); }
+    const edge = (f, flip) => { const base = P.length / 3, n = Math.round((f(1)[0] !== f(0)[0] ? CX : CZ) / step); for (let k = 0; k <= n; k++) { const [x, z] = f(k * step); surf(x, z); surf(x, z, -0.9); } for (let k = 0; k < n; k++) { const a = base + k * 2; if (flip) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); else I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }; // a hem hanging down, so no gaps show between fine and coarse patches
+    edge(t => [cx + t, cz], true); edge(t => [cx + t, cz + CZ], false); edge(t => [cx, cz + t], false); edge(t => [cx + CX, cz + t], true);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NR, 3)); g.setAttribute('mixv', new THREE.Float32BufferAttribute(M, 3)); if (o.tint) g.setAttribute('tintv', new THREE.Float32BufferAttribute(TN, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeBoundingSphere(); g.userData.shared = true;
+    const m = new THREE.Mesh(g, material()); m.userData.painted = true; m.matrixAutoUpdate = false; K.group.add(m); return m;
+  };
+  K.build = G => { // step 3: the ground, the flat fields beyond it, and the grass round your feet
+    K.group = new THREE.Group(); G.add(K.group);
+    for (let z = K.z0; z < K.z0 + K.nz - 1; z += K.C) for (let x = K.x0; x < K.x0 + K.nx - 1; x += K.C) K.chunks.push({ x, z, lod: [null, null, null], on: -1 });
+    const x0 = K.x0, x1 = K.x0 + K.nx - 1, z0 = K.z0, z1 = K.z0 + K.nz - 1, P = [], I = [];
+    if (!o.noFar) for (const [a, b, c, d] of [[-1500, x0, -1500, 1500], [x1, 1500, -1500, 1500], [x0, x1, -1500, z0], [x0, x1, z1, 1500]]) { const s = P.length / 3; P.push(a, 0, c, b, 0, c, a, 0, d, b, 0, d); I.push(s, s + 2, s + 1, s + 1, s + 2, s + 3); } // flat land out to the horizon
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 1 ? 1 : 0), 3));
+    g.setAttribute('mixv', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 2 ? 1 : 0), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
+    if (o.tint) g.setAttribute('tintv', new THREE.Float32BufferAttribute(P.map(() => 1), 3));
+    const far = new THREE.Mesh(g, material()); far.userData.painted = true; if (!o.noFar) K.group.add(far); // (noFar: the map has its own land beyond)
+    K.supers = []; // far off, four patches are drawn as one 80 m patch (fewer draws for the iPad). Patches never overlap
+    for (let z = K.z0; z < K.z0 + K.nz - 1; z += 2 * K.C) for (let x = K.x0; x < K.x0 + K.nx - 1; x += 2 * K.C) {
+      const kids = K.chunks.filter(c => c.x >= x && c.x < x + 2 * K.C && c.z >= z && c.z < z + 2 * K.C), w = Math.min(2 * K.C, K.x0 + K.nx - 1 - x), h = Math.min(2 * K.C, K.z0 + K.nz - 1 - z);
+      const m = chunk(x, z, 5, w, h); m.visible = false; for (const c of kids) { c.lod[2] = chunk(c.x, c.z, 5); c.lod[2].visible = false; } K.supers.push({ kids, m });
+    }
+    K.whole = chunk(K.x0, K.z0, 5, K.nx - 1, K.nz - 1); K.whole.visible = false; // when you are far from all of it: the whole ground in one piece, one draw
+    const B = [], BC = []; for (let k = 0; k < 7; k++) { const a = k * 2.4, r = 0.05 + (k % 3) * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.32 + (k * 37 % 5) * 0.08, lx = Math.cos(a) * (0.1 + (k % 2) * 0.12), lz = Math.sin(a) * (0.1 + (k % 2) * 0.12), w = 0.01, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+      B.push(x - px, -0.05, z - pz, x + px, -0.05, z + pz, x + lx, h, z + lz); BC.push(...col.bladeLo, ...col.bladeLo, ...col.bladeHi); } // a tuft: seven thin blades
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(B, 3)); tg.setAttribute('normal', new THREE.Float32BufferAttribute(B.map((v, i) => i % 3 === 1 ? 1 : 0), 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(BC, 3));
+    K.tufts = new THREE.InstancedMesh(tg, new (o.litTufts ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ vertexColors: true, side: THREE.DoubleSide }), Math.max(1, Math.round((o.tufts || 700) * DETAIL)));
+    K.tufts.count = 0; K.tufts.frustumCulled = false; K.tufts.userData.painted = true; K.group.add(K.tufts);
+  };
+  const T = { x: 1e9, z: 1e9, M: new THREE.Matrix4(), Q: new THREE.Quaternion(), R: new THREE.Quaternion(), N: V(), up: V(0, 1, 0), P: V(), S: V() };
+  const plant = (x0, z0) => { // grass from your feet outward, square to the slope
+    T.x = x0; T.z = z0; const t = K.tufts, max = t.instanceMatrix.count; let n = 0; const R = 24, cell = 1.05, i0 = Math.round(x0 / cell), j0 = Math.round(z0 / cell), W = Math.ceil(R / cell);
+    for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) {
+      const a = i0 + i, b = j0 + j, h1 = gkHash(a, b), h2 = gkHash(b, a + 9), x = (a + h1) * cell, z = (b + h2) * cell, q = Math.hypot(x - x0, z - z0);
+      if (q > R || h1 > 0.75 || x < K.x0 || z < K.z0 || x > K.x0 + K.nx - 1 || z > K.z0 + K.nz - 1 || K.bare(x, z) > 0.4 || gridAt(x, z) || (o.tuftOk && !o.tuftOk(x, z))) continue; // (tuftOk: where grass may grow, e.g. not on the sand)
+      const s = (0.75 + h2 * 0.8) * gkSmooth((R - q) / 6 + 0.25); K.n(x, z, T.N); T.R.setFromUnitVectors(T.up, T.N); T.Q.setFromAxisAngle(T.up, h1 * 8.4).premultiply(T.R);
+      t.setMatrixAt(n++, T.M.compose(T.P.set(x, K.h(x, z), z), T.Q, T.S.set(s * 1.3, s, s * 1.3)));
+    }
+    t.count = n; t.instanceMatrix.needsUpdate = true;
+  };
+  K.update = () => { // fine ground near you, coarse far away (call it every frame on this map, also during the film)
+    if (!K.group) return;
+    const x = camera.position.x, z = camera.position.z, first = K.chunks.every(c => c.on < 0) || Math.hypot(x - (K.lx ?? 1e9), z - (K.lz ?? 1e9)) > 12; K.lx = x; K.lz = z; // (a jump, like a film cut: build everything near at once)
+    if (Math.hypot(x - T.x, z - T.z) > 3) plant(x, z);
+    if (!first && K.tick-- > 0) return; K.tick = 8;
+    let built = 0; const want = c => { const d = Math.hypot(Math.max(c.x - x, 0, x - c.x - K.C), Math.max(c.z - z, 0, z - c.z - K.C)); return d < 16 + (c.on === 0 ? 5 : 0) ? 0 : d < 55 + (c.on === 1 ? 6 : 0) ? 1 : 2; };
+    const show = (c, k) => { c.on = k; c.lod.forEach((m, i) => { if (m) m.visible = i === k; }); };
+    const allFar = K.supers.every(S => S.kids.every(c => want(c) === 2)); K.whole.visible = allFar;
+    if (allFar) { for (const S of K.supers) { S.m.visible = false; for (const c of S.kids) show(c, 3); } return; }
+    for (const S of K.supers) {
+      const ks = S.kids.map(want);
+      if (ks.every(k => k === 2)) { S.m.visible = true; for (const c of S.kids) show(c, 3); continue; } // all far: the one big patch
+      if (S.kids.some((c, i) => !c.lod[ks[i]] && !(first || built < 3 ? (built++, c.lod[ks[i]] = chunk(c.x, c.z, [1, 2][ks[i]])) : null))) { K.tick = 0; continue; } // (not built yet: keep what shows now)
+      S.m.visible = false; S.kids.forEach((c, i) => show(c, ks[i]));
+    }
+  };
+  return K;
+}
+// a vehicle sits on the ground and tips over every rise (its rotation order must be 'YXZ')
+function gkPlace(K, mesh, x, z, yaw, len = 5.2, wid = 3, bob = 0) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), hl = len / 2, hw = wid / 2, f = K.h(x + s * hl, z + c * hl), b = K.h(x - s * hl, z - c * hl), r = K.h(x + c * hw, z - s * hw), l = K.h(x - c * hw, z + s * hw);
+  mesh.rotation.order = 'YXZ'; mesh.position.set(x, (f + b + l + r) / 4 + bob, z); mesh.rotation.set(-Math.atan2(f - b, len), yaw, Math.atan2(r - l, wid));
+}
+
+let GK_NORM = null; // the real ground round the drop zone and the lanes (made once the lanes and hedges are known, further down)
+const NORM_BOX = { x0: -340, x1: 20, z0: -280, z1: 40 }; // where it is: the painted ground has a hole there
 /* ---------- Normandy countryside: fields, hedgerows, flooded fields, village ---------- */
 const MAP = 6000;
 const xs = [], zs = []; // the field grid (every field is bordered by hedgerows: the "bocage")
@@ -1338,20 +1516,25 @@ for (let x = -2900; x < 2900; x += rand(85, 140)) xs.push(x);
 for (let z = -2000; z < 2000; z += rand(75, 125)) zs.push(z);
 const ROAD_W = 7;
 const onRoad = (x, z) => Math.abs(z - VILLAGE.z) < ROAD_W || Math.abs(x - VILLAGE.x) < ROAD_W;
+const FIELD_TONES = new Map(); // (which shade each field is painted)
 { // ground: one big painted texture
   const S = 1024, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d'), px = x => (x + MAP / 2) / MAP * S;
   g.fillStyle = '#34432a'; g.fillRect(0, 0, S, S);
   const tones = ['#3a4b2c', '#41522f', '#4a5a34', '#584f33', '#4c5838', '#35462b', '#5a5838', '#465533'];
   for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) {
-    g.fillStyle = pick(tones); g.fillRect(px(xs[i]) + 0.5, px(zs[j]) + 0.5, px(xs[i + 1]) - px(xs[i]), px(zs[j + 1]) - px(zs[j]));
+    const tn = pick(tones); FIELD_TONES.set(i * 1000 + j, tn); g.fillStyle = tn; g.fillRect(px(xs[i]) + 0.5, px(zs[j]) + 0.5, px(xs[i + 1]) - px(xs[i]), px(zs[j + 1]) - px(zs[j]));
   }
   g.fillStyle = '#6a6452'; // roads crossing at the village
   g.fillRect(0, px(VILLAGE.z - ROAD_W / 2), S, Math.max(1.5, ROAD_W / MAP * S)); g.fillRect(px(VILLAGE.x - ROAD_W / 2), 0, Math.max(1.5, ROAD_W / MAP * S), S);
   g.fillStyle = '#4e4a40'; g.beginPath(); g.arc(px(VILLAGE.x), px(VILLAGE.z), 150 / MAP * S, 0, Math.PI * 2); g.fill();
   const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
   // a round ground with the painted map, and a plain ring around it out to the horizon (they never overlap, so no flicker)
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(MAP / 2, 64).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex }));
+  const disc = new THREE.Shape(); disc.absarc(0, 0, MAP / 2, 0, Math.PI * 2, false);
+  const B = NORM_BOX, hole = new THREE.Path(); hole.moveTo(B.x0, -B.z0); hole.lineTo(B.x0, -B.z1); hole.lineTo(B.x1, -B.z1); hole.lineTo(B.x1, -B.z0); hole.lineTo(B.x0, -B.z0); disc.holes.push(hole);
+  const dg = new THREE.ShapeGeometry(disc, 64), uv = dg.attributes.uv, dp = dg.attributes.position; // (shape y is -z once it's laid flat)
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, dp.getX(i) / MAP + 0.5, dp.getY(i) / MAP + 0.5);
+  const ground = new THREE.Mesh(dg.rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex }));
   scene.add(ground);
   scene.add(new THREE.Mesh(new THREE.RingGeometry(MAP / 2 - 1, 20000, 64, 1).rotateX(-Math.PI / 2), lambert('#2c3a24')));
 }
@@ -1872,7 +2055,7 @@ function updateChutes(dt) {
       if (c.state === 1) { c.vel.y -= 9.8 * dt; c.vel.x *= Math.exp(-0.35 * dt); c.vel.z *= Math.exp(-0.35 * dt); if (c.t > 1.6) c.state = 2; }
       else { T1.copy(c.drift).setY(-CONFIG.chute.descentRate); c.vel.lerp(T1, 1 - Math.exp(-2.5 * dt)); }
       c.pos.addScaledVector(c.vel, dt);
-      if (c.pos.y < 0.9) { c.state = 3; c.landT = mt; c.pos.y = 0; }
+      if (c.pos.y < groundY(c.pos.x, c.pos.z) + 0.9) { c.state = 3; c.landT = mt; c.pos.y = groundY(c.pos.x, c.pos.z); }
     }
     if (c.state === 0) { dummy.scale.set(0.0001, 0.0001, 0.0001); dummy.position.set(0, -50, 0); dummy.updateMatrix(); canopyInst.setMatrixAt(i, dummy.matrix); bodyInst.setMatrixAt(i, dummy.matrix); lp.fill(0, i * 24, i * 24 + 24); return; }
     if (c.state === 3) { // collapsed canopy lying in the field
@@ -2185,7 +2368,7 @@ canvas.addEventListener('pointerdown', e => {
   }
   setTouchMode();
   if (e.clientX < innerWidth * 0.45 && (phase === 'chute' || phase === 'fall' || phase === 'foot' || phase === 'boat') && stick.id === null) { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; }
-  else if (lookId === null) { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; }
+  else { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; } // (a new touch always takes over looking)
 });
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
@@ -2214,6 +2397,9 @@ document.addEventListener('pointerlockchange', () => {
   if (!foot.locked && phase === 'foot') pauseGame(); // Esc frees the mouse: pause so you aren't shot while away
 });
 document.addEventListener('pointerlockerror', () => { lockTried = true; }); // not allowed here: keep turning at the screen edges
+const freeTouch = () => { lookId = null; stick.id = null; stick.x = stick.y = 0; };
+for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, e => { if (!e.touches.length) freeTouch(); }, true);
+addEventListener('blur', freeTouch); document.addEventListener('visibilitychange', freeTouch);
 const endPointer = e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; } if (e.pointerId === lookId) lookId = null; };
 addEventListener('pointerup', endPointer); addEventListener('pointercancel', endPointer);
 function setMouse(e) { mouse.x = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); mouse.y = clamp(-(e.clientY / innerHeight) * 2 + 1, -1, 1); }
@@ -2510,7 +2696,7 @@ function updateChute(dt) {
   // ground coming up?
   const feet = player.pos.y - 1.65;
   if (feet < 14 && feet > 13 && !player.dead) callout('Feet and knees together...', false, 'You');
-  if (player.dead) { if (feet <= 0) { player.pos.y = 1.65; player.vel.set(0, 0, 0); if (phase === 'chute') { endT = 0.01; phase = 'dead'; } } return; }
+  if (player.dead) { if (feet <= groundY(player.pos.x, player.pos.z)) { player.pos.y = 1.65 + groundY(player.pos.x, player.pos.z); player.vel.set(0, 0, 0); if (phase === 'chute') { endT = 0.01; phase = 'dead'; } } return; }
   checkLanding(feet);
 }
 function hitPlayer() {
@@ -2526,7 +2712,7 @@ function checkLanding(feet) {
   if (!kind) for (const h of houses) if (Math.abs(x - h.x) < h.hw && Math.abs(z - h.z) < h.hd && feet < h.h + 2) { kind = 'roof'; break; }
   if (!kind && Math.abs(x - CHURCH.x) < CHURCH.w / 2 && Math.abs(z - CHURCH.z) < CHURCH.d / 2 && feet < CHURCH.h + 4) kind = 'roof';
   if (!kind && feet < 15) for (const t of trees) if (Math.hypot(x - t.x, z - t.z) < t.r * 0.85 && feet < t.top) { kind = 'tree'; hangY = t.top - 3.5; break; }
-  if (!kind && feet <= 0.15) kind = inWater(x, z) ? 'water' : 'field';
+  if (!kind && feet <= groundY(x, z) + 0.15) kind = inWater(x, z) ? 'water' : 'field';
   if (kind) land(kind, hangY);
 }
 function land(kind, hangY) {
@@ -2535,7 +2721,7 @@ function land(kind, hangY) {
   const L = CONFIG.landing;
   phase = 'struggle'; $('hint').textContent = ''; sndThud(); shake = 1;
   spawnChute(player.pos, V()); const c = chutes.find(c => c.state === 1 && c.pos.equals(player.pos)); // your canopy collapses next to you
-  if (c) { c.state = 3; c.landT = mt; c.pos.set(player.pos.x - Math.sin(player.heading) * 5, 0, player.pos.z - Math.cos(player.heading) * 5); }
+  if (c) { c.state = 3; c.landT = mt; c.pos.set(player.pos.x - Math.sin(player.heading) * 5, 0, player.pos.z - Math.cos(player.heading) * 5); c.pos.y = groundY(c.pos.x, c.pos.z); }
   myCanopy.visible = false; rig.visible = false; $('status').style.display = 'none';
   if (kind === 'field') { player.need = L.cutPresses; player.hangY = 0.45; msg(player.dzDist < L.dzRadius ? 'Right on the drop zone!' : 'You hit the ground and roll', 2.2); }
   if (kind === 'tree') { player.need = L.cutPressesTree; player.hangY = hangY; msg('Caught in a tree!', 2.2); callout('Damn it... I have to cut myself down.', true, 'You'); }
@@ -2554,7 +2740,7 @@ function updateStruggle(dt) {
   $('cutFill').style.width = (player.presses / player.need * 100) + '%';
   updateLook(dt, 2.6, -1.3, 1.1);
   const bob = k === 'water' ? Math.sin(mt * 3) * 0.12 : k === 'tree' || k === 'steeple' ? Math.sin(mt * 1.2) * 0.05 : 0;
-  camera.position.set(player.pos.x, player.hangY + bob + (k === 'tree' || k === 'steeple' ? 1.65 : 0), player.pos.z);
+  camera.position.set(player.pos.x, player.hangY + bob + (k === 'tree' || k === 'steeple' ? 1.65 : groundY(player.pos.x, player.pos.z)), player.pos.z);
   camera.rotation.set(look.pitch + (k === 'field' || k === 'roof' ? 0.02 : -0.2), player.heading + look.yaw, k === 'water' ? Math.sin(mt * 2) * 0.08 : k === 'field' || k === 'roof' ? 0.22 : 0);
   if (player.hp <= 0) { player.dead = true; setPrompt(null); actBtn.classList.remove('show'); phase = 'dead'; endT = 0.01; $('fade').style.transition = 'opacity 2.5s'; $('fade').style.opacity = 0.9; return; }
   if (player.presses >= player.need) { // free!
@@ -2573,7 +2759,7 @@ function updateStruggle(dt) {
 function updateLanded(dt) {
   player.standT += dt;
   updateLook(dt, 2.6, -1.2, 1.0);
-  const y = 0.45 + Math.min(1, player.standT / 1.2) * 1.2;
+  const y = 0.45 + Math.min(1, player.standT / 1.2) * 1.2 + groundY(player.pos.x, player.pos.z); // (getting up, from wherever you landed)
   camera.position.set(player.pos.x, y, player.pos.z);
   camera.rotation.set(look.pitch, player.heading + look.yaw, 0);
   if (player.standT > 2.3) { $('fade').style.transition = 'opacity .6s'; $('fade').style.opacity = 1; }
@@ -2664,7 +2850,7 @@ const blocked = (x, z, r = 0.35) => gridAt(x - r, z - r) || gridAt(x + r, z - r)
 function los(ax, az, bx, bz) { // can you see from a to b, or is a hedge or wall in the way?
   const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.5);
   for (let k = 1; k < n; k++) { const t = k / n; if (gridAt(ax + (bx - ax) * t, az + (bz - az) * t) === 1) return false; }
-  return true;
+  return !(mapMode === 'manor' && MG.h && manorHides(ax, az, bx, bz)) && !(mapMode === 'normandy' && GK_NORM && GK_NORM.ready && GK_NORM.hides(ax, az, bx, bz)) && !(mapMode === 'beach' && omahaHides({ x: ax, z: az }, bx, bz, bx === player.pos.x && bz === player.pos.z)); // (a rise in the ground hides men too)
 }
 function openSpot(cx, cz, rMin, rMax) { // a random open, dry spot in a ring around a point
   for (let k = 0; k < 200; k++) {
@@ -2689,7 +2875,7 @@ function polyDist(pts, x, z) { // how far from a line of points, and how far alo
   }
   return { d: best, at, end };
 }
-const MOUND = o => o.y ? ['omaha', 'mound_sand'] : ['hedgerow', 'mound']; // [file, piece] for the earth banks
+const MOUND = o => o.mound || (o.y ? ['omaha', 'mound_sand'] : ['hedgerow', 'mound']); // [file, piece] for the earth banks
 function routeKit(group, o = {}) {
   const cs = GRID.cs, low = o.low || 3, keep = o.keep || [], yAt = o.y || (() => 0), snow = o.snow, earth = o.earth || '#4a3e2e', grass = o.grass || '#2f3b22', stone = o.stone || '#6a635a';
   const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallBy = {}, tallSpots = {}, mounds = [], moundSpots = [], cells = [], floor = new Set();
@@ -2952,6 +3138,39 @@ const VILLAGE_GUARDS = [[-7, 32, 0], [7, 47, 0], [-7, 63, 0.3], [9, 8, 0.8], [-9
   for (const a of [0.4, 1.97]) far.push([tf(new THREE.BoxGeometry(19, 1.3, 0.2), -196, 14, -211.5, 0, 0, a), '#3a3228']);
   for (let k = 0; k < 16; k++) { const x = -300 + k * 22, z = 60 + Math.sin(k) * 14; far.push([tf(new THREE.SphereGeometry(1, 6, 7), x, 11, z, 0, 0, 0, 2, 11, 2), '#1b2816']); }
   scene.add(new THREE.Mesh(mergeColored(far), tColorMat));
+}
+
+/* ---------- Real ground round the drop zone and the lanes: the fields rise and fall, ditches along some hedges, shell craters.
+   The lanes, hedgebanks, gates, farms, the windmill and the village stay level (settings in CONFIG.fields) ---------- */
+{
+  const CF = CONFIG.fields, B = NORM_BOX, nx = B.x1 - B.x0 + 1, nz = B.z1 - B.z0 + 1, hd = new Float32Array(nx * nz).fill(99), dd = new Float32Array(nx * nz).fill(99);
+  hedges.forEach((h, n) => { // how far each square is from a field hedge (and from one with a ditch beside it)
+    for (let k = -h.len / 2; k <= h.len / 2; k += 1) {
+      const px = h.ax ? h.x + k : h.x, pz = h.ax ? h.z : h.z + k; if (px < B.x0 - 9 || px > B.x1 + 9 || pz < B.z0 - 9 || pz > B.z1 + 9) continue;
+      for (let j = Math.floor(pz - 8); j <= pz + 8; j++) for (let i = Math.floor(px - 8); i <= px + 8; i++) {
+        if (i < B.x0 || i > B.x1 || j < B.z0 || j > B.z1) continue; const q = Math.hypot(i - px, j - pz), c = (j - B.z0) * nx + (i - B.x0);
+        if (q < hd[c]) hd[c] = q; if (n % 3 === 0 && q < dd[c]) dd[c] = q;
+      }
+    }
+  });
+  const at = (a, x, z) => a[(Math.round(z) - B.z0) * nx + (Math.round(x) - B.x0)] ?? 99;
+  const FARMS = [[-215, -2, 26], [-128, -14, 26], [-8, -92, 26], [-262, -226, 26], [-196, -216, 7], [-60, -210, 3], [-133, -104, 7], ...[[-50, 0], [-25, 0], [0, 0], [0, -22], [0, -44], [0, 22], [0, 44]].map(([a, b]) => [DZ.x + a, DZ.z + b, 3])]; // farms, the windmill, a gun, the glider, the drop zone lights
+  const DUG = [[[-222, -132], [-214, -146], [-206, -158], [-190, -164]], [[-60, -104], [-72, -116]], [[-22, -158], [-18, -176]], ...[[-140, -108], [-84, -146], [-164, -196], [-128, -54], [-24, -164]].map(p => [p, p])]; // the Germans' slit trenches and holes
+  const tc = new THREE.Color(), fieldOf = (v, list) => { let i = 0; while (i < list.length - 2 && list[i + 1] <= v) i++; return i; };
+  const tint = (x, z) => { tc.set(FIELD_TONES.get(fieldOf(x, xs) * 1000 + fieldOf(z, zs)) || '#41522f'); return [tc.r / 0.27, tc.g / 0.33, tc.b / 0.19]; }; // (that field's painted shade, against the average one)
+  GK_NORM = groundKit({ x0: B.x0, z0: B.z0, nx, nz, tufts: CF.tufts, litTufts: true, noFar: true, tint,
+    colours: { grassLo: [0.2, 0.27, 0.15], grassHi: [0.32, 0.4, 0.22], earthLo: [0.18, 0.15, 0.11], earthHi: [0.36, 0.3, 0.22], bladeLo: [0.13, 0.18, 0.08], bladeHi: [0.34, 0.4, 0.2] },
+    shape(x, z) {
+      const lane = x > -262 && x < 12 && z > -252 && z < -26 ? lanesDist(x, z) : 99, road = Math.abs(x - VILLAGE.x), vil = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
+      let keep = gkSmooth((lane - 5) / 6) * gkSmooth((vil - 175) / 15) * gkSmooth((road - 6) / 5) * (inStreet(x, z) ? 0 : 1) * gkSmooth((Math.min(...DUG.map(p => gkLine(p, x, z))) - 4) / 4);
+      for (const [fx, fz, fr] of FARMS) { const q = Math.hypot(fx - x, fz - z); if (q < fr + 8) keep *= gkSmooth((q - fr) / 8); }
+      const hedge = gkSmooth((at(hd, x, z) - 2.5) / 4), dq = at(dd, x, z), ditch = Math.exp(-Math.pow((dq - 4.6) / 0.9, 2));
+      const y = keep * (CF.hills * gkHills(x, z) * hedge - CF.ditch * ditch);
+      return [y, Math.max(keep * 0.55 * ditch, road < 3.5 ? 0.8 : 0, vil < 150 ? 0.45 : 0, lane < -0.8 ? 0.9 : 0)]; // (the dirt track: no grass on it) // (bare earth in the ditches, on the road and round the village, like the painted map)
+    } });
+  GK_NORM.heights();
+  GK_NORM.craters(CF.craters, [B.x0 + 20, B.x1 - 20, B.z0 + 20, B.z1 - 20], (x, z, r) => GK_NORM.h(x, z) !== 0 && at(hd, x, z) > r + 4 && (x < -262 || x > 12 || z < -252 || z > -26 || lanesDist(x, z) > r + 8) && Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > 190 && !FARMS.some(([fx, fz, fr]) => Math.hypot(fx - x, fz - z) < fr + r + 6));
+  GK_NORM.build(scene);
 }
 function lightFarms() { // two of the farms are burning
   for (const [x, z] of [[-124, -12], [40, -188]]) if (!groundFires.some(f => Math.hypot(f.p.x - x, f.p.z - z) < 2)) addGroundFire(x, 6, z, 6, null);
@@ -3642,7 +3861,7 @@ function startOnGround() { // menu shortcut: skip the plane and the jump
   for (const e of events) e.done = true;
   mt = TL.greenLight + 45; jumpedCount = 99; nextJumpT = Infinity; hitDoomedPlane(); others[DOOMED].crashed = true; others[DOOMED].g.visible = false;
   addGroundFire(-1030, 2, -300, 7, fireLights[1]);
-  for (let k = 0; k < 14; k++) { spawnChute(openSpot(DZ.x, DZ.z, 10, 400), V()); const c = chutes.find(c => c.state === 1); if (c) { c.state = 3; c.landT = mt; c.pos.y = 0; } }
+  for (let k = 0; k < 14; k++) { spawnChute(openSpot(DZ.x, DZ.z, 10, 400), V()); const c = chutes.find(c => c.state === 1); if (c) { c.state = 3; c.landT = mt; c.pos.y = groundY(c.pos.x, c.pos.z); } }
   foot.startPos.set(LANE_START.x, 0, LANE_START.z); foot.startYaw = LANE_START.yaw; foot.jumpScore = 0; foot.score = 0; foot.kills = 0; foot.shots = foot.hits = 0;
   startGround('gather');
 }
@@ -3656,7 +3875,18 @@ const BEACH = { boatX: -30, stopZ: 55, top: 37 };
 const BZ = z => z + 228 - BC.sandDepth; // the shingle, wire and bluffs were laid out behind 228 m of sand; this moves them up behind the sand there is now
 const BEACH_SKY = '#8d959b';
 const smooth01 = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
-function beachGround(x, z) { // height of the ground (metres) anywhere on the beach map
+let GK_OMAHA = null; const OM_BOX = { x0: -140, x1: 60, z0: -320, z1: 0 }; // (the fine ground round your route; outside it the beach is as it was)
+const inOmaha = (x, z) => x > OM_BOX.x0 && x < OM_BOX.x1 && z > OM_BOX.z0 && z < OM_BOX.z1;
+function beachGround(x, z) { return GK_OMAHA && GK_OMAHA.ready && inOmaha(x, z) ? GK_OMAHA.h(x, z) : beachBase(x, z); }
+function omahaHides(from, x, z, you) { // does a rise in the beach (inside the box) hide the spot x,z from a gun or a man at 'from'?
+  if (!GK_OMAHA || !GK_OMAHA.ready || !inOmaha(x, z)) return false;
+  if (you && foot.crouch && GK_OMAHA.list.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r * 0.8)) return true; // crouched down in a shell hole: the guns up on the bluff can't pick you out
+  const fy = from.y !== undefined ? from.y : beachGround(from.x, from.z) + 1.3, ty = beachGround(x, z) + (you ? Math.max(0.45, foot.eye - 0.1) : 1.3);
+  const d = Math.hypot(from.x - x, from.z - z), n = Math.ceil(d / 1.5);
+  for (let k = 1; k < n; k++) { const t = k / n, px = x + (from.x - x) * t, pz = z + (from.z - z) * t; if (inOmaha(px, pz) && GK_OMAHA.h(px, pz) > ty + (fy - ty) * t + 0.05) return true; }
+  return false;
+}
+function beachBase(x, z) { // the old smooth beach (metres) anywhere on the beach map
   if (z > 0) return -z * 0.024;                                          // seabed, sloping away under the water
   z = z > -BC.sandDepth ? z * 228 / BC.sandDepth : z - 228 + BC.sandDepth; // (the heights below are for a beach 228 m deep)
   if (z > -228) return -z * 0.012;                                       // flat beach of hard sand (low tide)
@@ -3673,7 +3903,7 @@ function waveH(x, z, t) { // waves rolling in toward the beach, smaller in the s
 }
 const seaLevel = (x, z) => waveH(x, z, mt);
 const beachDepth = (x, z) => seaLevel(x, z) - beachGround(x, z);
-function groundY(x, z) { return mapMode === 'beach' ? beachGround(x, z) : 0; }
+function groundY(x, z) { return mapMode === 'beach' ? beachGround(x, z) : mapMode === 'manor' ? manorH(x, z) : GK_NORM && GK_NORM.ready ? GK_NORM.h(x, z) : 0; } // (normandy: level everywhere but round the drop zone and the lanes)
 
 const beachGroup = new THREE.Group(); beachGroup.visible = false; scene.add(beachGroup);
 const BEACH_GRID = { x0: -460, z0: -520, cs: 2, nx: 460, nz: 480, a: null };
@@ -3811,9 +4041,39 @@ function buildBeach() {
   BEACH_GRID.a = new Uint8Array(BEACH_GRID.nx * BEACH_GRID.nz);
   const saved = { x0: GRID.x0, z0: GRID.z0, cs: GRID.cs, nx: GRID.nx, nz: GRID.nz, a: GRID.a };
   Object.assign(GRID, BEACH_GRID); // mark the beach's own walls and obstacles
+  { const CG = BC.ground, B = OM_BOX, tc = new THREE.Color(), tc2 = new THREE.Color();
+    const FLATS = [[28, BZ(-296), 9], [-75, BZ(-326), 6], [-128, BZ(-334), 7], [BEACH.boatX, BZ(-246), 9]]; // bunkers, the target pillbox and the spot where you blow the wire
+    const THIN = [BEACH_LANE, BEACH_LANE2].map(R => R.map(p => ({ x: p.x, z: p.z, r: 0.8 }))), foot_ = (x, z) => Math.min(routeDist(THIN[0], x, z), routeDist(THIN[1], x, z)); // (the worn footpath down the middle of each way up)
+    const lane = (x, z) => Math.min(routeDist(BEACH_LANE, x, z), routeDist(BEACH_LANE2, x, z));
+    GK_OMAHA = groundKit({ x0: B.x0, z0: B.z0, nx: B.x1 - B.x0 + 1, nz: B.z1 - B.z0 + 1, tufts: CG.tufts, edges: false, noFar: true, steepBare: 0.15, // (the bluff is steep all over: keep its grass)
+      colours: { grassLo: [0.42, 0.42, 0.42], grassHi: [0.58, 0.58, 0.58], tintA: [1, 1, 1], tintB: [1.04, 1.03, 1], earthLo: [0.27, 0.24, 0.18], earthHi: [0.42, 0.37, 0.28], bladeLo: [0.2, 0.24, 0.12], bladeHi: [0.45, 0.48, 0.27] },
+      tuftOk: (x, z) => z < BZ(-248), // grass on the marsh and the bluff, none on the sand or the stones
+      tint(x, z) { // the same colours the old beach had, zone by zone
+        if (z > -30) tc.set('#8a7f62').lerp(tc2.set('#a2967a'), smooth01(-z / 30)); else if (z > BZ(-228)) tc.set('#a49879'); else if (z > BZ(-246)) tc.set('#78756d'); else if (z > BZ(-290)) tc.set('#666746');
+        else tc.set('#58623e').lerp(tc2.set('#5f5444'), 0.5 + 0.5 * Math.sin(x * 0.05 + z * 0.08)).lerp(tc2.set('#4c5834'), smooth01((BZ(-330) - z) / 60));
+        return [tc.r / 0.53, tc.g / 0.53, tc.b / 0.53];
+      },
+      shape(x, z) {
+        const base = beachBase(x, z);
+        const w = gkSmooth(Math.min(x - B.x0, B.x1 - x, z - B.z0, B.z1 - z) / 12);
+        let flat = 1; for (const [fx, fz, fr] of FLATS) { const q = Math.hypot(fx - x, fz - z); flat = Math.min(flat, gkSmooth((q - fr) / (fr * 0.8))); }
+        const sand = z > BZ(-228) ? CG.sand * gkHills(x * 1.3, z * 1.3) * gkSmooth((-z - 4) / 14) : 0;
+        const shingle = z <= BZ(-228) && z > BZ(-246) ? CG.shingle * (Math.sin(x * 0.9 + z * 0.4) * Math.sin(z * 1.1 - x * 0.3) * 0.6 + gkHills(x * 3, z * 3) * 0.4) * gkSmooth((BZ(-228) - z) / 3) * gkSmooth((z - BZ(-246)) / 3) : 0;
+        const marsh = z <= BZ(-246) && z > BZ(-290) ? -CG.marsh * Math.max(0, gkHills(x * 1.7 + 40, z * 1.7)) * gkSmooth((BZ(-246) - z) / 4) * gkSmooth((z - BZ(-290)) / 4) : 0;
+        const onBluff = gkSmooth((BZ(-290) - z) / 10);
+        const ribs = CG.bluff * (0.7 * gkHills(x * 1.5, z * 1.5) + 0.45 * Math.sin(x * 0.21 + Math.sin(z * 0.1) * 2)) * onBluff;
+        const g = lane(x, z), sunk = CG.gully * gkSmooth((1.2 - g) / 4) * gkSmooth((BZ(-262) - z) / 10) * gkSmooth((Math.hypot(x + 75, z - BZ(-326)) - 8) / 10); // the paths up sink into gullies
+        const y = base + (sand + shingle + marsh + ribs * gkSmooth(g / 3) - sunk) * w * flat;
+        return [y, z < BZ(-262) ? 0.6 * gkSmooth((1 - foot_(x, z)) / 1.5) * w * flat : 0]; // (a worn footpath of bare earth up the middle)
+      } });
+    GK_OMAHA.heights();
+    // shell holes in the sand, between the belts of obstacles, clear of the sand ridges, the trench and the dug holes
+    const DUG = [[-4, -26], [-2, -52], [-6, -78], [0, -98], [-30, -52], [-28, -90]];
+    GK_OMAHA.craters(BC.ground.craters, [-130, 50, BZ(-226), -10], (x, z, r) => ![-95, -60, -28].some(rz => Math.abs(z - rz) < 8 + r) && !(x > -62 - r && x < -40 + r) && !(x > -19 - r && x < -6 + r) && !DUG.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < r + 3) && z < -14);
+  }
 
   // the ground: sea floor, sand, shingle, marsh and bluffs, coloured by height
-  const tg = new THREE.PlaneGeometry(2400, 920, 160, 153).rotateX(-Math.PI / 2).translate(0, 0, -120);
+  const tg = new THREE.PlaneGeometry(2400, 920, 240, 115).rotateX(-Math.PI / 2).translate(0, 0, -124); // (corners every 10 m across and 8 m deep, so they meet the fine ground's box exactly)
   const pos = tg.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color(), c2 = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
@@ -3827,7 +4087,11 @@ function buildBeach() {
     const n = 1 + rand(-0.05, 0.05); col.set([c.r * n, c.g * n, c.b * n], i * 3);
   }
   tg.setAttribute('color', new THREE.BufferAttribute(col, 3)); tg.computeVertexNormals();
+  { const I = tg.index.array, keep = []; // drop the old ground's squares inside the box
+    for (let k = 0; k < I.length; k += 6) { let cx = 0, cz = 0; for (let j = 0; j < 6; j++) { cx += pos.getX(I[k + j]) / 6; cz += pos.getZ(I[k + j]) / 6; } if (!inOmaha(cx, cz)) for (let j = 0; j < 6; j++) keep.push(I[k + j]); }
+    tg.setIndex(keep); }
   beachGroup.add(new THREE.Mesh(tg, tColorMat));
+  GK_OMAHA.build(beachGroup);
   const plateau = new THREE.Mesh(new THREE.PlaneGeometry(8000, 4000).rotateX(-Math.PI / 2), lambert('#4c5834'));
   plateau.position.set(0, 37, -2575); beachGroup.add(plateau);
 
@@ -4368,7 +4632,7 @@ function startBurst(mg) {
   const tgt = T1;
   const waders = soldiers.filter(s => !s.de && s.alive && (s.role === 'wade' || s.role === 'cover'));
   const dYou = Math.hypot(player.pos.x - mg.pos.x, player.pos.z - mg.pos.z), close = dYou < 60 && inArc(mg, 0.7);
-  if (phase === 'foot' && (close ? Math.random() < 0.6 : inArc(mg, 0.2) && Math.random() < BC.aimAtYouChance * (bs.placing ? 3 : 1) * beachRisk())) { tgt.copy(player.pos); mg.kind = 'player'; }
+  if (phase === 'foot' && !omahaHides(mg.pos, player.pos.x, player.pos.z, true) && (close ? Math.random() < 0.6 : inArc(mg, 0.2) && Math.random() < BC.aimAtYouChance * (bs.placing ? 3 : 1) * beachRisk())) { tgt.copy(player.pos); mg.kind = 'player'; }
   else if (phase === 'boat' && !ride.grounded && Math.random() < 0.3) { myBoat.g.localToWorld(tgt.set(0, 1.2, -5.4)); mg.kind = 'myboat'; }
   else if (waders.length && Math.random() < 0.5) { mg.victim = pick(waders); tgt.copy(mg.victim.pos); }
   else if (Math.random() < 0.5) { const b = pick(boats); tgt.set(b.g.position.x + rand(-4, 4), 0, b.g.position.z + rand(-6, 6)); }
@@ -4401,6 +4665,7 @@ function updateBeachMGs(dt) {
 }
 function coverFactor(from) { // is a steel obstacle (or the shingle bank) between you and the gun?
   if (player.pos.z < BZ(-232) && player.pos.z > BZ(-246) && !bs.placing) return foot.crouch ? BC.coverProtection * 0.5 : 0.5;
+  if (omahaHides(from, player.pos.x, player.pos.z, true)) return foot.crouch ? 0.1 : 0.4; // down in a dip or a gully
   T4.set(from.x - player.pos.x, 0, from.z - player.pos.z).normalize();
   for (const o of obstacles) {
     const dx = o.x - player.pos.x, dz = o.z - player.pos.z, d = Math.hypot(dx, dz);
@@ -4795,17 +5060,170 @@ const hiddenForManor = [];
 try { bestManor = +localStorage.getItem(pk('ww2-dday-manor-best')) || 0; } catch (e) {}
 const gunBreech = g => V(g.x, 0, g.z + 3.4); // where you stand to blow it up
 
+/* =====================================================================
+   REAL GROUND at Brécourt Manor: rolling June fields, the ditch dug into the earth, a sunken lane round
+   the west, a low rise beside the east farm track, foxholes and shell craters from the navy's guns.
+   Built the same way as Bastogne's ground, which takes ideas from Terrain3D (github.com/TokisanGames/Terrain3D,
+   Copyright (c) 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors, MIT licence; the full notice is in bastogne.html).
+   One grid of heights is shared by everything: the picture, your feet, bullets and what men can see.
+   Settings are in CONFIG.manor.ground.
+   ===================================================================== */
+const MGC = CB.ground, mgSpotFlat = spot; // (the usual way of placing a piece)
+const MG = { x0: -120, z0: -160, nx: 241, nz: 241, C: 40, h: null, dirt: null, chunks: [], craters: [], group: null, tick: 0 }; // 1 m squares
+const MANOR_DITCH = [[2, 18], [-5, 8], [4, -4], [-4, -16], [3, -26], [-1, -35]];          // the drainage ditch: the short way, straight at the guns
+const MANOR_CRAWL = [[-62, -8], [-66, -20], [-59, -29]];                                  // the crawl trench at the west end
+const MANOR_LANE = [[-16, 33], [-34, 31], [-52, 28], [-58, 16], [-60, 4], [-62, -8]];      // the sunken lane round the west
+const MANOR_RISE = [[44, 16], [46, -4], [50, -20], [53, -27]];                            // the rise that hides the east farm track
+const MANOR_HOLES = [[-9, -12], [9, -14], [-8, -27], [9, -27], [56, 6], [-60, 14], [24, 2], [-24, 0], [-30, -14], [30, -14]];
+const MANOR_FLATS = () => [[MANOR_START.x, MANOR_START.z, 6], [-14, 27, 3], [14, 28, 3], [MAP_SPOT.x, MAP_SPOT.z, 2.5], ...GUN_SPOTS.map(([x, z]) => [x, z, 5.5]), ...MANOR_MGS.map(([x, z]) => [x, z, 3]),
+  [-30, -122, 16], [-54, -114, 11], [-4, -118, 8], [96, 0, 10], [-104, 20, 9]]; // level spots (at height 0): where you start, the guns, the machine guns, the houses
+const mgIx = (i, j) => Math.max(0, Math.min(MG.nz - 1, j)) * MG.nx + Math.max(0, Math.min(MG.nx - 1, i));
+function mgAt(a, x, z) { // read between the four nearest corners
+  const fx = x - MG.x0, fz = z - MG.z0, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  return (a[mgIx(i, j)] * (1 - u) + a[mgIx(i + 1, j)] * u) * (1 - v) + (a[mgIx(i, j + 1)] * (1 - u) + a[mgIx(i + 1, j + 1)] * u) * v;
+}
+function manorH(x, z) { return MG.h ? mgAt(MG.h, x, z) : 0; }
+function manorN(x, z, out) { const s = 0.5; return out.set(manorH(x - s, z) - manorH(x + s, z), 2 * s, manorH(x, z - s) - manorH(x, z + s)).normalize(); } // which way the ground faces
+const mgHash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const mgNoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = smooth01(x - i), v = smooth01(z - j); return (mgHash(i, j) * (1 - u) + mgHash(i + 1, j) * u) * (1 - v) + (mgHash(i, j + 1) * (1 - u) + mgHash(i + 1, j + 1) * u) * v; };
+const mgNear = (x, z, r, f) => { for (let j = Math.floor(z - r - MG.z0); j <= Math.ceil(z + r - MG.z0); j++) for (let i = Math.floor(x - r - MG.x0); i <= Math.ceil(x + r - MG.x0); i++) if (i >= 0 && j >= 0 && i < MG.nx && j < MG.nz) { const q = Math.hypot(MG.x0 + i - x, MG.z0 + j - z); if (q <= r) f(j * MG.nx + i, q); } };
+
+function manorHeights() { // step 1, before anything is placed: hills, the lane, the rise, the ditch, the trenches and holes
+  if (MG.h) return;
+  const N = MG.nx * MG.nz, h = new Float32Array(N), dirt = new Float32Array(N), flats = MANOR_FLATS();
+  for (let j = 0; j < MG.nz; j++) for (let i = 0; i < MG.nx; i++) {
+    const x = MG.x0 + i, z = MG.z0 + j, k = j * MG.nx + i;
+    let y = MGC.hills * ((mgNoise(x / 34 + 9, z / 34) - 0.5) * 2 + (mgNoise(x / 12, z / 12 + 5) - 0.5) * 0.6) + (mgNoise(x / 4 + 3, z / 4) - 0.5) * 0.12;
+    const r = polyDist(MANOR_RISE, x, z); y += MGC.rise * Math.exp(-Math.pow(r.d / 3.4, 2));
+    for (const [fx, fz, fr] of flats) { const q = Math.hypot(fx - x, fz - z); if (q < fr * 1.9) y *= 1 - smooth01((fr * 1.9 - q) / (fr * 0.9)); } // level spots
+    y *= smooth01(Math.min(i, j, MG.nx - 1 - i, MG.nz - 1 - j) / 20);                                                                         // the far edges settle to nothing
+    // dug into the ground
+    const l = polyDist(MANOR_LANE, x, z).d; y += -MGC.lane * smooth01((3.4 - l) / 1.8) + MGC.lane * 0.55 * Math.exp(-Math.pow((l - 4.3) / 1.1, 2)); // the lane, with banks thrown up each side
+    const d = polyDist(MANOR_DITCH, x, z).d; y -= MGC.ditch * smooth01(1.9 - d / 1.3);
+    const t = Math.min(polyDist(MANOR_TRENCH, x, z).d, polyDist(MANOR_CRAWL, x, z).d); y -= MGC.trench * smooth01(1.9 - t / 1.1);
+    h[k] = y; dirt[k] = Math.max(0.75 * smooth01(1.7 - Math.min(d, t) / 1.2), 0.45 * smooth01((2.6 - l) / 1.2) * (0.5 + mgNoise(x / 3, z / 5)));
+    for (const [fx, fz, fr] of flats.slice(4, 4 + GUN_SPOTS.length)) dirt[k] = Math.max(dirt[k], 0.55 * smooth01((fr - Math.hypot(fx - x, fz - z)) / 2.5) * (0.5 + mgNoise(x / 2, z / 2))); // trodden earth round the guns
+  }
+  for (const [x, z] of MANOR_HOLES) mgNear(x, z, 1.5, (k, q) => { h[k] -= MGC.hole * smooth01((1.35 - q) / 0.7); dirt[k] = Math.max(dirt[k], 0.95 * smooth01((1.8 - q) / 0.8)); });
+  Object.assign(MG, { h, dirt });
+}
+function manorCraters() { // step 2, once the hedges and banks are on the grid: shell craters only in the open
+  const flats = MANOR_FLATS(), lines = [MANOR_DITCH, MANOR_TRENCH, MANOR_CRAWL, MANOR_LANE], ok = (x, z, r) => {
+    for (let a = -r - 1; a <= r + 1; a += 1) for (let b = -r - 1; b <= r + 1; b += 1) if (a * a + b * b <= (r + 1) * (r + 1) && gridAt(x + a, z + b)) return false; // keep clear of hedges and banks
+    return !flats.some(([fx, fz, fr]) => Math.hypot(fx - x, fz - z) < fr * 1.9 + r) && !lines.some(p => polyDist(p, x, z).d < r + 3) && !MANOR_HOLES.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < r + 3) && !MG.craters.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + r + 1);
+  };
+  for (let k = 0; k < MGC.craters * 6 && MG.craters.length < MGC.craters; k++) { const x = rand(-68, 68), z = rand(-95, 40), r = rand(1.3, 2.6); if (ok(x, z, r * 1.6)) MG.craters.push([x, z, r]); }
+  for (const [x, z, r] of MG.craters) mgNear(x, z, r * 1.6, (k, q) => {
+    const t = q / r, deep = Math.min(1.1, r * 0.34);
+    MG.h[k] += t < 1 ? -deep * (1 - t * t) + 0.16 * t * t : 0.16 * smooth01((1.6 - t) / 0.6);                     // a bowl with a rim of thrown-up earth
+    MG.dirt[k] = Math.max(MG.dirt[k], t < 1 ? 0.95 - 0.25 * t : 0.7 * smooth01((1.6 - t) / 0.6) * (0.6 + mgHash(k, 8) * 0.8));
+  });
+}
+// does the ground itself hide b from a? (your own eyes sink when you crouch or stand in the ditch)
+function manorHides(ax, az, bx, bz) {
+  const eye = (x, z) => x === player.pos.x && z === player.pos.z ? Math.max(0.45, foot.eye - 0.1) : 1.3;
+  const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 1.5), ya = manorH(ax, az) + eye(ax, az), yb = manorH(bx, bz) + eye(bx, bz);
+  for (let k = 1; k < n; k++) { const t = k / n; if (manorH(ax + (bx - ax) * t, az + (bz - az) * t) > ya + (yb - ya) * t) return true; }
+  return false;
+}
+// lift every corner of a finished shape onto the ground (for the hedges' bushes, trees, houses and sandbags built flat)
+function liftGeo(g) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + manorH(p.getX(i), p.getZ(i))); p.needsUpdate = true; g.computeBoundingSphere(); return g; }
+
+/* ---------- The picture of the ground ---------- */
+function mgTex(seed) { // a small repeating picture of light and dark, used for both the grass and the earth
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), im = c.createImageData(N, N), d = im.data;
+  const n = (x, y, p) => { const i = Math.floor(x), j = Math.floor(y), u = smooth01(x - i), v = smooth01(y - j), q = (a, b) => mgHash(((a % p) + p) % p + seed, ((b % p) + p) % p + p); return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const a = n(x / 32, y / 32, 8), b = n(x / 10.667, y / 10.667, 24), e = n(x / 4, y / 4, 64), f = mgHash(x + 3 + seed, y * 1.7), k = (y * N + x) * 4;
+    const v = 0.42 + 0.22 * a + 0.3 * b * b + 0.2 * e + (f > 0.985 ? 0.3 : 0) - (f < 0.03 ? 0.22 : 0);
+    d[k] = d[k + 1] = d[k + 2] = Math.max(0, Math.min(255, v * 255)); d[k + 3] = 255;
+  }
+  c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+let mgMat = null;
+function manorGroundMat() {
+  if (mgMat) return mgMat;
+  mgMat = new THREE.MeshLambertMaterial({ map: mgTex(0) });
+  mgMat.onBeforeCompile = sh => {
+    sh.uniforms.earthMap = { value: mgTex(50) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixv; varying vec3 vMix; varying vec2 vGr;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = mixv; vGr = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D earthMap; varying vec3 vMix; varying vec2 vGr;').replace('#include <map_fragment>', `
+    vec2 turned = vec2(vGr.x * .8 - vGr.y * .6, vGr.x * .6 + vGr.y * .8);          // the same picture turned and stretched, so no pattern repeats
+    float big = texture2D(earthMap, turned / 71.).r, mid = texture2D(map, vGr / 19.).r, g = texture2D(map, turned / 3.1).r, e = texture2D(earthMap, vGr / 2.7).r;
+    vec3 grassC = mix(vec3(.26, .34, .17), vec3(.42, .49, .26), g) * mix(vec3(.9, .97, .86), vec3(1.08, 1.03, .86), smoothstep(.4, .85, big)) * (.86 + .2 * mid);
+    vec3 earthC = mix(vec3(.21, .17, .12), vec3(.43, .35, .25), e) * (.8 + .4 * mid);
+    float dd = smoothstep(.36, .62, vMix.x + (e - .6) * .5);                              // bare earth breaks through the grass at the edges
+    diffuseColor.rgb = mix(grassC, earthC, dd) * vMix.z;`);
+  };
+  return mgMat;
+}
+function manorChunk(cx, cz, step) { // one 40 m patch of ground, with corners every "step" metres
+  const C = MG.C, n = C / step, P = [], NR = [], M = [], I = [], nv = V(), at = (x, z) => mgAt(MG.h, x, z);
+  const surf = (x, z, dy = 0) => {
+    const s = Math.max(1, step * 0.6), l = at(x - s, z), r = at(x + s, z), u = at(x, z - s), w = at(x, z + s), y = at(x, z); nv.set(l - r, 2 * s, u - w).normalize();
+    const steep = 1 - Math.max(0, Math.min(1, (nv.y - 1) * 4.6 + 1));                                             // steep banks lose their grass
+    const dip = Math.max(-0.5, Math.min(1, (l + r + u + w) / 4 - y));                                             // hollows are darker, crests brighter
+    P.push(x, y + dy, z); NR.push(nv.x, nv.y, nv.z); M.push(Math.min(1, mgAt(MG.dirt, x, z) + steep * 0.8), 0, Math.max(0.7, Math.min(1.06, 1 - dip * 1.1)));
+  };
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) surf(cx + i * step, cz + j * step);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if ((i + j) % 2) I.push(a, c, b, b, c, d); else I.push(a, c, d, a, d, b); }
+  const edge = (f, flip) => { const base = P.length / 3; for (let k = 0; k <= n; k++) { const [x, z] = f(k * step); surf(x, z); surf(x, z, -0.9); } for (let k = 0; k < n; k++) { const a = base + k * 2; if (flip) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); else I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }; // a hem hanging down, so no gaps show between fine and coarse patches
+  edge(t => [cx + t, cz], true); edge(t => [cx + t, cz + C], false); edge(t => [cx, cz + t], false); edge(t => [cx + C, cz + t], true);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NR, 3)); g.setAttribute('mixv', new THREE.Float32BufferAttribute(M, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeBoundingSphere(); g.userData.shared = true;
+  const m = new THREE.Mesh(g, manorGroundMat()); m.userData.painted = true; m.matrixAutoUpdate = false; MG.group.add(m); return m;
+}
+function manorGround(G) { // step 3: the ground itself, the flat fields beyond it, and the grass round your feet
+  MG.group = new THREE.Group(); G.add(MG.group);
+  for (let z = MG.z0; z < MG.z0 + MG.nz - 1; z += MG.C) for (let x = MG.x0; x < MG.x0 + MG.nx - 1; x += MG.C) MG.chunks.push({ x, z, lod: [null, null, null], on: -1 });
+  const x0 = MG.x0, x1 = MG.x0 + MG.nx - 1, z0 = MG.z0, z1 = MG.z0 + MG.nz - 1, P = [], add = (a, b, c, d) => { const s = P.length / 3; P.push(a, 0, c, b, 0, c, a, 0, d, b, 0, d); return s; }, I = [];
+  for (const [a, b, c, d] of [[-1500, x0, -1500, 1500], [x1, 1500, -1500, 1500], [x0, x1, -1500, z0], [x0, x1, z1, 1500]]) { const s = add(a, b, c, d); I.push(s, s + 2, s + 1, s + 1, s + 2, s + 3); } // flat fields out to the horizon
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 1 ? 1 : 0), 3));
+  g.setAttribute('mixv', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 2 ? 1 : 0), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
+  const far = new THREE.Mesh(g, manorGroundMat()); far.userData.painted = true; MG.group.add(far);
+  MG.tufts = new THREE.InstancedMesh(mgTuftGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), Math.round(MGC.tufts * DETAIL));
+  MG.tufts.count = 0; MG.tufts.frustumCulled = false; MG.tufts.userData.painted = true; MG.group.add(MG.tufts);
+}
+function mgTuftGeo() { // a tuft of long grass: seven thin blades
+  const P = [], C = [], NR = []; for (let k = 0; k < 7; k++) { const a = k * 2.4, r = 0.05 + (k % 3) * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.32 + (k * 37 % 5) * 0.08, lx = Math.cos(a) * (0.1 + (k % 2) * 0.12), lz = Math.sin(a) * (0.1 + (k % 2) * 0.12), w = 0.01, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+    P.push(x - px, -0.05, z - pz, x + px, -0.05, z + pz, x + lx, h, z + lz); for (const c of [[0.17, 0.23, 0.1], [0.17, 0.23, 0.1], [0.46, 0.53, 0.27]]) { C.push(...c); NR.push(0, 1, 0); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NR, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
+}
+const mgT = { x: 1e9, z: 1e9, M: new THREE.Matrix4(), Q: new THREE.Quaternion(), T: new THREE.Quaternion(), N: V(), up: V(0, 1, 0), P: V(), S: V() };
+function plantManorTufts(x0, z0) { // grass from your feet outward, square to the slope
+  mgT.x = x0; mgT.z = z0; const t = MG.tufts, max = t.instanceMatrix.count; let n = 0; const R = 24, cell = 1.05, i0 = Math.round(x0 / cell), j0 = Math.round(z0 / cell), W = Math.ceil(R / cell);
+  for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) {
+    const a = i0 + i, b = j0 + j, h1 = mgHash(a, b), h2 = mgHash(b, a + 9), x = (a + h1) * cell, z = (b + h2) * cell, q = Math.hypot(x - x0, z - z0);
+    if (q > R || h1 > 0.75 || mgAt(MG.dirt, x, z) > 0.4 || gridAt(x, z)) continue;
+    const s = (0.75 + h2 * 0.8) * smooth01((R - q) / 6 + 0.25); manorN(x, z, mgT.N); mgT.T.setFromUnitVectors(mgT.up, mgT.N); mgT.Q.setFromAxisAngle(mgT.up, h1 * 8.4).premultiply(mgT.T);
+    t.setMatrixAt(n++, mgT.M.compose(mgT.P.set(x, manorH(x, z), z), mgT.Q, mgT.S.set(s * 1.3, s, s * 1.3)));
+  }
+  t.count = n; t.instanceMatrix.needsUpdate = true;
+}
+function updateManorGround() { // fine ground near you, coarse far away (called every frame, also during the film)
+  if (mapMode !== 'manor' || !MG.group) return;
+  const x = camera.position.x, z = camera.position.z, first = MG.chunks.every(c => c.on < 0);
+  if (Math.hypot(x - mgT.x, z - mgT.z) > 3) plantManorTufts(x, z);
+  if (!first && MG.tick-- > 0) return; MG.tick = 8;
+  let built = 0; const list = MG.chunks.map(c => [Math.hypot(Math.max(c.x - x, 0, x - c.x - MG.C), Math.max(c.z - z, 0, z - c.z - MG.C)), c]).sort((a, b) => a[0] - b[0]);
+  for (const [d, c] of list) {
+    const k = d < 16 + (c.on === 0 ? 5 : 0) ? 0 : d < 55 + (c.on === 1 ? 6 : 0) ? 1 : 2; if (k === c.on) continue;
+    if (!c.lod[k]) { if (!first && built >= 3 && c.on >= 0) { MG.tick = 0; continue; } built++; c.lod[k] = manorChunk(c.x, c.z, [1, 2, 5][k]); }
+    c.on = k; c.lod.forEach((m, i) => { if (m) m.visible = i === k; });
+  }
+}
+
 function buildManor() {
   const treeParts = [], treeSpots = [];
-  if (manorBuilt) return; manorBuilt = true;
+  if (manorBuilt) return; manorBuilt = true; manorHeights();
+  const spot = (n, x, y, z, ...r) => mgSpotFlat(n, x, y + manorH(x, z) - 0.15, z, ...r); // (trees stand on the ground, a little sunk in)
   const keepGrid = { x0: GRID.x0, z0: GRID.z0, cs: GRID.cs, nx: GRID.nx, nz: GRID.nz, a: GRID.a };
   MANOR_GRID.a = new Uint8Array(MANOR_GRID.nx * MANOR_GRID.nz); Object.assign(GRID, MANOR_GRID);
   const G = manorGroup, parts = [], keep = [[MANOR_START.x, MANOR_START.z, 5], [-14, 27, 2], [14, 28, 2]];
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), lambert('#5a6e3c')); G.add(ground);
   // tall hedges all round the edge
-  const edge = routeKit(G, { low: 2, grass: '#33451f' }); edge.wall('hedge', [-72, 44], [72, 44]).wall('hedge', [-72, 44], [-72, -98]).wall('hedge', [72, 44], [72, -98]).wall('hedge', [-72, -98], [72, -98]).done();
+  const edge = routeKit(G, { low: 2, y: manorH, mound: ['hedgerow', 'mound'], grass: '#33451f' }); edge.wall('hedge', [-72, 44], [72, 44]).wall('hedge', [-72, 44], [-72, -98]).wall('hedge', [72, 44], [72, -98]).wall('hedge', [-72, -98], [72, -98]).done();
   for (const [x, z] of GUN_SPOTS) keep.push([x, z + 4.4, 2.4], [x, z, 3.6]);
-  routeKit(G, { low: 2, earth: '#54452f', grass: '#3a4d24', keep })
+  const rk = routeKit(G, { low: 2, y: manorH, mound: ['hedgerow', 'mound'], earth: '#54452f', grass: '#3a4d24', keep }); rk
     // the way in: hedges that hide one path from the next
     .wall('hedge', [-8, 24], [-48, 22]).wall('hedge', [-48, 22], [-47, -4]).wall('hedge', [-54, -14], [-38, -22]).wall('hedge', [-66, 4], [-58, 2]).wall('hedge', [-34, 12], [-34, -6]).wall('hedge', [-26, -24], [-14, -26])
     .wall('hedge', [16, 25], [50, 22]).wall('hedge', [50, 22], [49, 0]).wall('hedge', [40, -10], [53, -20]).wall('hedge', [60, -4], [68, -6]).wall('hedge', [32, 12], [30, -4]).wall('hedge', [16, -25], [28, -23])
@@ -4813,8 +5231,8 @@ function buildManor() {
     // behind the guns: a hedge with three gaps the far machine guns fire through
     .wall('hedge', [-70, -58], [-27, -58]).wall('hedge', [-19, -58], [-1, -58]).wall('hedge', [7, -58], [24, -58]).wall('hedge', [32, -58], [70, -58])
     // the ditch in the middle, the battery's trench, and the crawl trench to its west end
-    .trench([[2, 18], [-5, 8], [4, -4], [-4, -16], [3, -26], [-1, -35]]).trench(MANOR_TRENCH).trench([[-62, -8], [-66, -20], [-59, -29]])
-    .hole(-9, -12).hole(9, -14).hole(-8, -27).hole(9, -27).hole(56, 6).hole(-60, 14).hole(24, 2).hole(-24, 0).hole(-30, -14).hole(30, -14).done();
+    .trench(MANOR_DITCH).trench(MANOR_TRENCH).trench(MANOR_CRAWL); for (const [x, z] of MANOR_HOLES) rk.hole(x, z); rk.done();
+  manorCraters(); manorGround(G); // craters only where the hedges and banks aren't
   // sandbags in front of the far machine guns, and round each big gun
   const bag = (x, z, a) => { for (const y of [0.2, 0.58]) parts.push([tf(new THREE.BoxGeometry(0.85, 0.38, 0.5), x, y, z, 0, a, 0), pick(['#7a6e52', '#867a5c'])]); };
   for (const [x, z] of MANOR_MGS) { for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI, bx = x + Math.cos(a) * 1.9, bz = z + Math.sin(a) * 1.9; bag(bx, bz, Math.PI / 2 - a); gridRect(bx, bz, 0.3, 0.3, 2); } }
@@ -4826,21 +5244,21 @@ function buildManor() {
     for (const w of [-1, 1]) { L.push([tf(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 12), w * 1.1, 0.62, 0, 0, 0, Math.PI / 2), d], [tf(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 8), w * 1.12, 0.62, 0, 0, 0, Math.PI / 2), o], [tf(new THREE.BoxGeometry(0.16, 0.18, 3), w * 0.75, 0.35, 1.8, 0.12, w * 0.24, 0), o]); }
     const tube = new THREE.Group(); tube.position.set(0, 1.15, 0);
     tube.add(new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.1, 0.13, 3, 9), 0, 0, -1.5, Math.PI / 2), d], [tf(new THREE.CylinderGeometry(0.16, 0.16, 0.35, 9), 0, 0, -3, Math.PI / 2), d], [tf(new THREE.BoxGeometry(0.4, 0.4, 0.7), 0, 0, 0.3), d]]), tColorMat)); tube.rotation.x = 0.32;
-    g.g = new THREE.Group(); g.g.position.set(g.x, 0, g.z); g.g.rotation.y = -0.5; const hold = new THREE.Group(); g.g.add(hold); hold.add(new THREE.Mesh(mergeColored(L), tColorMat)); g.g.add(tube); g.tube = tube; g.hold = hold; G.add(g.g); modelSpot('howitzer', hold);
+    g.g = new THREE.Group(); g.g.position.set(g.x, manorH(g.x, g.z), g.z); g.g.rotation.y = -0.5; const hold = new THREE.Group(); g.g.add(hold); hold.add(new THREE.Mesh(mergeColored(L), tColorMat)); g.g.add(tube); g.tube = tube; g.hold = hold; G.add(g.g); modelSpot('howitzer', hold);
     gridRect(g.x, g.z, 1, 1, 1);
     for (let k = 0; k < 5; k++) parts.push([tf(new THREE.CylinderGeometry(0.07, 0.08, 0.5, 7), g.x + 2 + rand(-0.4, 0.4), 0.08, g.z + 2 + rand(-0.5, 0.5), 0, rand(0, 3), Math.PI / 2), '#8a7436']); // empty shell cases
     parts.push([tf(new THREE.BoxGeometry(1.1, 0.5, 0.7), g.x - 2.4, 0.25, g.z + 1.6, 0, 0.3, 0), '#4b4b34']);
   });
   // the camp table with the map on it
   parts.push([tf(new THREE.BoxGeometry(1.1, 0.07, 0.7), MAP_SPOT.x, 0.8, MAP_SPOT.z - 0.9), '#5a4630']); for (const dx of [-0.45, 0.45]) parts.push([tf(new THREE.BoxGeometry(0.07, 0.8, 0.6), MAP_SPOT.x + dx, 0.4, MAP_SPOT.z - 0.9), '#4a3a28']);
-  manorMap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 0.5), new THREE.MeshLambertMaterial({ color: '#e6dcbc', emissive: '#4a4228' })); manorMap.position.set(MAP_SPOT.x, 0.85, MAP_SPOT.z - 0.9); G.add(manorMap);
+  manorMap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 0.5), new THREE.MeshLambertMaterial({ color: '#e6dcbc', emissive: '#4a4228' })); manorMap.position.set(MAP_SPOT.x, 0.85 + manorH(MAP_SPOT.x, MAP_SPOT.z - 0.9), MAP_SPOT.z - 0.9); G.add(manorMap);
   // the manor and its farm beyond the battery, with orchards and poplars out to the horizon
   const house = (x, z, w, h, d, c) => { parts.push([tf(new THREE.BoxGeometry(w, h, d), x, h / 2, z), c], [tf(new THREE.CylinderGeometry(0.02, 0.72, 1, 4, 1).rotateY(Math.PI / 4).scale(w, h * 0.55, d), x, h * 1.27, z), '#3c3a3e']); for (let k = -2; k <= 2; k++) for (const y of h > 6 ? [2, 5] : [1.8]) parts.push([tf(new THREE.BoxGeometry(0.9, 1.4, 0.06), x + k * w * 0.18, y, z + d / 2 + 0.03), '#1d1c1a']); };
   house(-30, -122, 26, 8, 10, '#a39a84'); house(-54, -114, 9, 5, 18, '#8f8772'); house(-4, -118, 10, 5, 9, '#948b76'); house(96, 0, 14, 5, 10, '#948b76'); house(-104, 20, 12, 6, 10, '#a39a84');
   for (let k = 0; k < 60; k++) { const a = rand(0, 6.28), r = rand(95, 260), x = Math.cos(a) * r, z = Math.sin(a) * r - 25; if (Math.abs(x + 30) < 32 && z < -100 && z > -135) continue; const h = rand(6, 13), pop = k % 3 === 0; treeSpots.push(spot('trunk', x, h * 0.5 / 2, z, k, 0.28, h * 0.5, 0.28), spot('crown', x, h * 0.72, z, k, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), ...(h > 9 ? [spot('crown', x + 1.5, h * 0.72 - 1.6, z - 1, k + 2, 2, 1.7, 2)] : [])); treeParts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.5, 5), x, h * 0.25, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.72, z, 0, k, 0, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), pick(['#33481f', '#3d5426', '#2e411d'])]); }
   for (let k = -70; k <= 70; k += 11) for (const [x, z] of [[k, 45], [k + 4, -99], [-73, k * 0.95 - 27], [73, k * 0.95 - 27]]) { const h = rand(7, 11); treeSpots.push(spot('trunk', x, h * 0.7 / 2, z, k, 0.28, h * 0.7, 0.28), spot('crown', x, h * 0.85, z, k, 2.8, 2.7, 2.8), ...(h > 9 ? [spot('crown', x + 1.5, h * 0.85 - 1.6, z - 1, k + 2, 2, 1.7, 2)] : [])); treeParts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.7, 5), x, h * 0.35, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.85, z, 0, k, 0, 2.8, 2.7, 2.8), '#33481f']); }
-  G.add(new THREE.Mesh(mergeColored(parts), tColorMat));
-  const treeMesh = new THREE.Mesh(mergeColored(treeParts), tColorMat); G.add(treeMesh); dress(treeMesh, 'hedgerow', treeSpots, { cell: 50, vary: 0.16 });
+  G.add(new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));
+  const treeMesh = new THREE.Mesh(liftGeo(mergeColored(treeParts)), tColorMat); G.add(treeMesh); dress(treeMesh, 'hedgerow', treeSpots, { cell: 50, vary: 0.16 });
   Object.assign(GRID, keepGrid);
 }
 
@@ -4953,7 +5371,7 @@ function updateManorStage(dt) {
       else if (manorPlaceT >= CB.chargeTime) { manorPlaceT = -1; setPrompt(null); manorPlaceGun.fuse = CB.fuseTime; callout('Fire in the hole!', true, 'You'); msg('Get clear!', 1.5); }
     }
     const near = manorGuns.filter(g => !g.dead).sort((a, b) => Math.hypot(P.x - a.x, P.z - a.z) - Math.hypot(P.x - b.x, P.z - b.z))[0];
-    mark.on = !!near; if (near) { mark.p.set(near.x, 1.6, near.z + 2); mark.label = 'Gun'; }
+    mark.on = !!near; if (near) { mark.p.set(near.x, 1.6 + manorH(near.x, near.z + 2), near.z + 2); mark.label = 'Gun'; }
     if (left <= 2 && !foot.rush && foot.checkpoint === 'manor') {
       foot.rush = true; foot.checkpoint = 'manorGuns'; foot.manorSaved = { score: foot.score, map: foot.gotMap, guns: manorGuns.map(g => g.dead) };
       foot.nades = Math.max(foot.nades, 3); resupply(3);
@@ -4963,7 +5381,7 @@ function updateManorStage(dt) {
     if (!left) {
       foot.stage = 'mout'; foot.stageT = 0; setManorUse(null); msg('The guns are silent!', 3);
       callout("That's all four! Machine guns are zeroing in. Pull back the way we came!", true, 'Sgt. Cole');
-      mark.on = true; mark.always = false; mark.p.set(MANOR_START.x, 1.5, MANOR_START.z - 4); mark.label = 'Pull back';
+      mark.on = true; mark.always = false; mark.p.set(MANOR_START.x, 1.5 + manorH(MANOR_START.x, MANOR_START.z - 4), MANOR_START.z - 4); mark.label = 'Pull back';
     }
   } else if (foot.stage === 'mout') {
     setObjective(`Pull back to the hedge you started from${foot.gotMap ? ', with the map' : ''}`);
@@ -4972,7 +5390,7 @@ function updateManorStage(dt) {
 }
 function blowGun(g) {
   g.fuse = -1; setGun(g, true); foot.score += CB.scoring.gun;
-  explosion(V(g.x, 1.2, g.z), 7); addGroundFire(g.x, 0.8, g.z, 1.4, null);
+  explosion(V(g.x, 1.2 + manorH(g.x, g.z), g.z), 7); addGroundFire(g.x, 0.8 + manorH(g.x, g.z), g.z, 1.4, null);
   const d = Math.hypot(player.pos.x - g.x, player.pos.z - g.z); shake = Math.max(shake, 1.3 - d / 30); if (d < 14) muffle(clamp(1 - d / 14, 0.2, 1));
   if (d < 4) hitPlayerFoot((1 - d / 4) * 60, V(g.x, 0, g.z));
   for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - g.x, s.pos.z - g.z) < 5) killSoldier(s, true);
@@ -5383,11 +5801,11 @@ const shadowTex = (() => { const cv = document.createElement('canvas'); cv.width
 const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: POL.shadowDarkness, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), SHADOW_MAX);
 shadows.frustumCulled = false; shadows.renderOrder = 1; shadows.userData.painted = true; scene.add(shadows);
-const shM = new THREE.Matrix4(), shQ = new THREE.Quaternion(), shS = V(), shP = V(), shUp = V(0, 1, 0);
+const shM = new THREE.Matrix4(), shQ = new THREE.Quaternion(), shS = V(), shP = V(), shUp = V(0, 1, 0), shN = V(), shT = new THREE.Quaternion();
 function updateShadows() {
   let n = 0; shadows.visible = POL.shadows && isPlaying();
   if (!shadows.visible) return;
-  const put = (x, y, z, w, l, yaw) => { if (n >= SHADOW_MAX) return; shQ.setFromAxisAngle(shUp, yaw); shP.set(x, y + 0.04, z); shS.set(w, 1, l); shM.compose(shP, shQ, shS); shadows.setMatrixAt(n++, shM); };
+  const put = (x, y, z, w, l, yaw) => { if (n >= SHADOW_MAX) return; shQ.setFromAxisAngle(shUp, yaw); if (mapMode === 'manor') shQ.premultiply(shT.setFromUnitVectors(shUp, manorN(x, z, shN))); else if (mapMode === 'normandy' && GK_NORM) shQ.premultiply(shT.setFromUnitVectors(shUp, GK_NORM.n(x, z, shN))); else if (mapMode === 'beach' && GK_OMAHA && inOmaha(x, z)) shQ.premultiply(shT.setFromUnitVectors(shUp, GK_OMAHA.n(x, z, shN))); shP.set(x, y + 0.04, z); shS.set(w, 1, l); shM.compose(shP, shQ, shS); shadows.setMatrixAt(n++, shM); };
   const cx = camera.position.x, cz = camera.position.z;
   for (const s of soldiers) {
     if (s.gone || !s.g.visible || Math.hypot(s.pos.x - cx, s.pos.z - cz) > 70) continue;
@@ -5409,7 +5827,7 @@ if (POL.vignette > 0) {
 
 let polishT = 0;
 function updatePolish(dt) { // called once a frame, just before drawing
-  if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
+  updateManorGround(); if (mapMode === 'normandy' && GK_NORM) GK_NORM.update(); if (mapMode === 'beach' && GK_OMAHA) GK_OMAHA.update(); if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
   if (phase === 'foot' || phase === 'footDead' || (phase === 'film' && film.back === 'foot')) plane.visible = false; // (your C-47 is long gone)
   updateFarSoldiers(); updateShadows();
 }
