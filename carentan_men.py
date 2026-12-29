@@ -89,4 +89,16 @@ function fitBayonet() { // find the end of the barrel of the rifle in your hands
   if (z < -0.4) bayonetMesh.position.z = Math.max(0, z + 0.96);
 }
 """)
+# the town, furnished (carentan_town.js)
+rep("    street: {                // the shelled street (the street kit)","""    dress: {                 // the town, furnished (town.dress)
+      on: true,              // false = bare rooms, no shops, an empty square
+      rooms: true,           // furniture, wallpaper and windows in the houses you can enter
+      shops: true,           // shop fronts and signs along the main street
+      cover: true,           // crates, barrels, sandbags, market stalls and trees in the lanes and the square (you and the Germans can hide behind them)
+    },
+    street: {                // the shelled street (the street kit)""")
+rep("function buildTown() {\n",part('carentan_town.js')+"function buildTown() {\n")
+rep("for (const x of [x0 - 0.03, x1 + 0.03]) if (!skip(x, z)) { // (a front door","for (const x of [x0 - 0.03, x1 + 0.03]) if (!skip(x, z) && !(y < 3 && tdFront(x, z))) { // (a front door")
+rep("  wood.push(tf(new THREE.BoxGeometry(3, 1, 2), -12.5, 1, -195), tf(new THREE.CylinderGeometry(0.6, 0.6, 0.15, 10).rotateZ(Math.PI / 2), -12.5, 0.6, -193.9)); cellsRect(-14","  if (!TD.on || !TD.cover) wood.push(tf(new THREE.BoxGeometry(3, 1, 2), -12.5, 1, -195), tf(new THREE.CylinderGeometry(0.6, 0.6, 0.15, 10).rotateZ(Math.PI / 2), -12.5, 0.6, -193.9)); cellsRect(-14")
+rep("  sniperGlint = dot('#ffffff', 0.03, 0);","  tdDress(townGroup);\n  sniperGlint = dot('#ffffff', 0.03, 0);")
 open(F,'w',encoding='utf-8',newline='').write(s);print('carentan men ok')
