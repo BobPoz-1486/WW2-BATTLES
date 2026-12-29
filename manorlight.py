@@ -73,4 +73,25 @@ rep("for (const o of s.farParts) o.visible = !far;","for (const o of s.farParts)
 rep("    const ok = F > 0 && !s.crouch","    const ok = F > 0 && !(s.mm && (!s.alive || s.mm.kneel || (s.moving > 0.2 && Math.hypot(s.pos.x - cx, s.pos.z - cz) < MN.walkersNear))) && !s.crouch")
 rep("    if (!s.alive) { if (s.deadT > 0.4) put(","    if (!s.alive && s.mm) { if (s.mm.down) put(s.mm.lie.x, polFeetY(s), s.mm.lie.z, 0.9, 2.1, s.mm.lie.yaw); continue; }\n    if (!s.alive) { if (s.deadT > 0.4) put(")
 rep("for (const s of soldiers) if (s.alive && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.crouch ? 1.1 : 1.8);","for (const s of soldiers) if ((s.alive || (s.mm && !s.mm.down)) && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.mm && !s.far ? s.mm.tall : s.crouch ? 1.1 : 1.8);")
+# the D-Day village: real houses, cobbled streets, a church with a clock
+rep("  polish: { // picture polish","""  village: {               // the village in the paratrooper level (village)
+    on: true,              // false = the old plain houses
+    litWindows: 0.07,      // share of windows with a lamp still burning (0 = all dark)
+    cobbles: true,         // paved streets
+    windowsFrom: 46,       // metres: windows further away than this are drawn in a simpler shape (faster)
+    drawFrom: 210,         // metres: from further away the houses are drawn plain (faster)
+  },
+  polish: { // picture polish""")
+rep("    hedgerow:      { file: 'hedgerow.glb' },","    village:       { file: 'village.glb' },        // tiled roofs, shuttered windows, doors and chimneys\n    hedgerow:      { file: 'hedgerow.glb' },")
+rep("  hedgerow: (G, root) => libFrom('hedgerow', root), omaha:","  village: (G, root) => libFrom('village', root), hedgerow: (G, root) => libFrom('hedgerow', root), omaha:")
+# (the painted ground is a few enormous triangles, too coarse to lay a street on: the village gets its own finer piece of it)
+rep("hole.lineTo(B.x0, -B.z0); disc.holes.push(hole);","hole.lineTo(B.x0, -B.z0); disc.holes.push(hole);\n  const P = VILLAGE_PATCH; hole.curves.length = 0; hole.moveTo(B.x0, -B.z0); for (const [x, z] of [[B.x0, B.z1], [B.x1, B.z1], [B.x1, B.z0], [P.x1, B.z0], [P.x1, P.z0], [P.x0, P.z0], [P.x0, B.z0], [B.x0, B.z0]]) hole.lineTo(x, -z);")
+rep("  scene.add(ground);\n","""  scene.add(ground);
+  { const pg = new THREE.PlaneGeometry(P.x1 - P.x0, B.z0 - P.z0, 20, 14).rotateX(-Math.PI / 2).translate((P.x0 + P.x1) / 2, 0, (P.z0 + B.z0) / 2), q = pg.attributes.position; for (let i = 0; i < q.count; i++) pg.attributes.uv.setXY(i, q.getX(i) / MAP + 0.5, 0.5 - q.getZ(i) / MAP); scene.add(new THREE.Mesh(pg, ground.material)); }
+""")
+rep("const NORM_BOX = {","const VILLAGE_PATCH = { x0: -190, x1: 70, z0: -460 }; // the village's own piece of ground, north of the box below\nconst NORM_BOX = {")
+rep("// village: stone houses along the crossroads and a church with a tall steeple\n",open(os.path.join(H,'village_houses.js'),encoding='utf-8').read()+"\n// village: stone houses along the crossroads and a church with a tall steeple\n")
+rep("  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#77705f')));\n  scene.add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true })));\n","  if (VH.on) dressVillage(walls, roofs); else {\n  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#77705f')));\n  scene.add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true }))); }\n")
+rep("for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\n","for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\nif (VH.on) gridRect(VH_WELL.x, VH_WELL.z, 0.9, 0.9, 2); // the well\n")
+rep("  const kind = flat || warm || green ?","  const kind = mat.userData.paint ? mat.userData.paint : flat || warm || green ?")
 open(F,'w',encoding='utf-8',newline='').write(s);print('manor light ok')
