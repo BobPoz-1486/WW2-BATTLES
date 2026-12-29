@@ -56,6 +56,8 @@ body.touch.foot #ammo b{font-size:22px}
 #fbNade{right:calc(62px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom))}
 #fbCricket{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom))}
 #fbCrouch{right:calc(196px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
+#fbJump{right:calc(132px + env(safe-area-inset-right));bottom:calc(182px + env(safe-area-inset-bottom));display:none}
+#fbJump.show{display:block}
 #fbUse{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom));display:none;background:rgba(232,176,74,.75)}
 #fbUse.show{display:block}
 #fbSwap{right:calc(196px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom));display:none}
@@ -153,7 +155,7 @@ body.film #hud,body.film #hurt{visibility:hidden}
 </div>
 <div id="footBtns">
   <button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button>
-  <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbCricket">CRICKET</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbSwap">SWAP</button>
+  <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbCricket">CRICKET</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbJump">JUMP</button><button class="fb" id="fbSwap">SWAP</button>
 </div>
 <button id="actBtn">JUMP</button>
 <div id="fade"></div>
@@ -174,7 +176,7 @@ body.film #hud,body.film #hurt{visibility:hidden}
       <b>Jump</b><span>Space, click or the JUMP button when you reach the door</span>
       <b>Steer</b><span>A / D or ← / → to turn. W / ↑ to drift forward faster, S / ↓ to slow down. Touch: drag on the left side</span>
       <b>Get free</b><span>Tap Space or E fast (or tap CUT) to cut out of your harness</span>
-      <b>On the ground</b><span>WASD move · mouse look · click shoot · right-click aim · R reload · G grenade · Q cricket clicker · C crouch · Shift run. Touch: left side moves, right side looks, plus buttons</span>
+      <b>On the ground</b><span>WASD move · mouse look · click shoot · right-click aim · R reload · G grenade · Q cricket clicker · C crouch · Shift run · Space (or JUMP) hops, and climbs over sandbags, crates and low banks. Touch: left side moves, right side looks, plus buttons</span>
       <b>Omaha Beach</b><span>Hold W (or push the stick up) to look over the ramp · Space to go over the side · tap Space fast underwater to cut away your pack · C to crouch low · E to use (place the Bangalore, grenade the bunker)</span>
       <b>Other</b><span>Enter = skip ahead in the plane · P or Esc = pause</span>
     </div>
@@ -1095,6 +1097,17 @@ const CONFIG = {
     tufts: 600,            // clumps of long grass round your feet (fewer on phones)
   },
   // on the ground after you land: finding your squad and the fight for the crossroads
+  // jumping on foot, and climbing over low things (Space, or the JUMP button; in the plane, under the parachute and in the boat Space does what it always did)
+  jump: {
+    on: true,                // false = no jumping (Space fires again)
+    maps: ['normandy', 'manor', 'beach'], // where you can jump: 'normandy' = the paratrooper on the ground, 'manor' = Brécourt Manor, 'beach' = Omaha Beach
+    height: 0.45,            // how high a hop is, in metres (you carry a heavy pack)
+    wait: 0.45,              // seconds between landing and the next jump
+    climbTime: 0.85,         // seconds to climb over something low (you can't shoot while you climb)
+    climbRise: 0.65,         // how far your eyes go up on the way over, in metres
+    climbReach: 0.7,         // how close you must be, in metres
+    climbMax: 3.6,           // the widest thing you can climb over, in metres
+  },
   ground: {
     health: 100,
     regenDelay: 4,           // seconds out of fire before your health starts coming back
@@ -2756,6 +2769,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyE' && phase === 'foot' && mapMode !== 'normandy') { if (!e.repeat) useAction(); }
+  else if (e.code === 'Space' && phase === 'foot' && jumpOn()) { if (!e.repeat) hop(); }
   else if ((e.code === 'Space' || e.code === 'KeyE') && !e.repeat) action();
   if (e.code === 'Enter' && phase === 'plane') skipAhead();
   if (e.code === 'Enter' && phase === 'boat') skipBoat();
@@ -2778,7 +2792,7 @@ const fbtn = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventD
 fbtn('fbFire', () => { carry.trigger = true; shoot(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('fbFire').addEventListener(ev, () => { carry.trigger = false; }); fbtn('fbSwap', () => swapGun()); fbtn('fbReload', () => reload()); fbtn('fbNade', () => throwNade()); fbtn('fbCricket', () => cricket());
 fbtn('fbUse', () => useAction());
 fbtn('fbAim', () => { foot.aimTouch = !foot.aimTouch; $('fbAim').classList.toggle('on', foot.aimTouch); });
-fbtn('fbCrouch', () => { foot.crouch = !foot.crouch; $('fbCrouch').classList.toggle('on', foot.crouch); });
+fbtn('fbJump', () => hop()); fbtn('fbCrouch', () => { foot.crouch = !foot.crouch; $('fbCrouch').classList.toggle('on', foot.crouch); });
 function updateLook(dt, maxYaw, minPitch, maxPitch) {
   const ty = usingMouse ? -mouse.x * maxYaw : clamp(touchLook.yaw, -maxYaw, maxYaw);
   const tp = clamp(usingMouse ? mouse.y * CONFIG.look.mousePitch * 1.3 : touchLook.pitch, minPitch, maxPitch);
@@ -3227,12 +3241,12 @@ function polyDist(pts, x, z) { // how far from a line of points, and how far alo
 }
 const MOUND = o => o.mound || (o.y ? ['omaha', 'mound_sand'] : ['hedgerow', 'mound']); // [file, piece] for the earth banks
 function routeKit(group, o = {}) {
-  const cs = GRID.cs, low = o.low || 3, keep = o.keep || [], yAt = o.y || (() => 0), snow = o.snow, earth = o.earth || '#4a3e2e', grass = o.grass || '#2f3b22', stone = o.stone || '#6a635a';
+  const cs = GRID.cs, low = o.low || 3, climb = o.climb, keep = o.keep || [], yAt = o.y || (() => 0), snow = o.snow, earth = o.earth || '#4a3e2e', grass = o.grass || '#2f3b22', stone = o.stone || '#6a635a';
   const earth2 = '#' + new THREE.Color(earth).multiplyScalar(0.84).getHexString(), trenches = [], holes = [], walls = [], parts = [], tallBy = {}, tallSpots = {}, mounds = [], moundSpots = [], cells = [], floor = new Set();
   const idx = (x, z) => { const i = Math.floor((x - GRID.x0) / cs), j = Math.floor((z - GRID.z0) / cs); return i < 0 || j < 0 || i >= GRID.nx || j >= GRID.nz ? -1 : j * GRID.nx + i; };
   const cx = k => GRID.x0 + (k % GRID.nx + 0.5) * cs, cz = k => GRID.z0 + (Math.floor(k / GRID.nx) + 0.5) * cs;
   const near = (x, z, r) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < (kr || r));
-  const mark = (k, v) => { if (k < 0 || floor.has(k) || GRID.a[k]) return false; GRID.a[k] = v; cells.push([k, v]); return true; };
+  const mark = (k, v) => { if (k < 0 || floor.has(k) || GRID.a[k]) return false; GRID.a[k] = v; cells.push([k, v]); if (climb && v === low) climb.add(k); return true; };
   const dome = (r, h) => new THREE.SphereGeometry(1, 6, 2, rand(0, 6), Math.PI * 2, 0, Math.PI / 2).scale(r, h, r); // half a rough ball: cheap to draw
   const mound = (x, z, h, r) => { const px = x + rand(-0.12, 0.12), pz = z + rand(-0.12, 0.12), y = yAt(x, z) - 0.05; mounds.push([tf(dome(r, h), px, y, pz), pick([earth, earth, earth2])]); moundSpots.push(spot(MOUND(o)[1], px, y, pz, rand(0, 6), r * 1.06, h * 1.04, r * 1.06)); if (snow) mounds.push([tf(new THREE.ConeGeometry(r * 0.8, h * 0.45, 5, 1, true), px, y + h * 0.86, pz), '#dfe3e8']); };
   const api = {
@@ -3958,7 +3972,7 @@ function loadout() { // at the start of a mission (or a retry): full magazines f
 }
 function resupply(clips) { for (const k in carry.mags) if (k !== carry.now) carry.mags[k].spare += ARMS[k].clip * clips; foot.spare += gun().clip * clips; }
 function swapGun() {
-  if (!gunShapes || phase !== 'foot' || carry.one === carry.two || foot.throwT > 0) return;
+  if (!gunShapes || phase !== 'foot' || carry.one === carry.two || foot.throwT > 0 || foot.climb) return;
   carry.mags[carry.now] = { ammo: foot.ammo, spare: foot.spare };
   const k = carry.now === carry.one ? carry.two : carry.one; if (!carry.mags[k]) carry.mags[k] = { ammo: ARMS[k].clip, spare: ARMS[k].spare };
   holdGun(k); foot.ammo = carry.mags[k].ammo; foot.spare = carry.mags[k].spare; foot.reloadT = 0; foot.fireCool = 0.45; foot.throwT = 0.35; carry.trigger = false;
@@ -3981,7 +3995,7 @@ function stab() { // a German within arm's reach: use the knife instead of firin
   carry.stabT = 0.45; foot.fireCool = 0.6; carry.trigger = false; noise(0.12, 'highpass', 1800, 0.18); killSoldier(t, true); foot.hitMarker = 0.25; return true;
 }
 function updateGun(dt) { // called every frame on foot
-  if ((carry.trigger || keys.Space) && gun().auto) shoot();
+  if ((carry.trigger || (keys.Space && !jumpOn())) && gun().auto) shoot();
   if (carry.stabT > 0) carry.stabT -= dt;
   const scoped = !!gun().scope && !!gunShapes && foot.aim > 0.85;
   if (gunHold) { gunHold.visible = carry.stabT <= 0.05 && !scoped; if (knifeHold) { knifeHold.visible = carry.stabT > 0.05; const k = Math.sin(clamp(1 - carry.stabT / 0.45, 0, 1) * Math.PI); knifeHold.position.set(0.16 - k * 0.12, -0.17 + k * 0.05, -0.28 - k * 0.22); knifeHold.rotation.set(0.05, 0.3 - k * 0.2, 0); } }
@@ -4007,7 +4021,7 @@ function nextGun(slot) { // tap to go to the next one
 const nades = [];
 const nadeGeo = new THREE.SphereGeometry(0.045, 8, 6), nadeMat = lambert('#3d4430');
 function throwNade() {
-  if (foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0) return;
+  if (foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0 || foot.climb) return;
   foot.nades--; foot.nadeCool = 1.3; foot.throwT = 0.5;
   camera.getWorldDirection(T1);
   const mesh = nadeShape ? new THREE.Mesh(nadeShape, tColorMat) : new THREE.Mesh(nadeGeo, nadeMat); if (nadeShape) mesh.userData.painted = true; scene.add(mesh);
@@ -4104,7 +4118,7 @@ function startGround(stage) {
   startGlideIn(); flagReset(stage);
   phase = 'foot'; foot.stage = stage; foot.stageT = 0; foot.checkpoint = stage;
   clearSoldiers(); flare.t = 0; flareCool = 8; germanLineT = 0;
-  Object.assign(foot, { crouch: false, aim: 0, ammo: 8, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, wave: 0, lastHit: -99, lastShot: -99, aimTouch: false });
+  Object.assign(foot, { crouch: false, aim: 0, ammo: 8, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, wave: 0, lastHit: -99, lastShot: -99, aimTouch: false, ...jumpFresh() });
   loadout(); foot.nades = Math.max(foot.nades, stage === 'gather' ? 3 : 2);
   player.hp = GC.health; player.dead = false; hurt = 0; player.pos.y = 0;
   scene.fog.density = 0.0022; // at ground level you can't see far in the dark
@@ -4197,7 +4211,7 @@ function hitPlayerFoot(dmg, from) {
   if (player.hp <= 0) { phase = 'footDead'; foot.deadT = 0; rifleView.visible = false; document.exitPointerLock?.(); $('fade').style.transition = 'opacity 2.5s'; $('fade').style.opacity = 0.85; msg('You were hit', 3); }
 }
 function shoot() {
-  if (phase !== 'foot' || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0) return;
+  if (phase !== 'foot' || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0 || foot.climb) return;
   if (stab()) return;
   if (foot.ammo <= 0) { reload(); return; }
   const A = gun(), moving = foot.speedNow > 0.5;
@@ -4234,6 +4248,7 @@ function oneBullet(spread, range, n) { // follow one bullet until it hits a Germ
   return false;
 }
 function reload() {
+  if (foot.climb) return;
   if (foot.reloadT > 0 || foot.ammo === gun().clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg(gunShapes ? 'Out of ammo! Switch guns' : 'Out of ammo!', 1.5); return; }
   const k = gun().reload / 2.2; foot.reloadT = gun().reload; noise(0.05, 'bandpass', 3000, 0.2, 0.3 * k); noise(0.06, 'bandpass', 2200, 0.25, 1.4 * k); noise(0.07, 'bandpass', 1700, 0.3, 1.9 * k); if (gun().sound === 'smg') boltClack(gun().reload - 0.25);
 }
@@ -4246,6 +4261,81 @@ function cricket() {
   }
   hear.sort((a, b) => a[0] - b[0]).slice(0, 2).forEach(([d, s]) => { s.replyT = 0.8 + d / 300; }); // the two nearest men answer
 }
+/* ---------- Jumping, and climbing over low things ----------
+   Settings in CONFIG.jump. Low things are the squares marked 2 on the walking map that canClimb allows
+   (sandbags, crates, low banks); hedges, walls, wire and the edge of the map still stop you. */
+const JP = CONFIG.jump;
+const jumpOn = () => JP.on && JP.maps.includes(mapMode);
+const jumpFresh = () => ({ climb: null, lift: 0, jumpV: 0, dip: 0, jumpWait: 0, tilt: 0, lowT: 0, lowNear: null });
+const noClimb = (x, z) => inWater(x, z);
+const squareOf = (x, z) => Math.floor((z - GRID.z0) / GRID.cs) * GRID.nx + Math.floor((x - GRID.x0) / GRID.cs);
+const beachLow = new Set(); // Omaha: the squares you may climb over (sand ridges, trench edges, the cover round the lookout post). All the rest there is wire, mines, brambles or steel
+let laneBars = null;        // the paratrooper's lanes: low squares you may not climb over
+function canClimb(x, z) { // is this low square something you can get over?
+  if (mapMode === 'beach') return beachLow.has(squareOf(x, z));
+  if (mapMode === 'manor') return true;
+  if (!laneBars) { // the low walls in the hedge gaps (the fields behind them are not part of the level), the barricade at the west end of the village (the same), the well, the flagpole, and the windows of the open houses
+    laneBars = new Set(lowCells.map(c => squareOf(c.x, c.z)));
+    for (const [cx, cz, r] of [[VH_WELL.x, VH_WELL.z, 1], [FL.x, FL.z, 0.5]]) for (const i of [-r, r]) for (const j of [-r, r]) laneBars.add(squareOf(cx + i * 0.9, cz + j * 0.9));
+    for (let z = VZ - 14; z <= VZ + 14; z++) for (const x of [VX - 43.9, VX - 43, VX - 42.1]) laneBars.add(squareOf(x, z));
+    if (VW.on) for (const H of VW.houses) for (let j = 0; j < 7; j++) for (const i of [0, 4]) laneBars.add(squareOf(VX + VW_X[0] + 1 + i * 2, VZ + H.walk + 1 + j * 2));
+  }
+  return !laneBars.has(squareOf(x, z));
+}
+const jumpFree = () => !inWater(player.pos.x, player.pos.z) && !(mapMode === 'beach' && bs.placing) && !(mapMode === 'manor' && manorPlaceT >= 0); // not in water, or with an explosive in your hands
+function climbSpot(dx, dz) { // the free spot behind something low, in this direction (or null)
+  const x = player.pos.x, z = player.pos.z, corner = (a, b) => Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => { const v = gridAt(a + i * 0.36, b + j * 0.36); return v === 0 ? 0 : v === 2 && canClimb(a + i * 0.36, b + j * 0.36) ? 1 : 9; }));
+  let low = false;
+  for (let d = 0.1; d <= JP.climbReach + JP.climbMax; d += 0.1) {
+    const v = corner(x + dx * d, z + dz * d); if (v === 9 || noClimb(x + dx * d, z + dz * d)) return null; // a tree or a wall is in the way
+    if (v === 1) low = true; else if (low) return noClimb(x + dx * d, z + dz * d) ? null : { x: x + dx * d, z: z + dz * d, d }; else if (d > JP.climbReach) return null;
+  }
+  return null;
+}
+function climbAhead() { // straight ahead first, then a little to the sides
+  const a = Math.atan2(foot.goX, foot.goZ); let best = null;
+  for (const o of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) { const s = climbSpot(Math.sin(a + o), Math.cos(a + o)); if (s && (!best || s.d < best.d - 0.6)) best = s; }
+  return best;
+}
+function hop() {
+  if (phase !== 'foot' || !jumpOn() || foot.climb || !jumpFree() || foot.lift > 0 || foot.jumpWait > 0) return;
+  if (foot.crouch) { foot.crouch = false; $('fbCrouch').classList.remove('on'); }
+  const s = climbAhead(); if (s) { climbStart(s); return; }
+  foot.jumpV = Math.sqrt(2 * 9.8 * JP.height); foot.lift = 0.001;
+  noise(0.09, 'bandpass', 420, 0.14); noise(0.12, 'highpass', 2600, 0.05); // boots push off, the webbing rattles
+}
+function climbStart(s) {
+  foot.climb = { x0: player.pos.x, z0: player.pos.z, x1: s.x, z1: s.z, t: 0, dur: JP.climbTime * clamp(0.6 + s.d * 0.16, 0.8, 1.25), y0: foot.lift, side: Math.random() < 0.5 ? -1 : 1 }; foot.jumpV = 0; carry.trigger = false;
+  noise(0.16, 'bandpass', 520, 0.16); noise(0.2, 'highpass', 2400, 0.06, 0.12); noise(0.1, 'lowpass', 260, 0.2, 0.3); // hands on the wood, cloth, a knee on top
+}
+function jumpLand(v) { foot.dip = Math.min(0.16, 0.04 + v * 0.03); foot.jumpWait = JP.wait; foot.lift = 0; foot.jumpV = 0; noise(0.09, 'lowpass', 210, 0.3); noise(0.07, 'bandpass', 700, 0.08, 0.03); }
+function jumpTick(dt, fwd, str) {
+  const on = jumpOn(), b = $('fbJump'); if (b.classList.contains('show') !== on) b.classList.toggle('show', on);
+  foot.jumpWait -= dt; foot.dip *= Math.exp(-dt * 9); foot.tilt *= Math.exp(-dt * 10); if (!on || dt <= 0) return;
+  // which way you mean to go: the way you walk, or the way you look when standing still
+  const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw), go = Math.hypot(fwd, str) > 0.2; foot.goX = go ? fwd * sx - str * sz : sx; foot.goZ = go ? fwd * sz + str * sx : sz;
+  const c = foot.climb;
+  if (c) {
+    c.t = Math.min(1, c.t + dt / c.dur); const k = c.t * c.t * (3 - 2 * c.t);
+    player.pos.x = c.x0 + (c.x1 - c.x0) * k; player.pos.z = c.z0 + (c.z1 - c.z0) * k;
+    foot.lift = Math.max(c.y0 * (1 - c.t), Math.sin(Math.PI * Math.pow(c.t, 0.8)) * JP.climbRise); foot.tilt = Math.sin(Math.PI * c.t) * 0.07 * c.side;
+    if (c.t >= 1) { foot.climb = null; jumpLand(2.4); }
+    return;
+  }
+  if (foot.lift > 0) { // in the air
+    foot.jumpV -= 9.8 * dt; foot.lift += foot.jumpV * dt; if (foot.lift <= 0) { jumpLand(-foot.jumpV); return; }
+    if (go) { const s = climbSpot(foot.goX / Math.hypot(foot.goX, foot.goZ), foot.goZ / Math.hypot(foot.goX, foot.goZ)); if (s) climbStart(s); } // (jumped a bit early: you still catch the edge)
+    return;
+  }
+  if ((foot.lowT -= dt) <= 0) { // the button lights up when there is something to climb; a short reminder the first times it stops you
+    foot.lowT = 0.12; foot.lowNear = !jumpFree() ? null : climbAhead(); b.classList.toggle('on', !!foot.lowNear);
+    if (foot.lowNear && fwd > 0.5 && foot.speedNow < 0.5 && jumpTick.told < 3 && mt - jumpTick.at > 8) { jumpTick.told++; jumpTick.at = mt; msg(document.body.classList.contains('touch') ? 'JUMP: climb over it' : 'Space: climb over it', 1.6); }
+    if (mt < jumpTick.at) jumpTick.at = -99;
+  }
+}
+jumpTick.told = 0; jumpTick.at = -99;
+const climbLower = () => foot.climb ? Math.sin(Math.PI * Math.min(1, foot.climb.t * 1.05)) * 1.3 : 0; // your weapon comes down while your hands are busy
+
 function updateFoot(dt) {
   if (mapMode === 'beach') updateBeachStage(dt); else if (mapMode === 'manor') updateManorStage(dt); else if (foot.stage) updateStage(dt);
   if (phase !== 'foot') return;
@@ -4260,19 +4350,20 @@ function updateFoot(dt) {
   // moving
   let fwd = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + stick.y, str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x;
   const mag = Math.hypot(fwd, str); if (mag > 1) { fwd /= mag; str /= mag; }
-  const aimingNow = (keys.KeyZ || aimMouse || foot.aimTouch) && foot.reloadT <= 0;
+  const aimingNow = (keys.KeyZ || aimMouse || foot.aimTouch) && foot.reloadT <= 0 && !foot.climb;
   const run = (keys.ShiftLeft || keys.ShiftRight || (stick.id !== null && stick.y > 0.92)) && !foot.crouch && !aimingNow && fwd > 0.3;
   const wet = inWater(player.pos.x, player.pos.z);
   let speed = foot.crouch ? GC.crouchSpeed : run ? GC.runSpeed : GC.walkSpeed;
   speed *= gun().weight || 1; if (aimingNow) speed *= 0.6; if (wet) speed *= mapMode === 'beach' ? clamp(1.1 - beachDepth(player.pos.x, player.pos.z) * 0.55, 0.35, 0.9) : GC.waterSlow;
   const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw);
   let vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed; if (walkOn()) [vx, vz] = walkEase(vx, vz, dt);
-  const nx = player.pos.x + vx * dt, nz = player.pos.z + vz * dt;
+  const nx = player.pos.x + (foot.climb ? 0 : vx * dt), nz = player.pos.z + (foot.climb ? 0 : vz * dt);
   const ox = player.pos.x, oz = player.pos.z;
   if (!blocked(nx, player.pos.z)) player.pos.x = nx;
   if (!blocked(player.pos.x, nz)) player.pos.z = nz;
   foot.speedNow = Math.hypot(player.pos.x - ox, player.pos.z - oz) / Math.max(dt, 0.001);
-  if (walkOn()) walkSteps(dt, ox, oz); else if (foot.speedNow > 0.4) { // head bob and footsteps
+  jumpTick(dt, fwd, str);
+  if (walkOn()) { const v = foot.speedNow; if (foot.lift) foot.speedNow = 0; walkSteps(dt, ox, oz); foot.speedNow = v; } else if (foot.speedNow > 0.4 && !foot.lift) { // head bob and footsteps
     foot.bobPh += dt * foot.speedNow * 2.1;
     if ((foot.stepT -= dt * foot.speedNow) <= 0) { foot.stepT = 1.5; wet ? noise(0.15, 'bandpass', 700, 0.09) : noise(0.06, 'lowpass', 320, foot.crouch ? 0.03 : 0.07); }
   }
@@ -4280,10 +4371,10 @@ function updateFoot(dt) {
   if (mt - foot.lastHit > GC.regenDelay / DIFF.heal) player.hp = Math.min(GC.health, player.hp + GC.regenPerSecond * DIFF.heal * dt);
   // rifle
   foot.fireCool -= dt; foot.nadeCool -= dt; foot.throwT -= dt;
-  if (foot.reloadT > 0 && (foot.reloadT -= dt) <= 0) { foot.spare += foot.ammo; foot.ammo = Math.min(gun().clip, foot.spare); foot.spare -= foot.ammo; }
+  if (foot.reloadT > 0 && !foot.climb && (foot.reloadT -= dt) <= 0) { foot.spare += foot.ammo; foot.ammo = Math.min(gun().clip, foot.spare); foot.spare -= foot.ammo; }
   foot.aim += ((aimingNow ? 1 : 0) - foot.aim) * Math.min(1, 10 * dt);
   foot.kick = Math.max(0, foot.kick - dt * 6);
-  const lower = foot.reloadT > 0 ? Math.sin(Math.min(1, (gun().reload - foot.reloadT) / gun().reload) * Math.PI) : foot.throwT > 0 ? 0.8 : 0;
+  const lower = foot.climb ? climbLower() : foot.reloadT > 0 ? Math.sin(Math.min(1, (gun().reload - foot.reloadT) / gun().reload) * Math.PI) : foot.throwT > 0 ? 0.8 : 0;
   RIFLE_AIM.z = gun().aimZ || -0.2; updateGun(dt);
   rifleView.position.lerpVectors(RIFLE_HIP, RIFLE_AIM, foot.aim);
   rifleView.position.y += -lower * 0.25 + Math.sin(foot.bobPh) * 0.008 * (1 - foot.aim * 0.7);
@@ -4291,9 +4382,9 @@ function updateFoot(dt) {
   const fov = 70 - foot.aim * (gun().scope && gunShapes ? 53 : 24); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // camera
   foot.eye += ((foot.crouch ? 1.05 : 1.65) - (wet && mapMode !== 'beach' ? 0.45 : 0) - foot.eye) * Math.min(1, 8 * dt);
-  const camY = groundY(player.pos.x, player.pos.z) + foot.eye + Math.abs(Math.sin(foot.bobPh)) * 0.035 * (1 - foot.aim * 0.7);
+  const camY = groundY(player.pos.x, player.pos.z) + foot.eye + foot.lift - foot.dip + Math.abs(Math.sin(foot.bobPh)) * 0.035 * (1 - foot.aim * 0.7);
   camera.position.set(player.pos.x, mapMode === 'beach' ? Math.max(camY, seaLevel(player.pos.x, player.pos.z) + 0.2) : camY, player.pos.z); // in deep water you keep your head up
-  camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, 0); if (walkOn()) walkCamera(dt);
+  camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, foot.tilt); if (walkOn()) walkCamera(dt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
   setSound(0, 0.015);
@@ -4484,7 +4575,7 @@ function buildBeachRoute() {
   beachGroup.add(sm); dressInstanced(sm, 'hedgerow', 'bush', { tint: '#c9c79a', cell: 40 });
 
   // sand ridges split the beach into three: a trench on the left (long, hidden), the open middle (short, the guns love it), craters on the right
-  routeKit(beachGroup, { low: 2, y: beachGround, earth: '#8f8264', grass: '#7c8458', keep: [[BEACH.boatX, BZ(-246), 9]] })
+  routeKit(beachGroup, { low: 2, climb: beachLow, y: beachGround, earth: '#8f8264', grass: '#7c8458', keep: [[BEACH.boatX, BZ(-246), 9]] })
     .wall('bank', [-46, -14], [-49, -42]).wall('bank', [-46, -56], [-45, -84]).wall('bank', [-42, -98], [-43, -122]).wall('bank', [-14, -18], [-16, -48]).wall('bank', [-13, -62], [-9, -92]).wall('bank', [-13, -106], [-15, -126])
     .wall('bank', [-36, -30], [-26, -30]).wall('bank', [-34, -70], [-22, -72]).wall('bank', [-34, -108], [-24, -108])
     .trench([[-54, -10], [-58, -28], [-53, -46], [-57, -66], [-52, -86], [-54, -104], [-48, -122]])
@@ -4956,7 +5047,7 @@ function updateBeachDead(dt) {
 /* ---------- Wading in under fire ---------- */
 function startWade(stage = 'wade') {
   phase = 'foot'; foot.stage = stage; foot.stageT = 0; foot.checkpoint = stage; wadeStart = mt;
-  Object.assign(foot, { crouch: false, aim: 0, ammo: 8, spare: 40, nades: 2, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65 });
+  Object.assign(foot, { crouch: false, aim: 0, ammo: 8, spare: 40, nades: 2, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65, ...jumpFresh() });
   loadout();
   rifleView.visible = true; setPrompt(null); actBtn.classList.remove('show'); $('fbCricket').style.display = 'none'; // no cricket needed on the beach
   document.body.classList.add('foot'); objective.style.display = 'block'; $('ammo').style.display = 'block';
@@ -4995,9 +5086,9 @@ const BH_GAP = [-69, -265, 4, 4.5], bhGap = (x, z) => BH_ON() && Math.abs(x - BH
 const bh = { men: 0, second: false, help: 0, over: 0 };
 function bhBuild() { // called once, while the beach is being made
   if (!BH_ON()) return; const parts = []; gridSet(BH_GAP[0], BH_GAP[1], BH_GAP[2] - 1, BH_GAP[3] - 1, 0);
-  for (const [kind, x, z, w, d] of [...BH_WALLS, ...BH_POST]) { const y = Math.min(beachGround(x - w / 3, z - d / 3), beachGround(x + w / 3, z + d / 3)); gridRect(x, z, w / 2 - 0.1, d / 2 - 0.1, 2); for (const [g, c] of coverParts(kind, w, d)) parts.push([g.translate(x, y - 0.08, z), c]); }
+  for (const [kind, x, z, w, d] of [...BH_WALLS, ...BH_POST]) { const y = Math.min(beachGround(x - w / 3, z - d / 3), beachGround(x + w / 3, z + d / 3)); gridRect(x, z, w / 2 - 0.1, d / 2 - 0.1, 2); for (let a = x - w / 2 + 0.5; a < x + w / 2; a++) for (let b = z - d / 2 + 0.5; b < z + d / 2; b++) beachLow.add(squareOf(a, b)); for (const [g, c] of coverParts(kind, w, d)) parts.push([g.translate(x, y - 0.08, z), c]); }
   beachGroup.add(new THREE.Mesh(mergeColored(parts), tColorMat)); gridRect(BH_AT[0], BH_AT[1], 0.5, 0.5, 2);
-  routeKit(beachGroup, { low: 2, y: beachGround, earth: '#6f664a', grass: '#4d5a33' }).wall('hedge', [-134, -316], [-104, -317]).wall('hedge', [-96, -317], [-78, -318]).wall('hedge', [-70, -318], [-50, -317]).wall('hedge', [-42, -317], [-14, -314]).wall('hedge', [-116, -312], [-117, -298]).done();
+  routeKit(beachGroup, { low: 2, climb: beachLow, y: beachGround, earth: '#6f664a', grass: '#4d5a33' }).wall('hedge', [-134, -316], [-104, -317]).wall('hedge', [-96, -317], [-78, -318]).wall('hedge', [-70, -318], [-50, -317]).wall('hedge', [-42, -317], [-14, -314]).wall('hedge', [-116, -312], [-117, -298]).done();
 }
 function toCrest(fromCheckpoint) { // the bunker is gone: up to the top
   foot.stage = 'crest'; foot.stageT = 0; foot.checkpoint = 'crest'; flagUse('beach'); FL.k = 0; FL.ours = false; FL.said = {}; FL.over = 0; Object.assign(bh, { men: 0, second: false, help: 0 });
@@ -5097,6 +5188,7 @@ function setUse(kind) { // show or hide the "press E" prompt
   $('fbUse').classList.toggle('show', !!kind);
 }
 function useAction() {
+  if (foot.climb) return;
   if (mapMode === 'manor') { manorUse(); return; }
   if (bs.useKind === 'bangalore') {
     bs.useKind = null; bs.placing = true; bs.placeT = 0; $('fbUse').classList.remove('show');
@@ -5922,7 +6014,7 @@ function walkSteps(dt, ox, oz) { // after you have moved
 function walkCamera(dt) { // after the game has placed your eyes and your gun
   const g = groundY(player.pos.x, player.pos.z), aim = foot.aim; wk.feet = Math.abs(g - wk.feet) > 1.2 ? g : wk.feet + (g - wk.feet) * (1 - Math.exp(-14 * dt)); // small bumps don't jerk your head
   const head = WK_CALM ? 0 : WK.headMove * wk.amp * (1 - aim * 0.8), up = -Math.cos(wk.ph * 2) * 0.017 * head, side = Math.sin(wk.ph) * 0.014 * head, sigh = Math.sin(wk.breath * 6.283) * (0.0012 + 0.0055 * wk.tired) * (WK_CALM ? 0 : WK.headMove) * (1 - aim * 0.7);
-  camera.position.y += wk.feet - g + up + sigh; camera.position.x += Math.cos(foot.yaw) * side; camera.position.z -= Math.sin(foot.yaw) * side; camera.rotation.z = -side * 0.22;
+  camera.position.y += wk.feet - g + up + sigh; camera.position.x += Math.cos(foot.yaw) * side; camera.position.z -= Math.sin(foot.yaw) * side; camera.rotation.z = foot.tilt - side * 0.22;
   // the gun has weight too: it trails a little behind when you turn, and swings with your steps
   let dy = foot.yaw - wk.yaw; if (Math.abs(dy) > 1) dy = 0; const k = 1 - Math.exp(-9 * dt); wk.lagX += (clamp(dy / Math.max(dt, 0.004) * 0.012, -0.045, 0.045) - wk.lagX) * k; wk.lagY += (clamp((foot.pitch - wk.pitch) / Math.max(dt, 0.004) * -0.010, -0.03, 0.03) - wk.lagY) * k; wk.yaw = foot.yaw; wk.pitch = foot.pitch;
   const h = (1 - aim) * WK.gunMove, p = rifleView.position, r = rifleView.rotation, s = Math.sin(wk.ph) * wk.amp, c = -Math.cos(wk.ph * 2) * wk.amp;
@@ -6450,7 +6542,7 @@ function startManor(cp = 'manor') {
   else { foot.score = foot.manorSaved ? foot.manorSaved.score : 0; foot.gotMap = foot.manorSaved ? foot.manorSaved.map : false; manorGuns.forEach((g, i) => setGun(g, foot.manorSaved ? foot.manorSaved.guns[i] : i < 2)); }
   manorMap.visible = !foot.gotMap; manorPlaceT = -1; setManorUse(null);
   phase = 'foot';
-  Object.assign(foot, { stage: again ? 'mguns' : 'min', stageT: 0, checkpoint: cp, crouch: false, aim: 0, ammo: 8, spare: 72, nades: 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65, found: 4, jumpScore: 0, rush: again });
+  Object.assign(foot, { stage: again ? 'mguns' : 'min', stageT: 0, checkpoint: cp, crouch: false, aim: 0, ammo: 8, spare: 72, nades: 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65, found: 4, jumpScore: 0, rush: again, ...jumpFresh() });
   loadout();
   if (again) { const live = manorGuns.find(g => !g.dead) || manorGuns[3]; player.pos.set(live.x, 0, -31); for (let r = 0; r < 8 && blocked(player.pos.x, player.pos.z); r += 0.5) player.pos.z = -31 + r; }
   else player.pos.set(MANOR_START.x, 0, MANOR_START.z);
