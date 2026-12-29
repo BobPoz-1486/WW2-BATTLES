@@ -6154,7 +6154,7 @@ function boatFall(s, M, dt) { // cut down as the ramp drops; he stays inside the
 function rdSeat(o, M, n) { // sitting on the bench: four ways of waiting
   const f = M.t; o[0] = 0; o[1] = 0.52; o[2] = 0; o[3] = 0; const jog = n % 3 === 0 ? Math.max(0, Math.sin(f * 11)) * 0.035 * (Math.sin(f * 0.5 + n) > 0 ? 1 : 0) : 0;
   rdTurn(o, MQ.hips, 0); for (const i of [0, 1]) { const q = i ? 1 : -1; rdTurn(o, MQ['thigh' + i], -1.5 - (i ? jog : 0), 0, q * 0.12); rdTurn(o, MQ['shin' + i], [0.06, -0.12, 0.16, 0.02][n % 4], 0, q * 0.03); rdTurn(o, MQ['foot' + i], i ? jog * 4 : 0, 0, 0); }
-  const S = [[0.1, 0.05, -0.55, -1.0, 0.14], [0.5, 0.5, -0.95, -1.35, 0.42], [-0.1, -0.12, -0.35, -0.95, 0.3], [0.28, 0.35, -0.75, -1.75, 0.5]][n % 4], br = Math.sin(f * 1.6 + n) * 0.015; // chest, head, arm, forearm, hands in
+  const S = [[0.1, 0.05, -0.55, -1.0, 0.14], [0.5, 0.5, -0.5, -0.85, 0.4], [-0.1, -0.12, -0.35, -0.95, 0.3], [0.2, 0.3, -0.2, -1.4, 0.62]][n % 4], br = Math.sin(f * 1.6 + n) * 0.015; // chest, head, arm, forearm, hands in
   rdTurn(o, MQ.chest, S[0] + br); rdTurn(o, MQ.head, S[1]); for (const i of [0, 1]) { const q = i ? 1 : -1; rdTurn(o, MQ['arm' + i], S[2] + br, 0, q * 0.1); rdTurn(o, MQ['fore' + i], S[3], 0, -q * S[4]); }
   rdTurn(o, MQ.rifle, 0);
 }
