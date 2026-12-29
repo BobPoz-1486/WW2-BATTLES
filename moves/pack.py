@@ -11,7 +11,7 @@ def pack(name,src,a=0,b=None,loop=False):
         for q in range(4,60,4):
             if sum(x*y for x,y in zip(f[i][q:q+4],f[i-1][q:q+4]))<0:f[i][q:q+4]=[-x for x in f[i][q:q+4]]
     out[name]=(round(d,3),len(f),base64.b64encode(b''.join(struct.pack('<60h',*[round(v*8192) for v in r]) for r in f)).decode())
-pack('idle','rifle-idle');pack('walk','rifle-walk',loop=True);pack('run','rifle-run',loop=True);pack('aim','rifle-fire');pack('reload','rifle-reload');n=len(c['kneel']['f'])-1;pack('kneel','kneel',n,n)
+pack('idle','rifle-idle');pack('walk','rifle-walk',loop=True);pack('run','rifle-run',loop=True);pack('aim','rifle-fire');pack('reload','rifle-reload');n=len(c['kneel']['f'])-1;pack('kneel','kneel',n,n);pack('stroll','walk-relaxed',loop=True);pack('stand','idle-subtle',0,0)
 for x in 'abd':pack('fall'+x.upper(),'death-'+x)
 s="""/* Soldiers' moves, packed small: made from the free human animation library by Quaternius, as shared by Mesh2Motion
    (github.com/Mesh2Motion/mesh2motion-app). Their licence is CC0: free for any use. Used by manor_men.js.

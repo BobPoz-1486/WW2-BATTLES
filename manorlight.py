@@ -7,6 +7,13 @@ assert 'manor.light' not in s,'this page already has the light'
 def rep(a,b,n=1):
     global s
     assert s.count(a)==n,('MISS',s.count(a),a[:140]); s=s.replace(a,b)
+rep("  polish: { // picture polish","""  men: {                   // how the soldiers move at Brécourt Manor and in the paratrooper level (men). Looks only: aim, speed and hits stay the same
+    on: true,              // false = the old stiff soldiers
+    falls: true,           // several ways of falling (false = always the same one)
+    duck: true,            // Germans flinch when your bullet passes close by
+    walkersNear: 60,       // metres: walking men closer than this are drawn moving (standing men use polish.farSoldier)
+  },
+  polish: { // picture polish""")
 rep("    ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground\n","""    light: {                 // the morning light at Brécourt Manor (manor.light)
       on: true,              // false = the old flat light
       brightness: 1.0,       // the whole picture
@@ -39,12 +46,6 @@ rep("    ground: {                // the shape of the land (metres). Set hills, 
       headMove: 1.0,         // how much your head moves with your steps (0 = not at all; also off with the device's Reduce Motion)
       gunMove: 1.0,          // how much the gun swings and trails behind (0 = not at all)
     },
-    men: {                   // how the soldiers move at Brécourt Manor (manor.men). Looks only: aim, speed and hits stay the same
-      on: true,              // false = the old stiff soldiers
-      falls: true,           // several ways of falling (false = always the same one)
-      duck: true,            // Germans flinch when your bullet passes close by
-      walkersNear: 60,       // metres: walking men closer than this are drawn moving (standing men use polish.farSoldier)
-    },
     ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground
 """)
 rep("function buildManor() {\n","\n".join(open(os.path.join(H,f),encoding='utf-8').read() for f in ('manor_nature.js','manor_walk.js','manor_moves.js','manor_men.js'))+"\n"+open(os.path.join(H,'manor_light.js'),encoding='utf-8').read()+"\nfunction buildManor() {\n")
@@ -62,11 +63,11 @@ rep("#vignette{position:fixed;","body.sunlit #vignette{opacity:.22}body.sunlit #
 rep("  const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;\n","  let vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed; if (walkOn()) [vx, vz] = walkEase(vx, vz, dt);\n")
 rep("  if (foot.speedNow > 0.4) { // head bob and footsteps\n","  if (walkOn()) walkSteps(dt, ox, oz); else if (foot.speedNow > 0.4) { // head bob and footsteps\n")
 rep("foot.yaw + rand(-1, 1) * shake * 0.006, 0);\n  foot.hitDirs","foot.yaw + rand(-1, 1) * shake * 0.006, 0); if (walkOn()) walkCamera(dt);\n  foot.hitDirs")
-# soldiers: real human moves (only on this map)
+# soldiers: real human moves (here and in the paratrooper level)
 rep("function animateSoldier(s, dt) {\n","function animateSoldier(s, dt) {\n  if (menOn(s)) return menAnimate(s, dt);\n")
 rep("function muzzle(s, out) { return out","function muzzle(s, out) { if (s.mm && menMuzzle(s, out)) return out; return out")
 rep("function soldierShot(s, t, mg) {\n","function soldierShot(s, t, mg) {\n  menShot(s, mg);\n")
-rep("  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n","  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n  if (mapMode === 'manor') menNearMiss(o, T1, endT);\n")
+rep("  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n","  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n  menNearMiss(o, T1, endT);\n")
 rep("function clearSoldiers() {\n","function clearSoldiers() {\n  menClear();\n")
 rep("for (const o of s.farParts) o.visible = !far;","for (const o of s.farParts) o.visible = !far && !s.mm; if (s.mm) s.mm.g.visible = !far;")
 rep("    const ok = F > 0 && !s.crouch","    const ok = F > 0 && !(s.mm && (!s.alive || s.mm.kneel || (s.moving > 0.2 && Math.hypot(s.pos.x - cx, s.pos.z - cz) < MN.walkersNear))) && !s.crouch")
