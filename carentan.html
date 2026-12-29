@@ -56,6 +56,8 @@ body.touch.foot #ammo b{font-size:22px}
 #fbNade{right:calc(62px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom))}
 #fbCricket{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom))}
 #fbCrouch{right:calc(196px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
+#fbJump{right:calc(132px + env(safe-area-inset-right));bottom:calc(182px + env(safe-area-inset-bottom));display:none}
+#fbJump.show{display:block}
 #fbUse{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom));display:none;background:rgba(232,176,74,.75)}
 #fbUse.show{display:block}
 body.foot #hint{bottom:auto;top:calc(130px + env(safe-area-inset-top))}
@@ -149,7 +151,7 @@ body.film #hud,body.film #hurt{visibility:hidden}
 </div>
 <div id="footBtns">
   <button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button>
-  <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbSwap">SWAP</button>
+  <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbJump">JUMP</button><button class="fb" id="fbSwap">SWAP</button>
 </div>
 <div id="fade"></div>
 <div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FIELD ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
@@ -166,6 +168,7 @@ body.film #hud,body.film #hurt{visibility:hidden}
     <div class="keys">
       <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
       <b>Move</b><span>WASD · Shift run · C crouch. Touch: drag on the left side</span>
+      <b>Jump</b><span>Space (or JUMP) hops, and climbs over sandbags, banks and furniture</span>
       <b>Fight</b><span>Click shoot · right-click aim · R reload · G grenade · E use (fix your bayonet). With the bayonet fixed, shooting at a German right in front of you stabs him</span>
       <b>Bazooka</b><span>Q switches between rifle and bazooka (touch: SWAP). E at the ammo crate restocks you</span>
       <b>Other</b><span>P or Esc = pause</span>
@@ -963,6 +966,17 @@ root.CozyKit = { CONFIG, person, HAND, STYLES, MODES, view, VIEW_NAMES: Object.k
    GAME SETTINGS: change these numbers to tweak how the game plays
    ===================================================================== */
 const CONFIG = {
+  // jumping, and climbing over low things (Space, or the JUMP button)
+  jump: {
+    on: true,                // false = no jumping (Space fires again)
+    maps: ['causeway', 'town', 'gulch'], // where you can jump: 'causeway' = Part 1, 'town' = Part 2, 'gulch' = Part 3
+    height: 0.45,            // how high a hop is, in metres (you carry a heavy pack)
+    wait: 0.45,              // seconds between landing and the next jump
+    climbTime: 0.85,         // seconds to climb over something low (you can't shoot while you climb)
+    climbRise: 0.65,         // how far your eyes go up on the way over, in metres
+    climbReach: 0.7,         // how close you must be, in metres
+    climbMax: 3.6,           // the widest thing you can climb over, in metres
+  },
   // you, on foot
   ground: {
     health: 100,
@@ -1647,7 +1661,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyE' && !e.repeat) useAction();
-  if (e.code === 'Space' && !e.repeat && phase === 'foot') shoot();
+  if (e.code === 'Space' && !e.repeat && phase === 'foot') { if (jumpOn()) jump(); else shoot(); }
   if (phase === 'foot' && !e.repeat) {
     if (e.code === 'KeyR') reload();
     if (e.code === 'KeyG') throwNade();
@@ -1660,7 +1674,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // touch buttons on the ground
 const fbtn = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); initAudio(); if (phase === 'foot') fn(); });
 fbtn('fbFire', () => shoot()); fbtn('fbReload', () => reload()); fbtn('fbNade', () => throwNade());
-fbtn('fbUse', () => useAction());
+fbtn('fbUse', () => useAction()); fbtn('fbJump', () => jump());
 fbtn('fbAim', () => { foot.aimTouch = !foot.aimTouch; $('fbAim').classList.toggle('on', foot.aimTouch); });
 fbtn('fbCrouch', () => { foot.crouch = !foot.crouch; $('fbCrouch').classList.toggle('on', foot.crouch); });
 
@@ -3107,7 +3121,7 @@ const RIFLE_HIP = V(0.19, -0.19, -0.42), RIFLE_AIM = V(0, 0, -0.2);
 const nades = [];
 const nadeGeo = new THREE.SphereGeometry(0.045, 8, 6), nadeMat = lambert('#3d4430');
 function throwNade() {
-  if (foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0) return;
+  if (foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0 || foot.climb) return;
   foot.nades--; foot.nadeCool = 1.3; foot.throwT = 0.5;
   camera.getWorldDirection(T1);
   const mesh = new THREE.Mesh(nadeGeo, nadeMat); scene.add(mesh);
@@ -3205,7 +3219,7 @@ function hitPlayerFoot(dmg, from) {
   if (player.hp <= 0) { phase = 'footDead'; foot.deadT = 0; rifleView.visible = false; bazookaView.visible = false; document.exitPointerLock?.(); $('fade').style.transition = 'opacity 2.5s'; $('fade').style.opacity = 0.85; msg('You were hit', 3); }
 }
 function shoot() {
-  if (phase !== 'foot' || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0) return;
+  if (phase !== 'foot' || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0 || foot.climb) return;
   if (foot.weapon === 'bazooka') { fireRocket(); return; }
   if (foot.bayonet && stab()) return;
   if (foot.ammo <= 0) { reload(); return; }
@@ -3236,6 +3250,7 @@ function shoot() {
   if (foot.ammo === 0) { sndPing(); setTimeout(() => { if (phase === 'foot') reload(); }, 350); }
 }
 function reload() {
+  if (foot.climb) return;
   if (foot.weapon === 'bazooka') { reloadRocket(); return; }
   if (foot.reloadT > 0 || foot.ammo === GC.clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg('Out of ammo!', 1.5); return; }
   foot.reloadT = GC.reloadTime; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9);
@@ -3255,6 +3270,72 @@ function stab() { // a bayonet thrust at a German right in front of you
   return true;
 }
 
+/* ---------- Jumping, and climbing over low things ----------
+   Settings in CONFIG.jump. Low things are the squares marked 2 or 3 on the walking map (sandbags, banks,
+   furniture), less those in noClimb; hedges, walls and the edge of the map (1) still stop you. */
+const JP = CONFIG.jump;
+const jumpOn = () => JP.on && JP.maps.includes(mapMode);
+const jumpFresh = () => ({ climb: null, lift: 0, jumpV: 0, dip: 0, jumpWait: 0, tilt: 0, lowT: 0, lowNear: null });
+const STALLS = [[8, -165], [20.5, -181], [-5, -176]]; // (as placed in carentan_town.js)
+const deepWater = (x, z) => groundY(x, z) < WATER_Y - 0.6;
+// low things you can't climb: the streams and bridge railings, the steel gate and its wire, the flagpole, the foot of the sniper's tower, the balconies, the market stalls (an awning) and the steel crosses
+const noClimb = (x, z) => deepWater(x, z) || (mapMode === 'causeway' && (inChannel(z) || Math.abs(z - GATE_Z) < 3))
+  || (mapMode === 'town' && (Math.abs(z + 148.4) < 0.9 || STALLS.some(([a, b]) => Math.hypot(x - a, z - b) < 1.8) || (Math.abs(x - 8.5) < 0.9 && Math.abs(z + 188.5) < 0.9) || (Math.abs(x - 0.5) < 0.9 && Math.abs(z + 211.5) < 0.9) || WINDOW_MEN.some(([a, b]) => Math.abs(x - Math.floor(a) - 0.5) < 0.9 && Math.abs(z - Math.floor(b) - 0.5) < 0.9)));
+const jumpFree = () => !(foot.fixT > 0) && !deepWater(player.pos.x, player.pos.z); // not in deep water, or while you fix your bayonet
+function climbSpot(dx, dz) { // the free spot behind something low, in this direction (or null)
+  const x = player.pos.x, z = player.pos.z, corner = (a, b) => Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => { const v = gridAt(a + i * 0.36, b + j * 0.36); return v === 0 ? 0 : v === 3 || v === 2 ? 1 : 9; }));
+  let low = false;
+  for (let d = 0.1; d <= JP.climbReach + JP.climbMax; d += 0.1) {
+    const v = corner(x + dx * d, z + dz * d); if (v === 9 || noClimb(x + dx * d, z + dz * d)) return null; // a tree or a wall is in the way
+    if (v === 1) low = true; else if (low) return noClimb(x + dx * d, z + dz * d) ? null : { x: x + dx * d, z: z + dz * d, d }; else if (d > JP.climbReach) return null;
+  }
+  return null;
+}
+function climbAhead() { // straight ahead first, then a little to the sides
+  const a = Math.atan2(foot.goX, foot.goZ); let best = null;
+  for (const o of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) { const s = climbSpot(Math.sin(a + o), Math.cos(a + o)); if (s && (!best || s.d < best.d - 0.6)) best = s; }
+  return best;
+}
+function jump() {
+  if (phase === 'foot' && jumpOn() && foot.carry) { msg('Too heavy to jump with this', 1.4); return; }
+  if (phase !== 'foot' || !jumpOn() || foot.climb || !jumpFree() || foot.lift > 0 || foot.jumpWait > 0) return;
+  if (foot.crouch) { foot.crouch = false; $('fbCrouch').classList.remove('on'); }
+  const s = climbAhead(); if (s) { climbStart(s); return; }
+  foot.jumpV = Math.sqrt(2 * 9.8 * JP.height); foot.lift = 0.001;
+  noise(0.09, 'bandpass', 420, 0.14); noise(0.12, 'highpass', 2600, 0.05); // boots push off, the webbing rattles
+}
+function climbStart(s) {
+  foot.climb = { x0: player.pos.x, z0: player.pos.z, x1: s.x, z1: s.z, t: 0, dur: JP.climbTime * clamp(0.6 + s.d * 0.16, 0.8, 1.25), y0: foot.lift, side: Math.random() < 0.5 ? -1 : 1 }; foot.jumpV = 0; foot.trigger = false;
+  noise(0.16, 'bandpass', 520, 0.16); noise(0.2, 'highpass', 2400, 0.06, 0.12); noise(0.1, 'lowpass', 260, 0.2, 0.3); // hands on the wood, cloth, a knee on top
+}
+function jumpLand(v) { foot.dip = Math.min(0.16, 0.04 + v * 0.03); foot.jumpWait = JP.wait; foot.lift = 0; foot.jumpV = 0; noise(0.09, 'lowpass', 210, 0.3); noise(0.07, 'bandpass', 700, 0.08, 0.03); }
+function jumpTick(dt, fwd, str) {
+  const on = jumpOn(), b = $('fbJump'); if (b.classList.contains('show') !== on) b.classList.toggle('show', on);
+  foot.jumpWait -= dt; foot.dip *= Math.exp(-dt * 9); foot.tilt *= Math.exp(-dt * 10); if (!on || dt <= 0) return;
+  // which way you mean to go: the way you walk, or the way you look when standing still
+  const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw), go = Math.hypot(fwd, str) > 0.2; foot.goX = go ? fwd * sx - str * sz : sx; foot.goZ = go ? fwd * sz + str * sx : sz;
+  const c = foot.climb;
+  if (c) {
+    c.t = Math.min(1, c.t + dt / c.dur); const k = c.t * c.t * (3 - 2 * c.t);
+    player.pos.x = c.x0 + (c.x1 - c.x0) * k; player.pos.z = c.z0 + (c.z1 - c.z0) * k;
+    foot.lift = Math.max(c.y0 * (1 - c.t), Math.sin(Math.PI * Math.pow(c.t, 0.8)) * JP.climbRise); foot.tilt = Math.sin(Math.PI * c.t) * 0.07 * c.side;
+    if (c.t >= 1) { foot.climb = null; jumpLand(2.4); }
+    return;
+  }
+  if (foot.lift > 0) { // in the air
+    foot.jumpV -= 9.8 * dt; foot.lift += foot.jumpV * dt; if (foot.lift <= 0) { jumpLand(-foot.jumpV); return; }
+    if (go) { const s = climbSpot(foot.goX / Math.hypot(foot.goX, foot.goZ), foot.goZ / Math.hypot(foot.goX, foot.goZ)); if (s) climbStart(s); } // (jumped a bit early: you still catch the edge)
+    return;
+  }
+  if ((foot.lowT -= dt) <= 0) { // the button lights up when there is something to climb; a short reminder the first times it stops you
+    foot.lowT = 0.12; foot.lowNear = !jumpFree() ? null : climbAhead(); b.classList.toggle('on', !!foot.lowNear);
+    if (foot.lowNear && fwd > 0.5 && foot.speedNow < 0.5 && jumpTick.told < 3 && mt - jumpTick.at > 8) { jumpTick.told++; jumpTick.at = mt; msg(document.body.classList.contains('touch') ? 'JUMP: climb over it' : 'Space: climb over it', 1.6); }
+    if (mt < jumpTick.at) jumpTick.at = -99;
+  }
+}
+jumpTick.told = 0; jumpTick.at = -99;
+const climbLower = () => foot.climb ? Math.sin(Math.PI * Math.min(1, foot.climb.t * 1.05)) * 1.3 : 0; // your weapon comes down while your hands are busy
+
 function updateFoot(dt) {
   updateStage(dt);
   if (phase !== 'foot') return;
@@ -3269,19 +3350,20 @@ function updateFoot(dt) {
   // moving
   let fwd = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + stick.y, str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x;
   const mag = Math.hypot(fwd, str); if (mag > 1) { fwd /= mag; str /= mag; }
-  const aimingNow = (keys.KeyZ || aimMouse || foot.aimTouch) && foot.reloadT <= 0;
+  const aimingNow = (keys.KeyZ || aimMouse || foot.aimTouch) && foot.reloadT <= 0 && !foot.climb;
   const run = (keys.ShiftLeft || keys.ShiftRight || (stick.id !== null && stick.y > 0.92)) && !foot.crouch && !aimingNow && fwd > 0.3;
   const wet = inWater(player.pos.x, player.pos.z);
   let speed = foot.crouch ? GC.crouchSpeed : run ? GC.runSpeed : GC.walkSpeed;
   if (aimingNow) speed *= 0.6; if (wet) speed *= GC.waterSlow;
   const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw);
   const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;
-  const nx = player.pos.x + vx * dt, nz = player.pos.z + vz * dt;
+  const nx = player.pos.x + (foot.climb ? 0 : vx * dt), nz = player.pos.z + (foot.climb ? 0 : vz * dt);
   const ox = player.pos.x, oz = player.pos.z;
   if (!blocked(nx, player.pos.z)) player.pos.x = nx;
   if (!blocked(player.pos.x, nz)) player.pos.z = nz;
   foot.speedNow = Math.hypot(player.pos.x - ox, player.pos.z - oz) / Math.max(dt, 0.001);
-  if (foot.speedNow > 0.4) { // head bob and footsteps
+  jumpTick(dt, fwd, str);
+  if (foot.speedNow > 0.4 && !foot.lift) { // head bob and footsteps
     foot.bobPh += dt * foot.speedNow * 2.1;
     if ((foot.stepT -= dt * foot.speedNow) <= 0) { foot.stepT = 1.5; wet ? noise(0.15, 'bandpass', 700, 0.09) : noise(0.06, 'lowpass', 320, foot.crouch ? 0.03 : 0.07); }
   }
@@ -3289,10 +3371,10 @@ function updateFoot(dt) {
   if (mt - foot.lastHit > GC.regenDelay / DIFF.heal) player.hp = Math.min(GC.health, player.hp + GC.regenPerSecond * DIFF.heal * dt);
   // rifle
   foot.fireCool -= dt; foot.nadeCool -= dt; foot.throwT -= dt;
-  if (foot.reloadT > 0 && (foot.reloadT -= dt) <= 0) { foot.spare += foot.ammo; foot.ammo = Math.min(GC.clip, foot.spare); foot.spare -= foot.ammo; }
+  if (foot.reloadT > 0 && !foot.climb && (foot.reloadT -= dt) <= 0) { foot.spare += foot.ammo; foot.ammo = Math.min(GC.clip, foot.spare); foot.spare -= foot.ammo; }
   foot.aim += ((aimingNow ? 1 : 0) - foot.aim) * Math.min(1, 10 * dt);
   foot.kick = Math.max(0, foot.kick - dt * 6);
-  const lower = foot.reloadT > 0 ? Math.sin(Math.min(1, (GC.reloadTime - foot.reloadT) / GC.reloadTime) * Math.PI) : foot.throwT > 0 ? 0.8 : 0;
+  const lower = foot.climb ? climbLower() : foot.reloadT > 0 ? Math.sin(Math.min(1, (GC.reloadTime - foot.reloadT) / GC.reloadTime) * Math.PI) : foot.throwT > 0 ? 0.8 : 0;
   rifleView.position.lerpVectors(RIFLE_HIP, RIFLE_AIM, foot.aim);
   rifleView.position.y += -lower * 0.25 + Math.sin(foot.bobPh) * 0.008 * (1 - foot.aim * 0.7);
   if (foot.fixT > 0 && (foot.fixT -= dt) <= 0) { foot.bayonet = true; bayonetMesh.visible = true; fitBayonet(); msg('Bayonet fixed', 1.5); }
@@ -3301,9 +3383,9 @@ function updateFoot(dt) {
   const fov = 70 - foot.aim * 24; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // camera
   foot.eye += ((foot.crouch ? 1.05 : 1.65) - (wet ? 0.45 : 0) - foot.eye) * Math.min(1, 8 * dt);
-  const camY = groundY(player.pos.x, player.pos.z) + foot.eye + Math.abs(Math.sin(foot.bobPh)) * 0.035 * (1 - foot.aim * 0.7);
+  const camY = groundY(player.pos.x, player.pos.z) + foot.eye + foot.lift - foot.dip + Math.abs(Math.sin(foot.bobPh)) * 0.035 * (1 - foot.aim * 0.7);
   camera.position.set(player.pos.x, Math.max(camY, WATER_Y + 0.3), player.pos.z); // in the water you keep your head up
-  camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, 0);
+  camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, foot.tilt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
   setSound(0, 0.015);
@@ -3487,7 +3569,7 @@ function startPart(cp = 'causeway') {
     weapon: 'rifle', hasBazooka: false, rockets: 0, rocketLoaded: false, rocketT: 0, bazDrop: false });
   Object.assign(player, { hp: GC.health, dead: false, hits: s0 ? s0.taken : 0, invuln: 0 });
   Object.assign(foot, { stage: cp, stageT: 0, checkpoint: cp, crouch: false, aim: 0, ammo: 8, spare: 64, nades: 3, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, stabT: 0,
-    hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65, bayonet: false, fixT: 0, said: {} });
+    hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: 0, pitch: 0, eye: 1.65, bayonet: false, fixT: 0, said: {}, ...jumpFresh() });
   saved[cp] = snapshot();
   phase = 'foot'; show(null); $('hud').classList.remove('hide');
   $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 80);
@@ -4455,7 +4537,7 @@ const bazTip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 8).rotateX(-Mat
 }
 const BAZ_HIP = V(0.26, -0.12, -0.05), BAZ_AIM = V(0.12, -0.065, 0);
 function swapWeapon() {
-  if (phase !== 'foot' || !foot.hasBazooka) return;
+  if (phase !== 'foot' || !foot.hasBazooka || foot.climb) return;
   foot.weapon = foot.weapon === 'rifle' ? 'bazooka' : 'rifle'; foot.reloadT = 0; foot.throwT = 0.5;
   noise(0.08, 'bandpass', 900, 0.2); msg(foot.weapon === 'bazooka' ? 'Bazooka' : 'Rifle', 1);
 }
@@ -4682,7 +4764,7 @@ function updateGulch(dt) {
   rifleView.visible = foot.weapon === 'rifle'; bazookaView.visible = foot.weapon === 'bazooka';
   bazTip.visible = foot.rocketLoaded;
   bazookaView.position.lerpVectors(BAZ_HIP, BAZ_AIM, foot.aim);
-  bazookaView.position.y -= (foot.rocketT > 0 ? Math.sin(Math.min(1, 1 - foot.rocketT / CG.rocketReload) * Math.PI) * 0.3 : 0) + (foot.throwT > 0 ? 0.3 : 0);
+  bazookaView.position.y -= (foot.rocketT > 0 ? Math.sin(Math.min(1, 1 - foot.rocketT / CG.rocketReload) * Math.PI) * 0.3 : 0) + (foot.throwT > 0 ? 0.3 : 0) + climbLower() * 0.3;
   bazookaView.position.z += foot.kick * 0.08; bazookaView.rotation.x = foot.kick * 0.06;
   $('fbSwap').classList.toggle('show', foot.hasBazooka);
   // E / USE: pick up the bazooka, or take ammo from the crate
