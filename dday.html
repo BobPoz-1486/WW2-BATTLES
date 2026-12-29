@@ -31,6 +31,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #status .bar{height:8px;background:#20261a;border-radius:4px;overflow:hidden;margin-top:4px}
 #status .bar i{display:block;height:100%;width:100%;background:#9fc46a;transition:width .3s}
 #hint{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;font:500 14px Oswald,sans-serif;color:#d9d3bd;text-shadow:0 1px 3px #000;opacity:.9}
+body.sunlit #vignette{opacity:.22}body.sunlit #game+div{opacity:.5}
 #vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(4,4,8,.7))}
 #hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(200,16,46,.7));opacity:0}
 #blast{position:fixed;inset:0;pointer-events:none;background:#ffe2b0;opacity:0;mix-blend-mode:screen}
@@ -1076,6 +1077,38 @@ const CONFIG = {
     fuseTime: 4,             // seconds until it goes off
     gunEvery: 3.5,           // seconds between shots from each German gun still working
     scoring: { gun: 1000, map: 500, out: 1500, healthBonus: 10 },
+    light: {                 // the morning light at Brécourt Manor (manor.light)
+      on: true,              // false = the old flat light
+      brightness: 1.0,       // the whole picture
+      sun: 3.3,              // strength of the sun
+      sunColor: [1, 0.87, 0.68],
+      sky: 0.95,             // strength of the blue light in the shade: lower = darker shadows
+      skyColor: [0.42, 0.55, 0.78],
+      haze: 0.0036,          // bigger = you can't see as far
+      clouds: 0.40,          // 0 = clear sky, 1 = covered
+      leafGlow: 0.9,         // how much sun shines through leaves
+      underThings: 0.6,      // how dim it is close under hedges and trees
+      eyes: 0.5,             // how much your eyes open up in the shade (0 = not at all)
+      glare: 0.55,           // dazzle when you look at the sun
+      shadowDetail: 4096,    // sharpness of the shadows (phones and tablets use half)
+    },
+    nature: {                // wind, uneven grass and dirt at Brécourt Manor (manor.nature). Needs the light above to be on
+      on: true,              // false = still, even grass and clean walls
+      wind: 1.0,             // 0 = no wind, 2 = a stormy day
+      grass: 1900,           // clumps of long grass round your feet (fewer on phones and tablets)
+      patchy: 1.0,           // 0 = the same grass everywhere, 1 = thick, thin, dry and bare patches
+      dirt: 1.0,             // mud, streaks and moss on buildings, sandbags and earth banks (0 = clean)
+    },
+    walk: {                  // footsteps, breathing and how your body moves at Brécourt Manor (manor.walk)
+      on: true,              // false = the old walking
+      steps: 1.0,            // loudness of footsteps and gear (0 = silent)
+      breathing: 1.0,        // loudness of your breath after running (0 = silent)
+      tiredAfter: 16,        // seconds of running until you are quite out of breath (it never slows you down)
+      recover: 14,           // seconds to get your breath back
+      weight: 1.0,           // how slowly you speed up and stop (0 = at once, 2 = heavy)
+      headMove: 1.0,         // how much your head moves with your steps (0 = not at all; also off with the device's Reduce Motion)
+      gunMove: 1.0,          // how much the gun swings and trails behind (0 = not at all)
+    },
     ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground
       hills: 1.1,            // how high the fields roll
       lane: 0.9,             // how deep the sunken lane round the west is
@@ -1237,7 +1270,7 @@ function libFrom(set, root) { // keep each named piece: its shapes and plain mat
     if (!o.isMesh) return;
     const m = o.material; if (m.map) { m.map.encoding = THREE.LinearEncoding; m.map.anisotropy = 4; }
     o.geometry.userData.shared = true;
-    const k = o.name.split('__')[0]; (LIB[k] = LIB[k] || []).push({ geo: o.geometry, mat: new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }) });
+    const k = o.name.split('__')[0]; (LIB[k] = LIB[k] || []).push({ geo: o.geometry, mat: Object.assign(new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }), { userData: { piece: k } }) });
   });
   libReady[set] = true; for (const j of dressJobs) dressNow(j);
 }
@@ -1282,7 +1315,7 @@ let dressTick = 0;
 function dressLod(r, s, cam) { // now and then: which patches are near enough to draw in full?
   if (dressTick-- > 0) return; dressTick = 10;
   const x = cam.position.x, z = cam.position.z, k = 60 / Math.max(20, cam.fov || 60); // (looking through a sight brings things closer)
-  for (const L of dressLods) { const on = (L.sky && cam.position.y > 70) || Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
+  for (const L of dressLods) { if (mapMode === 'manor' && !mlOurs(L)) continue; const on = (L.sky && cam.position.y > 70) || Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
 }
 function swapProp(holder, set, n, o = {}) { // one single object (a boat, a gun): its shapes give way to the model
   dressJobs.push({ set, done: false, prop: true, run() { const olds = o.only || holder.children.slice(); if (holder.isMesh) { holder.geometry = TINY; holder.userData.painted = true; } for (const c of olds) c.visible = false; for (const { geo, mat } of LIB[n]) { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; if (o.nocull) m.frustumCulled = false; holder.add(m); } if (o.then) o.then(); } });
@@ -3782,13 +3815,13 @@ function updateFoot(dt) {
   let speed = foot.crouch ? GC.crouchSpeed : run ? GC.runSpeed : GC.walkSpeed;
   speed *= gun().weight || 1; if (aimingNow) speed *= 0.6; if (wet) speed *= mapMode === 'beach' ? clamp(1.1 - beachDepth(player.pos.x, player.pos.z) * 0.55, 0.35, 0.9) : GC.waterSlow;
   const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw);
-  const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;
+  let vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed; if (walkOn()) [vx, vz] = walkEase(vx, vz, dt);
   const nx = player.pos.x + vx * dt, nz = player.pos.z + vz * dt;
   const ox = player.pos.x, oz = player.pos.z;
   if (!blocked(nx, player.pos.z)) player.pos.x = nx;
   if (!blocked(player.pos.x, nz)) player.pos.z = nz;
   foot.speedNow = Math.hypot(player.pos.x - ox, player.pos.z - oz) / Math.max(dt, 0.001);
-  if (foot.speedNow > 0.4) { // head bob and footsteps
+  if (walkOn()) walkSteps(dt, ox, oz); else if (foot.speedNow > 0.4) { // head bob and footsteps
     foot.bobPh += dt * foot.speedNow * 2.1;
     if ((foot.stepT -= dt * foot.speedNow) <= 0) { foot.stepT = 1.5; wet ? noise(0.15, 'bandpass', 700, 0.09) : noise(0.06, 'lowpass', 320, foot.crouch ? 0.03 : 0.07); }
   }
@@ -3809,7 +3842,7 @@ function updateFoot(dt) {
   foot.eye += ((foot.crouch ? 1.05 : 1.65) - (wet && mapMode !== 'beach' ? 0.45 : 0) - foot.eye) * Math.min(1, 8 * dt);
   const camY = groundY(player.pos.x, player.pos.z) + foot.eye + Math.abs(Math.sin(foot.bobPh)) * 0.035 * (1 - foot.aim * 0.7);
   camera.position.set(player.pos.x, mapMode === 'beach' ? Math.max(camY, seaLevel(player.pos.x, player.pos.z) + 0.2) : camY, player.pos.z); // in deep water you keep your head up
-  camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, 0);
+  camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, 0); if (walkOn()) walkCamera(dt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
   setSound(0, 0.015);
@@ -5145,6 +5178,7 @@ function manorGroundMat() {
   if (mgMat) return mgMat;
   mgMat = new THREE.MeshLambertMaterial({ map: mgTex(0) });
   mgMat.onBeforeCompile = sh => {
+    if (ML.on) mlPatch(sh, true);
     sh.uniforms.earthMap = { value: mgTex(50) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixv; varying vec3 vMix; varying vec2 vGr;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = mixv; vGr = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D earthMap; varying vec3 vMix; varying vec2 vGr;').replace('#include <map_fragment>', `
@@ -5181,7 +5215,7 @@ function manorGround(G) { // step 3: the ground itself, the flat fields beyond i
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 1 ? 1 : 0), 3));
   g.setAttribute('mixv', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 2 ? 1 : 0), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
   const far = new THREE.Mesh(g, manorGroundMat()); far.userData.painted = true; MG.group.add(far);
-  MG.tufts = new THREE.InstancedMesh(mgTuftGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), Math.round(MGC.tufts * DETAIL));
+  MG.tufts = NT.live ? ntTufts() : new THREE.InstancedMesh(mgTuftGeo(), new THREE[ML.on ? 'MeshLambertMaterial' : 'MeshBasicMaterial']({ vertexColors: true, side: THREE.DoubleSide }), Math.round(MGC.tufts * DETAIL));
   MG.tufts.count = 0; MG.tufts.frustumCulled = false; MG.tufts.userData.painted = true; MG.group.add(MG.tufts);
 }
 function mgTuftGeo() { // a tuft of long grass: seven thin blades
@@ -5191,6 +5225,7 @@ function mgTuftGeo() { // a tuft of long grass: seven thin blades
 }
 const mgT = { x: 1e9, z: 1e9, M: new THREE.Matrix4(), Q: new THREE.Quaternion(), T: new THREE.Quaternion(), N: V(), up: V(0, 1, 0), P: V(), S: V() };
 function plantManorTufts(x0, z0) { // grass from your feet outward, square to the slope
+  if (NT.live) return ntPlant(x0, z0);
   mgT.x = x0; mgT.z = z0; const t = MG.tufts, max = t.instanceMatrix.count; let n = 0; const R = 24, cell = 1.05, i0 = Math.round(x0 / cell), j0 = Math.round(z0 / cell), W = Math.ceil(R / cell);
   for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) {
     const a = i0 + i, b = j0 + j, h1 = mgHash(a, b), h2 = mgHash(b, a + 9), x = (a + h1) * cell, z = (b + h2) * cell, q = Math.hypot(x - x0, z - z0);
@@ -5211,6 +5246,339 @@ function updateManorGround() { // fine ground near you, coarse far away (called 
     if (!c.lod[k]) { if (!first && built >= 3 && c.on >= 0) { MG.tick = 0; continue; } built++; c.lod[k] = manorChunk(c.x, c.z, [1, 2, 5][k]); }
     c.on = k; c.lod.forEach((m, i) => { if (m) m.visible = i === k; });
   }
+}
+
+/* =====================================================================
+   WIND, UNEVEN GRASS AND DIRT at Brécourt Manor (works together with the light in manor_light.js).
+   One wind blows over the whole map: gusts cross the fields and move grass, bushes and trees as they pass.
+   It is all worked out by the graphics chip while drawing, so nothing is rebuilt. Settings are in CONFIG.manor.nature.
+   ===================================================================== */
+const NT = CB.nature; NT.live = NT.on && CB.light.on;
+const NT_LEAFY = { tuft: 1, bush: 2, crown: 2, bush_far: 2 }, NT_EARTH = { mound: 1, mound_far: 1, bank: 1, bank_far: 1 }; // pieces that sway, and pieces made of earth
+const ntGust = `
+  float mlGust(vec2 p) { float a = dot(p, vec2(.83, .55)) - mlTime * 3.6, b = dot(p, vec2(-.55, .83)); return smoothstep(.15, 1., .5 + .5 * sin(a * .21 + 1.4 * sin(b * .08))) * (.65 + .35 * sin(a * .067 + b * .05)); } // 0 calm .. 1 gust, moving at 3.6 m/s`;
+const ntSwayHead = `uniform float mlOn, mlTime, mlWind, mlSway; uniform vec3 mlFeet;${ntGust}`;
+const ntSway = `
+    if (mlSway > .5 && mlOn > .5 && mlOn < 1.5) {
+      vec3 off = vec3(0.); float gust = mlGust(vMlP.xz) * mlWind;
+      if (mlSway < 1.5) { // grass: the tips bend, the roots stay
+        float h = max(transformed.y, 0.), w = h * h;
+        off = vec3(.83, -.35, .55) * w * (.12 * mlWind + 1.1 * gust) + vec3(.55, 0., -.83) * w * .22 * mlWind * sin(mlTime * 4.6 + vMlP.x * 2.3 + vMlP.z * 1.7);
+        vec2 d = vMlP.xz - mlFeet.xz; float q = 1. - smoothstep(.2, .85, length(d)); off += vec3(normalize(d + .001) * .7, -.55).xzy * q * h;  // it gives way round your feet
+      } else off = vec3(.83, 0., .55) * (.10 * gust) + (.010 * mlWind + .035 * gust) * vec3(sin(mlTime * 3.1 + vMlP.x * 3.7 + vMlP.z * 2.1), sin(mlTime * 4.3 + vMlP.z * 4.1 + vMlP.y * 2.7), cos(mlTime * 2.7 + vMlP.y * 3.9 + vMlP.x));
+      mvPosition.xyz += mat3(viewMatrix) * off; gl_Position = projectionMatrix * mvPosition;
+    }`;
+// the fields: dry straw, darker lush patches, thin spots where earth shows, and a sheen where a gust passes
+const ntGround = NT.live ? `
+    { float p1 = texture2D(earthMap, vGr / 43. + .37).r, p2 = mid, u = p1 * .6 + p2 * .4, fine = texture2D(map, vGr / .9).r;
+      a = mix(a, vec3(.47, .43, .25) * (.6 + .55 * g), ${NT.patchy.toFixed(2)} * .62 * leaf * smoothstep(.73, .86, u));
+      a = mix(a, a * vec3(.78, .85, .74), ${NT.patchy.toFixed(2)} * leaf * smoothstep(.75, .58, u));
+      a = mix(a, earthC * .9, ${NT.patchy.toFixed(2)} * .75 * leaf * smoothstep(.83, .92, p2 * .55 + e * .45));
+      a *= mix(1., .55 + .62 * fine, exp(-dist * .07)); a *= 1. + .16 * leaf * mlWind * mlGust(vMlP.xz); }` : '';
+// earth banks: crumbs and lumps instead of one flat brown, with grass and dust on top
+const ntEarth = NT.live ? `
+    if (mlMuck > .5) {
+      vec3 w = abs(n); vec2 q = w.y > max(w.x, w.z) ? vMlP.xz : w.x > w.z ? vMlP.zy : vMlP.xy;                       // look at the picture square on, so it never smears
+      float t1 = texture2D(mlGrain, q * .27).r, t2 = texture2D(mlGrain, q * .93 + .3).r;
+      a *= mix(1., (.25 + 1.0 * t1) * (.35 + .85 * t2), ${NT.dirt.toFixed(2)}); n = normalize(n + (t2 - .73) * 1.6 * vec3(1., -.6, -1.) + (t1 - .73) * vec3(-1.2, .5, 1.));
+      a = mix(a, vec3(.33, .37, .18) * (.45 + .75 * t2), ${NT.dirt.toFixed(2)} * .7 * smoothstep(.55, .9, n.y) * smoothstep(.70, .80, t1));
+    }` : '';
+// walls: mud splashed up from the ground, streaks where rain runs down, plaster fallen off the stones; roofs: rows of slates, moss
+const ntWallDirt = `
+    { vec3 w = abs(n); vec2 q = w.y > max(w.x, w.z) ? vMlP.xz : vec2(w.x > w.z ? vMlP.z : vMlP.x, vUp); float t1 = texture2D(mlGrain, q / 7.).r, t2 = texture2D(mlGrain, q / 1.3).r, much = ${NT.dirt.toFixed(2)}; vec3 was = a;
+      if (n.y > .3 && vUp > 2.) { vec2 s = vec2(q.x * 2.4 + .5 * floor(vUp * 4.), vUp * 4.); float one = mlHash(vec3(floor(s), 1.)), line = smoothstep(0., .16, fract(s.y)) * (.8 + .2 * smoothstep(0., .1, fract(s.x)));
+        a *= (.75 + .5 * one) * mix(.6, 1., line) * vec3(1.02, 1., .94); a = mix(a, vec3(.36, .37, .18) * (.5 + .7 * t2), .75 * smoothstep(.74, .88, t1)); }
+      else if (max(abs(vMlP.x), -vMlP.z - 20.) > 80.) { // the farm's walls
+        float run = texture2D(mlGrain, vec2(q.x * .17, vUp * .022)).r, p = texture2D(mlGrain, q / 16. + .4).r * .75 + t2 * .25, bare = smoothstep(.80, .815, p) * step(.4, a.r);
+        vec2 s = vec2(q.x * 2.2 + .5 * floor(vUp * 3.6), vUp * 3.6), f = fract(s); vec3 stone = vec3(.44, .39, .32) * (.65 + .6 * mlHash(vec3(floor(s), 3.))) * mix(.55, 1., smoothstep(0., .14, min(f.x, f.y)));
+        a *= mix(1., .80, smoothstep(.72, .90, run)) * (.50 + .42 * t1 + .25 * t2) * mix(vec3(1.), vec3(1.04, .99, .88), t1); a = mix(a, stone, bare); }
+      else a *= .50 + .65 * t2; // sandbags and boxes
+      a = mix(a, vec3(.27, .22, .15) * (.5 + .7 * t2), .62 * smoothstep(1.1, 0., vUp + (t1 - .73) * 4.)); a = mix(was, a, much); }`;
+function ntBag() { // a filled sack instead of a box (a little bigger, so neighbours touch; the cover it gives is unchanged)
+  if (!NT.live) return new THREE.BoxGeometry(0.85, 0.38, 0.5);
+  const g = new THREE.BoxGeometry(2, 2, 2, 4, 3, 2), p = g.attributes.position, sag = rand(0.9, 1.1);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = Math.pow(Math.pow(Math.abs(x), 4) + Math.pow(Math.abs(y), 3) + Math.pow(Math.abs(z), 3), -0.27); p.setXYZ(i, x * k * 0.56, y * k * 0.215 * (1 - 0.18 * x * x * k), z * k * 0.30 * sag); }
+  g.computeVertexNormals(); return g;
+}
+let ntWall = null;
+function ntWallMat() {
+  if (ntWall) return ntWall; ntWall = new THREE.MeshLambertMaterial({ vertexColors: true });
+  ntWall.onBeforeCompile = function (sh) { mlPatch(sh, false, this); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float up; varying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = up;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('/*WALLS*/', ntWallDirt); };
+  return ntWall;
+}
+function ntBuildings(geo) { // called before the shapes are lifted onto the hills: every corner remembers its height above the ground
+  const p = geo.attributes.position, up = new Float32Array(p.count); for (let i = 0; i < p.count; i++) up[i] = p.getY(i); geo.setAttribute('up', new THREE.BufferAttribute(up, 1));
+  const m = new THREE.Mesh(liftGeo(geo), ntWallMat()); m.userData.painted = true; return m;
+}
+
+/* ---------- Long grass: bent blades of different lengths, growing in clumps ---------- */
+function ntTuftGeo() {
+  const P = [], C = [], NR = [], low = [0.15, 0.20, 0.09], mid = [0.31, 0.39, 0.18], tip = [0.47, 0.52, 0.27];
+  for (let k = 0; k < 8; k++) {
+    const r1 = mgHash(k, 1), r2 = mgHash(k, 2), r3 = mgHash(k, 3), a = k * 2.4 + r1, r = 0.03 + r2 * 0.16, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.16 + r3 * r3 * 0.42, lean = (0.12 + r1 * 0.5) * h, w = 0.008 + r2 * 0.006, b = a + r3 * 2, px = -Math.sin(b), pz = Math.cos(b);
+    const at = (t, s) => [x + Math.cos(a) * lean * t * t + px * w * s, -0.05 + (h + 0.05) * t, z + Math.sin(a) * lean * t * t + pz * w * s], v = (q, c) => { P.push(...q); C.push(...c); NR.push(0, 1, 0); };
+    const A = at(0, -1), B = at(0, 1), D = at(0.55, -0.8), F = at(0.55, 0.8), T = at(1, 0); v(A, low); v(B, low); v(D, mid); v(D, mid); v(B, low); v(F, mid); v(D, mid); v(F, mid); v(T, tip);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NR, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
+}
+function ntTufts() {
+  const n = Math.round(NT.grass * DETAIL), mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.userData.piece = 'tuft';
+  const m = new THREE.InstancedMesh(ntTuftGeo(), mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); return m;
+}
+const ntPatch = (x, z, s) => { x /= s; z /= s; const i = Math.floor(x), j = Math.floor(z), u = smooth01(x - i), v = smooth01(z - j); return (mgHash(i, j) * (1 - u) + mgHash(i + 1, j) * u) * (1 - v) + (mgHash(i, j + 1) * (1 - u) + mgHash(i + 1, j + 1) * u) * v; };
+const ntC = new THREE.Color();
+function ntPlant(x0, z0) { // from your feet outward: thick here, thin there, some of it dry
+  mgT.x = x0; mgT.z = z0; const t = MG.tufts, max = Math.round(t.instanceMatrix.count * (quality.level === 'high' ? 1 : quality.level === 'medium' ? 0.75 : 0.5)), R = 23, cell = 0.72, i0 = Math.round(x0 / cell), j0 = Math.round(z0 / cell), W = Math.ceil(R / cell); let n = 0;
+  for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) {
+    const a = i0 + i, b = j0 + j, h1 = mgHash(a, b), h2 = mgHash(b, a + 9), x = (a + h1) * cell, z = (b + h2) * cell, q = Math.hypot(x - x0, z - z0); if (q > R) continue;
+    const clump = ntPatch(x, z, 2.6) * 0.65 + ntPatch(x + 40, z, 9) * 0.35; if (mgHash(a + 5, b) > smooth01((clump - 0.18) / 0.45) + 1 - NT.patchy || mgAt(MG.dirt, x, z) > 0.4 || gridAt(x, z)) continue;
+    const s = (0.55 + h2 * 0.5 + clump * 0.75) * smooth01((R - q) / 6 + 0.1); manorN(x, z, mgT.N); mgT.T.setFromUnitVectors(mgT.up, mgT.N); mgT.Q.setFromAxisAngle(mgT.up, h1 * 40).premultiply(mgT.T);
+    const dry = smooth01((ntPatch(x, z + 70, 6) - 0.5) * 3 + (h2 - 0.6)) * NT.patchy, k = 0.82 + mgHash(a, b + 3) * 0.36; ntC.setRGB(k * (1 + dry * 0.55), k * (1 + dry * 0.12), k * (1 + dry * 0.3)); t.setColorAt(n, ntC);
+    t.setMatrixAt(n++, mgT.M.compose(mgT.P.set(x, manorH(x, z), z), mgT.Q, mgT.S.set(s * 1.25, s, s * 1.25)));
+  }
+  t.count = n; t.instanceMatrix.needsUpdate = t.instanceColor.needsUpdate = true;
+}
+
+/* =====================================================================
+   WALKING at Brécourt Manor: footsteps that fit the ground, gear that rustles, breathing after a run,
+   and a body with some weight. All sounds are made here from noise (no sound files). Top speeds, aiming
+   and how easily you are seen stay the same. Settings are in CONFIG.manor.walk.
+   ===================================================================== */
+const WK = CB.walk, WK_CALM = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })(); // (some people get sick from a moving picture: then the head stays still)
+const wk = { vx: 0, vz: 0, x: 1e9, z: 1e9, ph: 0, amp: 0, feet: 0, tired: 0, breath: 0, inhale: false, yaw: 0, pitch: 0, lagX: 0, lagY: 0, last: '', heard: 0 };
+const walkOn = () => WK.on && mapMode === 'manor';
+
+/* ---------- Sounds ---------- */
+function wkPuff(o) { // one soft burst of noise: at (s from now), up (s to get loud), dur, type, f (pitch), q, vol, pan, to (the pitch it slides to)
+  if (!ac || o.vol < 0.0015) return; const t = ac.currentTime + (o.at || 0), up = o.up || 0.004, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); let out = g;
+  s.buffer = noiseBuf; f.type = o.type; f.frequency.setValueAtTime(o.f, t); if (o.to) f.frequency.linearRampToValueAtTime(o.to, t + o.dur); f.Q.value = o.q || 0.7;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.vol, t + up); g.gain.exponentialRampToValueAtTime(0.0002, t + o.dur);
+  s.connect(f); f.connect(g); if (o.pan && ac.createStereoPanner) { out = ac.createStereoPanner(); out.pan.value = clamp(o.pan, -1, 1); g.connect(out); } out.connect(master); s.start(t, Math.random() * 1.4); s.stop(t + o.dur + 0.03);
+}
+const WK_STEPS = { // heel, then toe, then what the ground does: [type, pitch, q, loudness, length, delay]
+  grass: [['lowpass', 210, 0.8, 0.30, 0.09, 0], ['bandpass', 1500, 0.6, 0.050, 0.13, 0.035], ['highpass', 3800, 0.5, 0.016, 0.16, 0.05]],
+  long: [['lowpass', 190, 0.8, 0.26, 0.09, 0], ['bandpass', 2300, 0.5, 0.070, 0.22, 0.01], ['highpass', 4600, 0.5, 0.034, 0.26, 0.04]],
+  earth: [['lowpass', 260, 1.0, 0.40, 0.08, 0], ['bandpass', 850, 0.8, 0.085, 0.07, 0.045], ['bandpass', 2600, 1.2, 0.026, 0.05, 0.07]],
+  mud: [['lowpass', 170, 0.9, 0.36, 0.12, 0], ['bandpass', 520, 2.2, 0.120, 0.17, 0.03], ['bandpass', 1300, 3.0, 0.045, 0.09, 0.15]],
+};
+function wkGround(x, z) { // what are these boots standing on?
+  if (polyDist(MANOR_DITCH, x, z).d < 1.3) return 'mud'; if (mgAt(MG.dirt, x, z) > 0.42) return 'earth';
+  return ntPatch(x, z, 2.6) * 0.65 + ntPatch(x + 40, z, 9) * 0.35 > 0.56 ? 'long' : 'grass'; // (the same clumps the long grass grows in)
+}
+function wkStep(x, z, loud, pan = 0) {
+  const kind = wkGround(x, z); let v; do v = Math.floor(rand(0, 5)); while (kind + v === wk.last); wk.last = kind + v;                        // five versions of each, never the same one twice running
+  const pitch = (0.90 + v * 0.05) * rand(0.96, 1.04), vol = 2.3 * loud * WK.steps * rand(0.79, 1.26);
+  WK_STEPS[kind].forEach(([type, f, q, l, dur, at], i) => wkPuff({ type, f: f * pitch, q, vol: vol * l * (i ? 0.7 + (v * 7 + i * 3) % 5 * 0.15 : 1), dur: dur * rand(0.9, 1.15), at: at * rand(0.8, 1.3), pan }));
+  return kind;
+}
+function wkGear(loud) { // cloth, webbing, and now and then a buckle
+  wkPuff({ type: 'bandpass', f: rand(1700, 2700), q: 0.8, vol: 0.040 * loud * WK.steps, up: 0.05, dur: rand(0.14, 0.22), at: 0.05 }); if (Math.random() < 0.3 * loud) wkPuff({ type: 'bandpass', f: rand(4200, 5600), q: 14, vol: 0.09 * loud * WK.steps, dur: 0.05, at: rand(0.05, 0.12) });
+}
+
+/* ---------- Moving ---------- */
+function walkEase(vx, vz, dt) { // you gather speed and slow down over a few steps' time instead of all at once
+  if (Math.hypot(player.pos.x - wk.x, player.pos.z - wk.z) > 2) { Object.assign(wk, { vx: 0, vz: 0, amp: 0, tired: 0, lagX: 0, lagY: 0, yaw: foot.yaw, pitch: foot.pitch, feet: manorH(player.pos.x, player.pos.z) }); for (const s of soldiers) s.wkX = undefined; } // (a fresh start somewhere else)
+  const going = Math.hypot(vx, vz) > 0.05, k = WK.weight > 0 ? 1 - Math.exp(-dt / (WK.weight * (going ? 0.13 : 0.08))) : 1; wk.vx += (vx - wk.vx) * k; wk.vz += (vz - wk.vz) * k; if (!going && Math.hypot(wk.vx, wk.vz) < 0.08) wk.vx = wk.vz = 0;
+  return [wk.vx, wk.vz];
+}
+function walkSteps(dt, ox, oz) { // after you have moved
+  wk.x = player.pos.x; wk.z = player.pos.z; if (dt > 0) { wk.vx = Math.abs(player.pos.x - ox) < 1e-6 ? 0 : wk.vx; wk.vz = Math.abs(player.pos.z - oz) < 1e-6 ? 0 : wk.vz; } // (a hedge stops you)
+  const v = foot.speedNow, run = v > 4.2, n = Math.floor(wk.ph / Math.PI); foot.bobPh = 0;
+  if (v > 0.4) { wk.ph += dt * v / (0.55 + 0.2 * v) * Math.PI; if (Math.floor(wk.ph / Math.PI) !== n) { const loud = foot.crouch ? 0.35 : run ? 1.25 : 0.8; wkStep(wk.x, wk.z, loud, n % 2 ? 0.12 : -0.12); wkGear(foot.crouch ? 0.4 : run ? 1.3 : 0.6); wk.heard++; } }
+  else wk.ph += (Math.round(wk.ph / Math.PI) * Math.PI - wk.ph) * Math.min(1, 8 * dt);                                                      // both feet back on the ground
+  wk.amp += ((v > 0.4 ? Math.min(1.35, 0.35 + v * 0.17) : 0) - wk.amp) * Math.min(1, 7 * dt);
+  // breath: running tires you, standing or walking lets you recover
+  wk.tired = clamp(wk.tired + dt * (run ? 1 / WK.tiredAfter : -1 / WK.recover), 0, 1);
+  const rate = 0.24 + 0.42 * wk.tired; wk.breath += dt * rate; const inNow = wk.breath % 1 < 0.42;
+  if (inNow !== wk.inhale) { wk.inhale = inNow; const l = WK.breathing * Math.pow(clamp((wk.tired - 0.3) / 0.7, 0, 1), 0.8), d = (inNow ? 0.40 : 0.52) / rate * rand(0.92, 1.05);
+    if (l > 0) { const p = rand(0.95, 1.05); wkPuff({ type: 'bandpass', f: (inNow ? 1500 : 1050) * p, to: (inNow ? 2100 : 620) * p, q: 1.1, vol: l * (inNow ? 0.36 : 0.52), up: d * (inNow ? 0.55 : 0.22), dur: d }); wkPuff({ type: 'bandpass', f: (inNow ? 3300 : 2500) * p, q: 1.5, vol: l * 0.10, up: d * 0.4, dur: d * 0.9 }); } }
+  // other men's boots, if they are near
+  for (const s of soldiers) { if (!s.alive || s.gone) continue; if (s.wkX === undefined) { s.wkX = s.pos.x; s.wkZ = s.pos.z; s.wkD = rand(0, 1); continue; }
+    s.wkD += Math.min(0.5, Math.hypot(s.pos.x - s.wkX, s.pos.z - s.wkZ)); s.wkX = s.pos.x; s.wkZ = s.pos.z; if (s.wkD < 1.2) continue; s.wkD = 0;
+    const dx = s.pos.x - wk.x, dz = s.pos.z - wk.z, d = Math.hypot(dx, dz); if (d < 16) wkStep(s.pos.x, s.pos.z, 0.75 / (1 + d * 0.32), (dx * Math.cos(foot.yaw) - dz * Math.sin(foot.yaw)) / (d + 2)); }
+}
+function walkCamera(dt) { // after the game has placed your eyes and your gun
+  const g = groundY(player.pos.x, player.pos.z), aim = foot.aim; wk.feet = Math.abs(g - wk.feet) > 1.2 ? g : wk.feet + (g - wk.feet) * (1 - Math.exp(-14 * dt)); // small bumps don't jerk your head
+  const head = WK_CALM ? 0 : WK.headMove * wk.amp * (1 - aim * 0.8), up = -Math.cos(wk.ph * 2) * 0.017 * head, side = Math.sin(wk.ph) * 0.014 * head, sigh = Math.sin(wk.breath * 6.283) * (0.0012 + 0.0055 * wk.tired) * (WK_CALM ? 0 : WK.headMove) * (1 - aim * 0.7);
+  camera.position.y += wk.feet - g + up + sigh; camera.position.x += Math.cos(foot.yaw) * side; camera.position.z -= Math.sin(foot.yaw) * side; camera.rotation.z = -side * 0.22;
+  // the gun has weight too: it trails a little behind when you turn, and swings with your steps
+  let dy = foot.yaw - wk.yaw; if (Math.abs(dy) > 1) dy = 0; const k = 1 - Math.exp(-9 * dt); wk.lagX += (clamp(dy / Math.max(dt, 0.004) * 0.012, -0.045, 0.045) - wk.lagX) * k; wk.lagY += (clamp((foot.pitch - wk.pitch) / Math.max(dt, 0.004) * -0.010, -0.03, 0.03) - wk.lagY) * k; wk.yaw = foot.yaw; wk.pitch = foot.pitch;
+  const h = (1 - aim) * WK.gunMove, p = rifleView.position, r = rifleView.rotation, s = Math.sin(wk.ph) * wk.amp, c = -Math.cos(wk.ph * 2) * wk.amp;
+  p.x += h * (wk.lagX * 0.8 + s * 0.010); p.y += h * (wk.lagY * 0.7 + c * 0.007 + sigh * 0.9); r.y += h * (wk.lagX * 1.6 + s * 0.012); r.x += h * (wk.lagY + c * 0.008); r.z += h * (wk.lagX * -1.2 + s * 0.02);
+}
+
+/* =====================================================================
+   REAL LIGHT at Brécourt Manor: a low, slightly warm morning sun, blue light in the shade, a painted sky,
+   haze that glows toward the sun, leaves the sun shines through, and eyes that adjust to sun and shade.
+   The ideas come from studying "Backyard" (github.com/RezAIT00/backyard); the code here is our own.
+   Nothing on this map moves except men, so the shadows of every hedge, tree and bank are worked out ONCE
+   (and again when a model file arrives), not on every frame. Settings are in CONFIG.manor.light.
+   ===================================================================== */
+const ML = CB.light, ML_SUN = V(500, 420, -300).normalize(), mlTouch = matchMedia('(pointer:coarse)').matches;
+const ML_W = 208, ML_H = 144, ML_FAR = 360, ML_MID = V(0, 0, -28); // the patch of land the shadow picture covers, seen from the sun (metres)
+const mlC = c => new THREE.Color(c[0], c[1], c[2]);
+const mlU = { // shared by every material
+  mlOn: { value: 0 }, mlTex: { value: null }, mlSoft: { value: null }, mlM: { value: new THREE.Matrix4() }, mlDir: { value: ML_SUN }, mlTime: { value: 0 }, mlExp: { value: 1 }, mlTaps: { value: 8 },
+  mlSunC: { value: mlC(ML.sunColor).multiplyScalar(ML.sun) }, mlSkyC: { value: mlC(ML.skyColor).multiplyScalar(ML.sky) }, mlHazeD: { value: ML.haze }, mlLeaf: { value: ML.leafGlow },
+  mlWind: { value: NT.live ? NT.wind : 0 }, mlFeet: { value: V(0, -99, 0) }, mlGrain: { value: null },                                                   // (for manor_nature.js)
+};
+const ML_TONE = `
+  vec3 mlHaze(vec3 d, vec3 s) { float k = max(dot(d, s), 0.); return mix(vec3(.42, .54, .70), vec3(1.10, .92, .68), .6 * pow(k, 6.)); }
+  vec3 mlTone(vec3 c) { c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14); return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }`;
+const mlHead = `
+  uniform float mlOn, mlTime, mlExp, mlHazeD, mlLeaf; uniform float mlWind, mlMuck; uniform int mlTaps; uniform sampler2D mlTex, mlSoft, mlGrain; uniform mat4 mlM; uniform vec3 mlDir, mlSunC, mlSkyC; varying vec3 vMlP, vMlN;
+  ${ML_TONE}${ntGust}
+  vec4 mlPack(float v) { vec4 r = vec4(fract(v * vec3(16777216., 65536., 256.)), v); r.yzw -= r.xyz * (1. / 256.); return r * (256. / 255.); }
+  float mlRead(vec2 u) { return dot(texture2D(mlTex, u), (255. / 256.) / vec4(16777216., 65536., 256., 1.)); }
+  float mlHash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float mlShade(vec3 p, vec3 n, float leaf) { // 1 = in the sun, 0 = in the shade
+    if (leaf < .02 && dot(n, mlDir) < 0.) return 0.; // faces away from the sun
+    vec3 u = (mlM * vec4(p + n * mix(.08, .25, leaf), 1.)).xyz * .5 + .5; vec2 m = 1. / vec2(${ML_W}., ${ML_H}.);
+    vec2 e = min(u.xy, 1. - u.xy); float edge = smoothstep(0., .03, min(e.x, e.y)); if (edge <= 0. || u.z > 1.) return 1.;
+    float z = u.z - mix(.10, .45, leaf) / ${ML_FAR}., gap = 0., hits = 0.;                                                  // how far up the thing is that throws the shade
+    for (int i = 0; i < 3; i++) { float a = float(i) * 2.094 + p.x, d = z - mlRead(u.xy + vec2(cos(a), sin(a)) * .28 * m); if (d > 0.) { gap += d; hits += 1.; } }
+    if (hits < .5) return 1.; if (hits > 2.5 && gap * 120. < 2.) return 1. - edge;                                 // clearly in the sun, or clearly in the shade: no need to look closer
+    gap *= ${ML_FAR}. / 3.;
+    u.xy += vec2(sin(mlTime * 1.3 + p.x * .5) + .5 * sin(mlTime * 2.9 + p.z), .6 * sin(mlTime * 1.7 + p.z * .6)) * min(gap, 9.) * .005 * m;   // high leaves stir in the wind
+    vec2 r = m * clamp(.035 + gap * .014, .035, .28);                                                           // shade from high up has softer edges
+    float spin = 6.283 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), lit = 0.; 
+    for (int i = 0; i < 8; i++) { if (i >= mlTaps) break; float a = spin + float(i) * 2.4; lit += step(z, mlRead(u.xy + vec2(cos(a), sin(a)) * r * sqrt((float(i) + .5) / float(mlTaps)))); }
+    return mix(1., lit / float(mlTaps), edge);
+  }`;
+const mlFluff = `
+    #if defined(USE_MAP) && !defined(ALPHATEST)
+      if (leaf > .05) { // the simple far-away hedges and trees: clumps of leaves instead of a stretched picture
+        vec3 plain = pow(max(texture2D(map, vUv, 5.).rgb * diffuse, 0.), vec3(1.));
+        #ifdef USE_COLOR
+          plain *= vColor;
+        #endif
+        vec3 w = abs(n); vec2 q = w.y > max(w.x, w.z) ? vMlP.xz : w.x > w.z ? vMlP.zy : vMlP.xy; float c1 = clamp(texture2D(mlGrain, q * .16).r * 2.2 - 1.1, 0., 1.), c2 = clamp(texture2D(mlGrain, q * .55 + .3).r * 2.2 - 1.1, 0., 1.), k = c1 * .6 + c2 * .4;
+        a = mix(a, plain * (.45 + 1.1 * k), leaf * .9 * step(length(plain) * .3, length(a) + .3)); n = normalize(n + leaf * 1.5 * vec3(c1 - .5, k - .5, c2 - .5));
+      }
+    #endif`;
+const mlEnd = ground => `
+  if (mlOn > 2.5) gl_FragColor = mlPack(clamp((vMlP.y + 4.) / 32., 0., .9999));                                   // (working out the shade under things)
+  else if (mlOn > 1.5) gl_FragColor = mlPack(clamp(gl_FragCoord.z, 0., .9999));                                  // (working out the sun's shadows)
+  else if (mlOn > .5) {
+    vec3 a = diffuseColor.rgb, n = normalize(vMlN), eye = cameraPosition - vMlP; float dist = length(eye); eye /= max(dist, .001);
+    float leaf = ${ground ? '(1. - dd)' : 'smoothstep(.015, .08, a.g - max(a.r, a.b))'};
+    ${ground ? 'a *= mix(1., .74 + .36 * big + .22 * g, leaf);' + ntGround : mlFluff + ntEarth + '/*WALLS*/'}
+    a = mix(a, vec3(dot(a, vec3(.35, .5, .15))) * vec3(1.00, 1.00, .66), leaf * ${ground ? '.40' : '.34'}); a = pow(max(a, 0.), vec3(2.2)) * ${ground ? '.66' : 'mix(1., .72, leaf)'};      // June greens: less neon, more straw
+    float nl = dot(n, mlDir), sh = mlShade(vMlP, n, ${ground ? '0.' : 'leaf'}), toSun = max(dot(-eye, mlDir), 0.);
+    float front = max(nl, 0.), through = ${ground ? '.25 * leaf * pow(toSun, 3.)' : 'leaf * (.35 * max(-nl, 0.) + .22 + .9 * pow(toSun, 4.))'};
+    vec3 light = mlSunC * sh * (mix(front, front * .7 + .12, leaf) + through * mlLeaf * vec3(1.05, 1.1, .45));  // sun on it, and sun coming through it
+    float low = texture2D(mlSoft, (vMlP.xz + vec2(110., 140.)) / 220.).r * (1. - smoothstep(.3, 3.4, vMlP.y - ${ground ? 'vMlP.y' : '0.'}));  // dim close under hedges and trees
+    light += (mix(vec3(.30, .30, .17) * .55, mlSkyC, n.y * .5 + .5) + mlSunC * .05) * (1. - ML_LOW * low);
+    vec3 c = a * light + pow(max(reflectedLight.directDiffuse + totalEmissiveRadiance, 0.), vec3(2.2)) * 2.;      // (fires, flashes and glowing things on top)
+    c = mix(mlHaze(-eye, mlDir), c * mlExp, exp(-pow(dist * mlHazeD, 1.5)));
+    gl_FragColor = vec4(mlTone(c), diffuseColor.a);
+  }`.replace('ML_LOW', ML.underThings.toFixed(2));
+function mlPatch(sh, ground, mat) {
+  for (const k in mlU) sh.uniforms[k] = mlU[k]; const piece = mat && NT.live ? mat.userData.piece : ''; if (!mlU.mlGrain.value) { mlU.mlGrain.value = mgTex(50); mlU.mlGrain.value.anisotropy = 1; }
+  sh.uniforms.mlSway = { value: NT_LEAFY[piece] || 0 }; sh.uniforms.mlMuck = { value: NT_EARTH[piece] || 0 };
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMlP, vMlN;' + ntSwayHead).replace('#include <project_vertex>', `#include <project_vertex>
+    vec4 mlP = vec4(transformed, 1.);
+    #ifdef USE_INSTANCING
+      mlP = instanceMatrix * mlP;
+    #endif
+    vMlP = (modelMatrix * mlP).xyz; vMlN = inverseTransformDirection(transformedNormal, viewMatrix);${ntSway}`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + mlHead).replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + mlEnd(ground));
+}
+if (ML.on) THREE.MeshLambertMaterial.prototype.onBeforeCompile = function (sh) { mlPatch(sh, false, this); };
+
+/* ---------- The sky: clouds are drawn once into a picture ---------- */
+let mlSky = null, mlGlare = null;
+function mlMakeSky() {
+  const rt = new THREE.WebGLRenderTarget(mlTouch ? 1024 : 2048, mlTouch ? 512 : 1024, { depthBuffer: false }); rt.texture.wrapS = THREE.RepeatWrapping;
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { much: { value: ML.clouds }, s: { value: ML_SUN } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `
+    varying vec2 u; uniform float much; uniform vec3 s;
+    float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+    float fb(vec2 p) { float a = .5, v = 0.; for (int i = 0; i < 6; i++) { v += a * n(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.; a *= .5; } return v; }
+    float cl(vec2 q) { return smoothstep(1. - much, 1.35 - much, fb(q + .6 * fb(q * .7)) + .25 * fb(q * .35 + 3.)); }
+    void main() { float a = (u.x - .5) * 6.28318, y = u.y; vec3 d = normalize(vec3(sin(a) * sqrt(1. - y * y), y, cos(a) * sqrt(1. - y * y))); vec2 q = d.xz / (d.y + .16) * 1.25;
+      float c = cl(q), t = cl(q + s.xz * .12); gl_FragColor = vec4(c * smoothstep(.0, .10, d.y), clamp(1. - .75 * t * c, 0., 1.), 0., 1.); }` }));
+  quad.frustumCulled = false; const sc = new THREE.Scene(); sc.add(quad); renderer.setRenderTarget(rt); renderer.render(sc, camera); renderer.setRenderTarget(null);
+  mlSky = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { cl: { value: rt.texture }, s: { value: ML_SUN }, e: mlU.mlExp, t: mlU.mlTime }, vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `
+    varying vec3 d; uniform sampler2D cl; uniform vec3 s; uniform float e, t; ${ML_TONE}
+    void main() { vec3 v = normalize(d); float y = max(v.y, 0.), k = max(dot(v, s), 0.); vec3 hz = mlHaze(v, s);
+      vec3 c = mix(hz, vec3(.13, .29, .62), 1. - exp(-y * 3.2)) + vec3(1.3, 1.05, .7) * (.22 * pow(k, 24.) + .8 * pow(k, 260.));
+      vec4 q = texture2DLodEXT(cl, vec2(atan(v.x, v.z) / 6.28318 + .5 + t * .00012, y), 0.); vec3 w = mix(vec3(.50, .56, .66), vec3(1.02, .98, .92), q.g) * (1. + .5 * pow(k, 6.));
+      c = mix(c, mix(hz, w, smoothstep(.02, .30, y)), q.r * .85) + vec3(30., 26., 20.) * smoothstep(.99985, .99995, k);
+      gl_FragColor = vec4(mlTone(c * mix(1., e, .7)), 1.); }`.replace('texture2DLodEXT(cl, vec2(', 'texture2D(cl, vec2(').replace(', y), 0.)', ', y))') }));
+  mlSky.frustumCulled = false; mlSky.renderOrder = -10; mlSky.userData.painted = true; manorGroup.add(mlSky);
+  mlGlare = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#ffe2b0', fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0, blending: THREE.AdditiveBlending })); mlGlare.renderOrder = 5; manorGroup.add(mlGlare);
+}
+
+/* ---------- Working out the shadows ---------- */
+const mlCam = new THREE.OrthographicCamera(-ML_W / 2, ML_W / 2, ML_H / 2, -ML_H / 2, 0, ML_FAR), mlTop = new THREE.OrthographicCamera(-110, 110, 110, -110, 0, 200);
+mlCam.position.copy(ML_MID).addScaledVector(ML_SUN, ML_FAR / 2); mlCam.lookAt(ML_MID); mlCam.updateMatrixWorld(); mlU.mlM.value.multiplyMatrices(mlCam.projectionMatrix, mlCam.matrixWorldInverse);
+mlTop.position.set(0, 100, -30); mlTop.up.set(0, 0, -1); mlTop.lookAt(0, 0, -30); mlTop.updateMatrixWorld();
+let mlRT = null, mlLow = null, mlGround = null, mlKey = '', mlWait = 0; const ML_LW = 416, ML_LH = 288, ML_T = 256;
+const mlOurs = L => { if (L.ours === undefined) { let o = (L.near[0] || L.far[0] || {}).parent; while (o && o !== manorGroup) o = o.parent; L.ours = !!o; } return L.ours; }; // does this patch of scenery belong to Brécourt Manor?
+function mlBake() {
+  if (!mlRT) { const w = Math.min(ML.shadowDetail, renderer.capabilities.maxTextureSize) >> (mlTouch ? 1 : 0); mlRT = new THREE.WebGLRenderTarget(w, Math.round(w * ML_H / ML_W), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); mlU.mlTex.value = mlRT.texture; }
+  if (!mlGround) { // the lie of the land, only for throwing shadows
+    const g = new THREE.PlaneGeometry(MG.nx - 1, MG.nz - 1, MG.nx - 1, MG.nz - 1).rotateX(-Math.PI / 2).translate(MG.x0 + (MG.nx - 1) / 2, 0, MG.z0 + (MG.nz - 1) / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, manorH(p.getX(i), p.getZ(i)) - 0.03); mlGround = new THREE.Mesh(g, lambert('#808080')); mlGround.userData.painted = true; mlGround.visible = false; mlGround.frustumCulled = false; manorGroup.add(mlGround);
+  }
+  const hid = [], hide = o => { if (o.visible) { o.visible = false; hid.push(o); } }, bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  for (const o of scene.children) if (!o.isLight && o !== manorGroup) hide(o);
+  manorGroup.traverse(o => { if (o === MG.group || o.isSprite || (o.isMesh && (Array.isArray(o.material) || o.material.type !== 'MeshLambertMaterial' || o.material.transparent))) hide(o); });
+  const ours = dressLods.filter(mlOurs); // (the other levels' hedges stay hidden)
+  const lod = on => { for (const L of ours) { const far = L.far.length > 0; for (const m of L.near) m.visible = on || !far; for (const m of L.far) m.visible = !on; } };
+  const shoot = (rt, cam, mode, clear) => { mlU.mlOn.value = mode; renderer.setClearColor(clear, clear ? 1 : 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); };
+  const read = (w, h, cam, mode, clear) => { const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }), b = new Uint8Array(w * h * 4), out = new Float32Array(w * h); shoot(rt, cam, mode, clear); renderer.readRenderTargetPixels(rt, 0, 0, w, h, b); rt.dispose(); for (let i = 0; i < out.length; i++) out[i] = (b[i * 4 + 3] + b[i * 4 + 2] / 256 + b[i * 4 + 1] / 65536) / 256; return out; };
+  scene.background = null; mlGround.visible = true; dressTick = 1e9; // (no near/far swapping while the shadows are drawn)
+  mlU.mlTex.value = null; lod(true); shoot(mlRT, mlCam, 2, 0xffffff); mlU.mlTex.value = mlRT.texture; // (a picture can't be read while it is being drawn)
+  lod(false); mlLow = read(ML_LW, ML_LH, mlCam, 2, 0xffffff);                    // a small copy the game itself can ask: is this spot in the sun?
+  mlGround.visible = false; const top = read(ML_T, ML_T, mlTop, 3, 0x000000);     // seen from straight above: what stands over each spot of ground
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); scene.background = bg; for (const o of hid) o.visible = true; for (const L of ours) L.on = null; dressTick = 0;
+  let a = new Float32Array(ML_T * ML_T); const s = 220 / ML_T; // (row 0 of the picture is the south edge)
+  for (let j = 0; j < ML_T; j++) for (let i = 0; i < ML_T; i++) { const v = top[(ML_T - 1 - j) * ML_T + i]; if (v > 0 && v * 32 - 4 - manorH(-110 + (i + 0.5) * s, -140 + (j + 0.5) * s) > 0.3) a[j * ML_T + i] = 1; }
+  for (let k = 0; k < 4; k++) { const b = new Float32Array(a.length), d = k % 2 ? ML_T : 1; for (let i = 2 * d; i < a.length - 2 * d; i++) b[i] = (a[i - 2 * d] + a[i - d] * 2 + a[i] * 2 + a[i + d] * 2 + a[i + 2 * d]) / 8; a = b; } // softened
+  const px = new Uint8Array(ML_T * ML_T * 4); for (let i = 0; i < a.length; i++) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = a[i] * 255; px[i * 4 + 3] = 255; }
+  if (mlU.mlSoft.value) mlU.mlSoft.value.dispose(); const t = new THREE.DataTexture(px, ML_T, ML_T, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; mlU.mlSoft.value = t;
+}
+const mlP = V();
+function mlLit(x, y, z) { // is this spot in the sun? (1 yes, 0 no)
+  if (!mlLow) return 1; mlP.set(x, y, z).applyMatrix4(mlU.mlM.value); const i = Math.floor((mlP.x * 0.5 + 0.5) * ML_LW), j = Math.floor((mlP.y * 0.5 + 0.5) * ML_LH);
+  return i < 0 || j < 0 || i >= ML_LW || j >= ML_LH || mlP.z * 0.5 + 0.5 < mlLow[j * ML_LW + i] + 0.5 / ML_FAR ? 1 : 0;
+}
+
+/* ---------- Long shadows of men (they move, so each is a soft man-shaped picture laid on the ground) ---------- */
+const mlMen = (() => {
+  const cv = document.createElement('canvas'); cv.width = 24; cv.height = 48; const c = cv.getContext('2d'); c.scale(24 / 64, 48 / 128); c.fillStyle = '#000'; // (a tiny picture, so stretching it makes the edges soft)
+  const e = (x, y, w, h) => { c.beginPath(); c.ellipse(x, y, w, h, 0, 0, 7); c.fill(); };
+  e(32, 15, 9, 9); e(32, 45, 15, 22); e(25, 88, 6.5, 32); e(39, 88, 6.5, 32); c.fillRect(12, 40, 40, 5);                                               // helmet, body, legs, rifle
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, opacity: 0.62, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 41);
+  m.frustumCulled = false; m.renderOrder = 1; m.userData.painted = true; m.visible = false; manorGroup.add(m); return m;
+})();
+function mlMenShadows() {
+  let n = 0; const yaw = Math.atan2(ML_SUN.x, ML_SUN.z), len = Math.hypot(ML_SUN.x, ML_SUN.z) / ML_SUN.y; // (the picture's head end points away from the sun)
+  const put = (x, z, tall) => { if (n > 40 || !mlLit(x, manorH(x, z) + 0.5, z)) return; const L = tall * len, mx = x - Math.sin(yaw) * L / 2, mz = z - Math.cos(yaw) * L / 2; shQ.setFromAxisAngle(shUp, yaw).premultiply(shT.setFromUnitVectors(shUp, manorN(mx, mz, shN))); shP.set(x, manorH(x, z) + 0.05, z); shS.set(0.95, 1, L); shM.compose(shP, shQ, shS); mlMen.setMatrixAt(n++, shM); };
+  for (const s of soldiers) if (s.alive && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.crouch ? 1.1 : 1.8);
+  if (phase === 'foot') put(player.pos.x, player.pos.z, Math.max(0.6, foot.eye + 0.1)); // you have one too
+  mlMen.visible = n > 0; mlMen.count = n; mlMen.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- Every frame ---------- */
+const mlF = V(); let mlSee = 0;
+function updateManorLight(dt) {
+  const on = ML.on && mapMode === 'manor' && !!MG.group; document.body.classList.toggle('sunlit', on);
+  if (!on) { if (mlU.mlOn.value) { mlU.mlOn.value = 0; for (const L of dressLods) L.on = null; dressTick = 0; } return; }
+  if (!mlSky) mlMakeSky();
+  const key = [dressJobs.filter(j => j.done).length, Object.keys(modelReady).length, dressLods.length].join();
+  if (key !== mlKey && (!mlKey || (mlWait += dt) > 0.4)) { mlBake(); mlKey = key; mlWait = 0; } // (models that arrive later get their shadows too)
+  for (const L of dressLods) if (!mlOurs(L)) for (const m of [...L.near, ...L.far]) m.visible = false; // (the near/far swapping can switch other levels' hedges back on)
+  mlU.mlOn.value = 1; mlU.mlTime.value += dt; mlU.mlFeet.value.set(player.pos.x, 0, player.pos.z); mlU.mlTaps.value = quality.level === 'high' ? 8 : quality.level === 'medium' ? 6 : 4;
+  mlSky.position.copy(camera.position); mlGlare.position.copy(camera.position).addScaledVector(ML_SUN, 100);
+  // eyes: open up in the shade, and for a moment too bright when you step back into the sun
+  const e = camera.position; camera.getWorldDirection(mlF); let lit = 2 * mlLit(e.x, e.y, e.z); for (const d of [2, 5, 9, 14]) lit += mlLit(e.x + mlF.x * d, manorH(e.x + mlF.x * d, e.z + mlF.z * d) + 0.4, e.z + mlF.z * d);
+  const sunward = Math.max(0, mlF.dot(ML_SUN)), want = ML.brightness * (1 + ML.eyes * (1 - lit / 6)) * (1 - 0.14 * sunward * sunward), x = mlU.mlExp;
+  x.value += (want - x.value) * (1 - Math.exp(-dt / (want > x.value ? 1.3 : 0.55)));
+  mlSee += (mlLit(e.x, e.y, e.z) - mlSee) * (1 - Math.exp(-dt / 0.12)); mlGlare.material.opacity = ML.glare * mlSee * Math.pow(sunward, 3); mlGlare.scale.setScalar(150);
+  mlMenShadows();
 }
 
 function buildManor() {
@@ -5234,7 +5602,7 @@ function buildManor() {
     .trench(MANOR_DITCH).trench(MANOR_TRENCH).trench(MANOR_CRAWL); for (const [x, z] of MANOR_HOLES) rk.hole(x, z); rk.done();
   manorCraters(); manorGround(G); // craters only where the hedges and banks aren't
   // sandbags in front of the far machine guns, and round each big gun
-  const bag = (x, z, a) => { for (const y of [0.2, 0.58]) parts.push([tf(new THREE.BoxGeometry(0.85, 0.38, 0.5), x, y, z, 0, a, 0), pick(['#7a6e52', '#867a5c'])]); };
+  const bag = (x, z, a) => { for (const y of [0.2, 0.58]) parts.push([tf(ntBag(), x, y, z, 0, a, 0), pick(['#7a6e52', '#867a5c'])]); };
   for (const [x, z] of MANOR_MGS) { for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI, bx = x + Math.cos(a) * 1.9, bz = z + Math.sin(a) * 1.9; bag(bx, bz, Math.PI / 2 - a); gridRect(bx, bz, 0.3, 0.3, 2); } }
   manorGuns.forEach((g, i) => {
     for (let k = 0; k <= 9; k++) { const a = Math.PI + k / 9 * Math.PI, bx = g.x + Math.cos(a) * 3.6, bz = g.z + Math.sin(a) * 3.6; bag(bx, bz, Math.PI / 2 - a); gridRect(bx, bz, 0.3, 0.3, 2); }
@@ -5257,7 +5625,7 @@ function buildManor() {
   house(-30, -122, 26, 8, 10, '#a39a84'); house(-54, -114, 9, 5, 18, '#8f8772'); house(-4, -118, 10, 5, 9, '#948b76'); house(96, 0, 14, 5, 10, '#948b76'); house(-104, 20, 12, 6, 10, '#a39a84');
   for (let k = 0; k < 60; k++) { const a = rand(0, 6.28), r = rand(95, 260), x = Math.cos(a) * r, z = Math.sin(a) * r - 25; if (Math.abs(x + 30) < 32 && z < -100 && z > -135) continue; const h = rand(6, 13), pop = k % 3 === 0; treeSpots.push(spot('trunk', x, h * 0.5 / 2, z, k, 0.28, h * 0.5, 0.28), spot('crown', x, h * 0.72, z, k, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), ...(h > 9 ? [spot('crown', x + 1.5, h * 0.72 - 1.6, z - 1, k + 2, 2, 1.7, 2)] : [])); treeParts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.5, 5), x, h * 0.25, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.72, z, 0, k, 0, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), pick(['#33481f', '#3d5426', '#2e411d'])]); }
   for (let k = -70; k <= 70; k += 11) for (const [x, z] of [[k, 45], [k + 4, -99], [-73, k * 0.95 - 27], [73, k * 0.95 - 27]]) { const h = rand(7, 11); treeSpots.push(spot('trunk', x, h * 0.7 / 2, z, k, 0.28, h * 0.7, 0.28), spot('crown', x, h * 0.85, z, k, 2.8, 2.7, 2.8), ...(h > 9 ? [spot('crown', x + 1.5, h * 0.85 - 1.6, z - 1, k + 2, 2, 1.7, 2)] : [])); treeParts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.7, 5), x, h * 0.35, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.85, z, 0, k, 0, 2.8, 2.7, 2.8), '#33481f']); }
-  G.add(new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));
+  G.add(NT.live ? ntBuildings(mergeColored(parts)) : new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));
   const treeMesh = new THREE.Mesh(liftGeo(mergeColored(treeParts)), tColorMat); G.add(treeMesh); dress(treeMesh, 'hedgerow', treeSpots, { cell: 50, vary: 0.16 });
   Object.assign(GRID, keepGrid);
 }
@@ -5273,6 +5641,7 @@ function enterManor() {
   Object.assign(GRID, MANOR_GRID);
   scene.background.set('#a9b6bf'); scene.fog.color.set('#a9b6bf'); scene.fog.density = 0.0034;
   hemi.color.set('#ccd6dc'); hemi.groundColor.set('#5e6244'); hemi.intensity = 0.85; moonLight.color.set('#fff0d4'); moonLight.intensity = 0.75; moonLight.position.set(500, 420, -300);
+  if (ML.on) { hemi.intensity = moonLight.intensity = 0; scene.background.set('#a9bccb'); scene.fog.color.set('#a9bccb'); } // (the sun and sky are worked out in manor.light instead)
 }
 function leaveManor() {
   if (mapMode !== 'manor') return;
@@ -5829,7 +6198,7 @@ let polishT = 0;
 function updatePolish(dt) { // called once a frame, just before drawing
   updateManorGround(); if (mapMode === 'normandy' && GK_NORM) GK_NORM.update(); if (mapMode === 'beach' && GK_OMAHA) GK_OMAHA.update(); if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
   if (phase === 'foot' || phase === 'footDead' || (phase === 'film' && film.back === 'foot')) plane.visible = false; // (your C-47 is long gone)
-  updateFarSoldiers(); updateShadows();
+  updateFarSoldiers(); updateShadows(); updateManorLight(dt);
 }
 
 
