@@ -98,6 +98,7 @@ body.film #film{display:block;pointer-events:auto}
 @keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
 @media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
 body.film #hud,body.film #hurt{visibility:hidden}
+body.quiet #ammo,body.quiet #fbFire,body.quiet #fbAim,body.quiet #fbReload,body.quiet #fbNade,body.quiet #fbSwap{display:none!important}
 .diff{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
 .diff button{font:500 16px Oswald,sans-serif;min-height:44px;padding:6px 18px;border-radius:6px;border:2px solid var(--paper);background:transparent;color:var(--paper);cursor:pointer}
 .diff button[aria-pressed=true]{background:var(--paper);color:#1d2215}
@@ -1052,6 +1053,15 @@ const CONFIG = {
       craters: 34,           // shell craters (crouch in one and most shots miss you)
       tufts: 200,            // dead grass round your feet
     },
+    ending: {                // the morning of 2 May: a quiet walk down through the building after the flag (your medal is already decided)
+      on: true,              // false = the part ends on the roof, as before
+      prisoners: 10,         // Germans who come up from the cellar
+      gap: 2.6,              // seconds between them
+      sun: 2.7, sky: 0.62, brightness: 0.88, // the light that morning
+      sunSide: -112,         // where the sun stands: 0 = behind the Reichstag, -90 = right, 180 = behind you
+      rooms: 3.3,            // how much brighter it is indoors
+      lamp: 1.1,             // the lamp by the cellar door
+    },
     scoring: { mg: 1500, door: 1000, floor: 1000, roof: 2000, flag: 5000 },
     medals: { gold: 4 * 60, silver: 6 * 60 }, // gold needs this time or better AND no deaths
   },
@@ -1506,7 +1516,7 @@ function updateWar(dt) { // how loud the battle is depends on where you are; sil
   for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
   if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
 }
-const warLevel = () => 0.5;
+const warLevel = () => phase !== 'menu' && foot.stage === 'may' ? 0 : 0.5;
 /* ---------- Recorded guns ----------
    gun_rifle: "An M1 Garand being shot once in the woods" by serøutōnin//deprivəd (CC0). Every other gun is cut from it, at its own pitch and length.
    gun_bolt: Thompson bolt by American Sub Gunner, from smill.and.welson (CC BY 4.0). tank_*: from "Tiger II audio test" by newciv1 (CC BY-NC 3.0).
@@ -2133,7 +2143,7 @@ const ML_SKY = `
     return c + disc * smoothstep(.9994, .9997, k) * (1. - .6 * q.r); }`;
 let mlPlace = null, mlH = () => 0; const mlBg = new THREE.Color(), mlHidden = [];
 const shT = new THREE.Quaternion(), shN = V(), mlN = (x, z, out) => out.set(0, 1, 0);
-const mlWhere = () => mapMode === 'city' && beOn ? ML_PLACES.seelow : mapMode === 'push' && bcOn ? (bcNight ? ML_PLACES.bridge : ML_PLACES.push) : mapMode === 'house' && rkOn ? (bcNight ? ML_PLACES.roof : ML_PLACES.square) : null;
+const mlWhere = () => mapMode === 'city' && beOn ? ML_PLACES.seelow : mapMode === 'push' && bcOn ? (bcNight ? ML_PLACES.bridge : ML_PLACES.push) : mapMode === 'house' && rkOn ? (mayOn() && !bcNight ? ML_PLACES.may : bcNight ? ML_PLACES.roof : ML_PLACES.square) : null;
 function mlGo(p) { // the light moves to another place: another sun or moon, another sky
   const s = p.set, h = (s.sunHeight || 0) * Math.PI / 180, a = (s.sunSide || 0) * Math.PI / 180; mlPlace = p; mlH = groundY; mlKey = ''; mlWait = 0;
   ML_SUN.set(-Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h)); if (p.dir) ML_SUN.copy(p.dir()); ML_MID.set(...p.mid); mlMen.material.opacity = s.men || 0.62; mlU.mlFlC.value.set(0); mlU.mlFlR.value = 0;
@@ -2683,8 +2693,8 @@ const rkWater = () => bcMat('rkwater', `{ a = vec3(.10, .095, .075); }`, `
 const rkBronze = () => bcMat('rkbronze', `
     { vec3 p = vBcO; float g1 = texture2D(mlGrain, vec2(p.x + p.z, p.y) * .5).r, g2 = texture2D(mlGrain, vec2(p.x - p.z, p.y) * 1.7).r; if (p.y > 1.21) { a = mix(vec3(.15, .13, .10), vec3(.27, .40, .34), smoothstep(.66, .80, g1 * .6 + g2 * .4)) * (.7 + .5 * g2); a = mix(a, vec3(.09), .5 * smoothstep(.74, .84, g1)); } else a = vec3(.46, .42, .35) * (.5 + .7 * g2) * (.7 + .4 * g1); }`, `
     c += (mlSunC * sh * .35 + mlFlC * .10) * pow(max(dot(reflect(-eye, n), mlDir), 0.), 16.) + mlHaze(reflect(-eye, n), mlDir) * .10;`, { local: true, set: { color: '#ffffff', vertexColors: true } });
-const rkFlagMat = () => bcMat('rkflag', `{ if (dot(n, eye) < 0.) n = -n; float g = texture2D(mlGrain, vMlP.xy * 2.).r; a = vec3(.66, .045, .04) * (.75 + .35 * g); leaf = .0; }`, `
-    c += vec3(.55, .02, .015) * (mlSkyC * .5 + mlHzB * .35);`, { set: { color: '#b3171b', side: THREE.DoubleSide } }); // (the fires behind it shine through the cloth)
+const rkFlagMat = () => bcMat('rkflag', `{ if (dot(n, eye) < 0.) n = -n; float g = texture2D(mlGrain, vMlP.xy * 2.).r; a = mix(vec3(.40, .018, .018), vec3(.66, .045, .04), mlNight) * (.75 + .35 * g); leaf = .0; }`, `
+    c += vec3(.55, .02, .015) * (mlSkyC * .5 + mlHzB * .35) * mix(.12, 1., mlNight);`, { set: { color: '#b3171b', side: THREE.DoubleSide } }); // (the fires behind it shine through the cloth)
 const rkCityMat = () => bcMat('rkcity', `
     float rkF = 0.;    { vec3 w = abs(n), p = vMlP; if (w.y > .6) a = vec3(.20, .18, .16); else { vec2 q = vec2(w.x > w.z ? p.z : p.x, p.y), c = vec2(q.x / 3.2, q.y / 3.7), g = abs(fract(c) - .5); float t1 = texture2D(mlGrain, q * .06).r, h = mlHash(vec3(floor(c), floor((p.x + p.z) * .02))); a = mix(vec3(.44, .38, .31), vec3(.36, .24, .19), step(.5, mlHash(vec3(floor(p.x / 26.), floor(p.z / 26.), 1.)))) * (.4 + .8 * t1);
         float win = step(g.x, .20) * step(g.y, .30); a = mix(a, vec3(.03), win); a *= 1. - .6 * step(.4, h) * smoothstep(.34, .2, g.x) * smoothstep(.0, .5, fract(c.y) - .5) * (1. - win); rkF = win * step(.80, h) * (.6 + .4 * sin(mlTime * (5. + h * 9.) + h * 40.)); } }`, `
@@ -2815,7 +2825,7 @@ function rkMakeBeams() {
 function rkLight(dt) { // before the shadows and the picture
   const u = mlU, s = mlPlace.set, e = camera.position, inn = Math.abs(e.x) < 19 && e.z < -1 && e.z > -23 && e.y < RK_ROOF - 0.3, lv = inn ? clamp(Math.floor((e.y + 0.1) / FLOOR_H), 0, 2) : -1, up = !inn && e.y > RK_ROOF && Math.abs(e.x) < 21 && e.z < 1; rkT += dt;
   u.shRoom.value = rkPlan; u.shOn.value = rkPlan && e.z < 60 ? 1 : 0; u.shB.value.set(-19.04, 19.04, -23.04, -0.98); u.shP.value.set(-20, -24, 40, 24); u.shY.value = RK_ROOF - 0.08; u.mlDull.value = RS.dull; u.mlGrime.value = RS.dull; u.mlNight.value = bcNight ? 1 : 0.12;
-  u.mlHzD.value.copy(bcNight ? RK_GLOW : ML_SUN); u.mlHzD.value.y = 0; u.mlHzD.value.normalize(); if (!bcNight) s.brightness = RS.brightness * (inn ? RS.rooms : 1);
+  u.mlHzD.value.copy(bcNight ? RK_GLOW : ML_SUN); u.mlHzD.value.y = 0; u.mlHzD.value.normalize(); if (!bcNight) { const E = mlPlace === ML_PLACES.may ? RE : RS; s.brightness = E.brightness * (inn ? E.rooms : 1); };
   for (const m of rkFloors) m.visible = true; for (const [m] of rkParts) m.visible = true; rkSee = [lv, up]; // (all there while the shadows are worked out)
   if (rkBeams) rkBeams.forEach((m, f) => { m.visible = inn && f === lv && !bcNight && RS.beams > 0; });
   for (const l of fireLights) if (l.intensity) l.intensity *= Math.abs(l.position.y - e.y) > 3.2 && (inn || up) ? 0 : up ? 0.65 : inn ? 0.6 : 1; // (no glow through the floors)
@@ -2826,6 +2836,131 @@ function rkAfter() { // after the shadows have been drawn
   if (mlKey !== rkKey) { rkKey = mlKey; rkMakeBeams(); }
   const [lv, up] = rkSee, out = lv < 0 && !up; rkFloors.forEach((m, f) => { m.visible = f === 3 ? up : up ? false : out ? camera.position.z < 40 : f === lv; }); for (const [m, f] of rkParts) m.visible = up ? f === 2 || f === 3 : out || Math.abs(f - lv) < 2;
   if (--rkOrderT < 0) { rkOrderT = 15; for (const o of GK_KP.group.children) o.renderOrder = o.isInstancedMesh ? 0.96 : 0.94; for (const L of dressLods) if (mlOurs(L)) { L.near.forEach(snFar); L.far.forEach(snFar); } for (const o of houseGroup.children) if (o.isMesh && !o.material.transparent) { snFar(o); if (o.geometry.boundingSphere && o.geometry.boundingSphere.radius > 150) o.renderOrder = 0.95; if (o.userData.first) o.renderOrder = 0; /* (the columns hide a lot of wall) */ } }
+}
+/* =====================================================================
+   2 MAY 1945: a short, quiet scene after the flag (Part 3). No shooting. The medal is decided and saved before it begins.
+   The roof in the morning, down through the halls, the last Germans coming up from the cellar, and out into the sun.
+   Settings: CONFIG.house.ending
+   ===================================================================== */
+const RE = CONFIG.house.ending, mayOn = () => foot.stage === 'may';
+if (rkOn) ML_PLACES.may = { ...ML_PLACES.square, ground: null, set: { sun: RE.sun, sunColor: [1.0, 0.80, 0.57], sky: RE.sky, skyColor: [0.70, 0.84, 1.05], haze: 0.0046, clouds: 0.46, brightness: RE.brightness, glare: 0.16, eyes: 0.35, men: 0.5, sunHeight: 27, sunSide: RE.sunSide },
+  haze: [[0.34, 0.355, 0.38], [0.92, 0.66, 0.41]], zenith: [0.17, 0.25, 0.40], glow: [1.1, 0.78, 0.45], disc: [18, 13, 7], cloudC: [0.62, 0.58, 0.56], stars: 0 };
+const MAY_HATCH = { x: 16, z: -20.5 }, MAY_CELLAR = { x: 13.4, z: -23 }; // a ladder from the roof to the 2nd floor; the way up from the cellar (back room on the right)
+const MAY_TANKS = [[-20, 15, 0.9], [27, 14, -0.7]];
+let mayG = null, mayT = 0, mayStep = '', mayBirdT = 3, maySmokeT = 0;
+
+/* ---------- The medal: decided the moment the flag flies ---------- */
+function mayDecide() {
+  const time = foot.runT + run.deaths * CM.deathPenalty, score = foot.score + Math.round(player.hp * GC.scoring.healthBonus), P = PARTS.house, medal = time <= P.gold && run.deaths === 0 ? 3 : time <= P.silver ? 2 : 1; let best = bests.house, newBest = false;
+  if (medal > best.medal || (medal === best.medal && time < best.time)) { best = bests.house = { medal, time: Math.round(time), score }; newBest = true; try { localStorage.setItem(pk(P.key), JSON.stringify(best)); } catch (e) {} }
+  foot.done = { time, score, medal, newBest, deaths: run.deaths }; campRecord('berlin-3', true, score, medal);
+}
+
+/* ---------- What is there only that morning ---------- */
+function mayWriting(lines, seed) { // charcoal and chalk on the walls
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'); g.fillStyle = seed < 20 ? '#f4efe2' : '#15110e'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((t, i) => { const size = 60 - Math.max(0, t.length - 13) * 2; g.font = `bold ${size}px "Bradley Hand","Segoe Print","Comic Sans MS",sans-serif`; let x = 256 - g.measureText(t).width / 2; for (let k = 0; k < t.length; k++) { const w = g.measureText(t[k]).width; g.save(); g.translate(x + w / 2, 128 + (i - (lines.length - 1) / 2) * 66 + 7 * (gkHash(k, seed + i) - 0.5)); g.rotate(0.22 * (gkHash(k * 3, seed + i) - 0.5)); g.globalAlpha = 0.72 + 0.28 * gkHash(k, seed * 7); g.fillText(t[k], 0, 0); g.restore(); x += w; } });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ color: seed < 20 ? '#b5ae9c' : '#ffffff', map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.userData.painted = true; return m;
+}
+function mayBuild() {
+  if (mayG) return; mayG = new THREE.Group(); houseGroup.add(mayG); const L = [], T = bcTools(L), F = FLOOR_H, R = TOP_FLOOR * F, put = (list, mat) => { const m = new THREE.Mesh(mergeGeos(list), mat); m.userData.painted = true; mayG.add(m); return m; };
+  // names on the walls: where they came from, who they were (all made up)
+  const W = [['Дошли!', 'Сталинград - Берлин'], ['Орлов, Белов,', 'Ахмедов  2.V.45'], ['Мы из Саратова'], ['Маша, я живой!'], ['Киев - Варшава', '- Берлин'], ['Здесь были', 'сапёры'], ['От Волги', 'до Шпрее'], ['Тбилиси 1945']];
+  [[-5.1, 2, 0], [5.1, 2, 1], [-15.6, 2, 0], [-11.9, 2, 1], [-5.1, 0, 0], [8.4, 0, 0], [-11.9, 0, 1], [4.9, 0, 1]].forEach(([x, f, back], i) => { const m = mayWriting(W[i], i * 2 + (i % 3 ? 0 : 1)); m.position.set(x, f * F + 2.25, back ? -16.13 : -6.87); if (!back) m.rotation.y = Math.PI; mayG.add(m); });
+  [[3.7, 1.8, ['Конец войне!']], [-3.8, 1.9, ['Ростов - Берлин', '1943 - 1945']]].forEach(([x, y, t], i) => { const m = mayWriting(t, 20 + i * 2); m.position.set(x, y, 0.015); mayG.add(m); });
+  // the ladder from the roof
+  { const { x, z } = MAY_HATCH; T.B(1.7, 0.06, 1.7, x, R + 0.05, z, '#100e0c'); for (const e of [-1, 1]) { T.B(0.14, 0.3, 1.9, x + e * 0.9, R + 0.15, z, '#6d665a'); T.B(1.9, 0.3, 0.14, x, R + 0.15, z + e * 0.9, '#6d665a'); rkBeam(L, [x + e * 0.24, 2 * F, z + 1.1], [x + e * 0.24, R + 1.1, z - 0.1], 0.07, '#5a4630'); } for (let k = 1; k < 17; k++) { const u = k / 17; T.B(0.5, 0.045, 0.045, x, 2 * F + u * (F + 1.1), z + 1.1 - u * 1.2, '#6a5338'); } T.B(1.6, 0.03, 1.6, x, R - 0.37, z, '#0c0a09'); }
+  // the way up from the cellar: an open door into the dark
+  { const { x, z } = MAY_CELLAR; T.B(1.5, 2.3, 0.03, x, 1.15, z + 0.015, '#050404'); for (const e of [-1, 1]) T.B(0.16, 2.4, 0.14, x + e * 0.83, 1.2, z + 0.06, '#6d6353'); T.B(1.9, 0.2, 0.16, x, 2.45, z + 0.06, '#6d6353'); T.B(0.05, 2.2, 1.3, x + 0.84, 1.1, z + 0.75, '#3c2c1e'); T.B(1.0, 0.24, 0.03, x, 2.75, z + 0.03, '#b9b09a'); T.B(0.8, 0.05, 0.035, x, 2.75, z + 0.032, '#2a2622'); }
+  // rifles, helmets and belts thrown on a heap by the main door
+  for (let k = 0; k < 26; k++) { const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * 0.8, P = [], Q = bcTools(P); Q.B(0.05, 0.07, 0.72, 0, 0, -0.18, '#5a3d24'); Q.C(0.011, 0.011, 0.6, 0, 0.02, 0.4, '#1c1c1e', 'z', 6); Q.B(0.045, 0.13, 0.26, 0, -0.03, -0.52, '#51361f'); bcPut(L, P, 5.2 + Math.cos(a) * r, 0.08 + (0.85 - r) * 0.45 * Math.random(), -4 + Math.sin(a) * r, rand(0, 6.28), rand(-0.25, 0.25)); }
+  for (let k = 0; k < 12; k++) { const a = rand(0, 6.28), r = rand(0.5, 1.4); L.push([tf(new THREE.SphereGeometry(0.15, 12, 6, 0, 6.29, 0, 1.75).scale(1, 0.92, 1.2), 5.2 + Math.cos(a) * r, 0.06 + (r < 0.8 ? 0.25 : 0), -4 + Math.sin(a) * r, rand(-0.7, 0.7), a, rand(-0.7, 0.7)), pick(['#3f463a', '#4a4f42', '#373d34'])]); }
+  // on the steps and the square: a pot over a small fire, crates to sit on
+  { const x = -7.5, z = 12.5; for (let k = 0; k < 5; k++) { const a = k * 1.257; rkBeam(L, [x + Math.cos(a) * 0.45, 0.05, z + Math.sin(a) * 0.45], [x, 0.22, z], 0.08, '#2a1f17'); } for (const e of [-1, 1]) T.C(0.025, 0.025, 1.1, x + e * 0.6, 0.55, z, '#2c2a28'); T.C(0.02, 0.02, 1.3, x, 1.08, z, '#2c2a28', 'x'); T.C(0.17, 0.15, 0.26, x, 0.72, z, '#3a3d38'); for (const [dx, dz, a] of [[-1.5, 0.3, 0.3], [0.4, 1.6, 1.2], [1.5, -0.4, 2]]) T.B(0.8, 0.4, 0.45, x + dx, 0.2, z + dz, '#5d553c', 0, a); }
+  bcAdd(mayG, L);
+  // two of our tanks have come right up to the steps
+  const S = bcOn ? bcShapes || (bcShapes = bcT34()) : [t34Geo, t34TurretGeo]; for (const [x, z, a] of MAY_TANKS) { const h = new THREE.Mesh(S[0], bcOn ? bcTankMat(0, 0) : tColorMat), t = new THREE.Mesh(S[1], bcOn ? bcTankMat(1, 0) : tColorMat), g = new THREE.Group(); h.userData.painted = t.userData.painted = true; t.position.set(0, 1.85, 0.2); t.rotation.y = a * 0.6; g.add(h, t); g.position.set(x, GK_KP.h(x, z), z); g.rotation.y = a; mayG.add(g); }
+  // a stable lamp by the cellar door
+  { const P = [], Q = bcTools(P); Q.B(0.6, 0.62, 0.5, 11.9, 0.31, -21.6, '#5a4a34'); Q.C(0.09, 0.1, 0.06, 11.9, 0.65, -21.6, '#2c2a28'); Q.C(0.08, 0.06, 0.05, 11.9, 0.92, -21.6, '#2c2a28'); bcAdd(mayG, P); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.2, 10), new THREE.MeshBasicMaterial({ color: '#ffd592' })); m.userData.painted = true; m.position.set(11.9, 0.79, -21.6); mayG.add(m); }
+  // red cloth on the columns
+  const C = [], poles = [], cloth = (w, h, x, y, z, ry, hang) => { const g = new THREE.PlaneGeometry(w, h, 14, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w + 0.5, v = 0.5 - p.getY(i) / h; if (hang) { p.setZ(i, 0.17 * Math.sin(u * 17 + v) * (0.35 + v)); p.setX(i, p.getX(i) * (1 - 0.12 * v)); } else { p.setZ(i, u * 0.16 * Math.sin(u * 8 + v * 2)); p.setY(i, p.getY(i) - u * u * 0.18); p.setX(i, p.getX(i) + w / 2); } } g.computeVertexNormals(); C.push(tf(g, x, y, z, 0, ry, 0).toNonIndexed()); };
+  cloth(2.5, 6.2, 0, 8.9, 6.9, 0, true); for (const [x, y, r] of [[-6.5, 3.4, 0.5], [-1.6, 3.0, -0.3], [6.6, 3.6, 0.3], [10.4, 2.8, -0.5]]) { cloth(1.5, 0.95, x, y + 0.75, 7.0, -0.6 + r); rkLimb(poles, [x - 0.02, y - 0.9, 6.7], [x, y + 1.3, 7.0], 0.022, 0.018, '#5a4630'); }
+  put(C, rkOn ? rkFlagMat() : new THREE.MeshLambertMaterial({ color: '#b3171b', side: THREE.DoubleSide })); bcAdd(mayG, poles);
+}
+function maySolid(on) { for (const [x, z] of MAY_TANKS) cellsRect(x - 3, x + 3, z - 2, z + 3, on ? 1 : 0); } // (the tanks: only there that morning)
+
+/* ---------- Who is there ---------- */
+function mayMen() {
+  const F = FLOOR_H, man = (x, z, f, yaw, crouch, write) => { const s = addSoldier(false, 'hold', x, z, { yaw, crouch: !!crouch }); atLevel(s, f); s.homeYaw = yaw; s.may = { way: [], i: 0, wait: 0, yaw, write: write && !crouch }; s.crouch = !!crouch; return s; }, P = Math.PI;
+  man(-9.5, -2.2, 3, 0.1); man(9.6, -2.3, 3, -0.4);                                                                     // on the roof, looking out over the square
+  man(-6.1, -7.4, 2, 0, 0, 1); man(4.1, -15.55, 2, P, 0, 1); man(-15, -13.4, 2, 1.2, 1); man(2.4, -9.4, 2, -1.2, 1);                 // 2nd floor: writing on the walls, sitting down
+  man(11.2, -20.4, 0, 0.9); man(3.3, -2.4, 0, -1.4); man(-6.1, -7.4, 0, 0, 0, 1); man(6.6, -5.2, 0, -0.6, 1);                  // ground floor: at the cellar door, by the heap of rifles
+  man(-6, 14.1, 0, -2.4, 1); man(-9.2, 12.6, 0, 1.6, 1); man(-6.4, 11.3, 0, -0.8); man(6.2, 10.6, 0, 1.2); man(17.6, 15.5, 0, -1.9); // outside: round the pot, guarding
+  for (let k = 0; k < RE.prisoners; k++) { const s = addSoldier(true, 'defend', MAY_CELLAR.x, MAY_CELLAR.z - 1.5, { yaw: 0 }); atLevel(s, 0); if (k === 0 || k === 6) addFlag(s); makeSurrender(s, null, true); s.may = { wait: 1 + k * RE.gap, i: 0, yaw: -1.9 + 0.2 * Math.sin(k * 3), way: [[MAY_CELLAR.x, -21.4], [8 + 0.3 * Math.sin(k), -16.5], [4.6, -10.2], [0.3 * Math.sin(k * 2), -6.5], [0.4 * Math.sin(k * 5), 0.3], [0, 7.5], [8.2 + (k % 5) * 1.6, 12.2 + Math.floor(k / 5) * 1.7]] }; }
+}
+function mayMan(s, dt) { // everyone that morning: he walks his way, slowly, or simply stands there
+  mayDt = dt;
+  const m = s.may, w = m.way[m.i]; s.moving = 0;
+  if (w && (!s.de || mayStep === 'ground' || mayStep === 'out') && (m.wait -= dt) <= 0) {
+    if (m.i === 0) { const d = w[1] - s.pos.z; s.pos.z += Math.min(d, 1.1 * dt); s.moving = 1.1; s.yaw = 0; if (d < 0.05) m.i++; } // out of the dark
+    else { moveSoldier(s, w[0], w[1], 1.35, dt, true); if (Math.hypot(w[0] - s.pos.x, w[1] - s.pos.z) < 0.5) m.i++; }
+  } else if (!w) { const a = m.yaw - s.yaw; s.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 2); }
+  animateSoldier(s, dt);
+  if (s.de && !s.mm) { s.armL.rotation.set(-2.9, 0, 0.25); s.armR.rotation.set(-2.9, 0, -0.25); }
+}
+
+function mayPose(s, M, o) { // our men that morning: the gun slung on the back, arms at rest (or a hand up, writing on the wall)
+  if (!M.mayGun) { M.mayGun = new THREE.Mesh(M.rifle.geometry, M.body.material); M.mayGun.userData.painted = true; M.mayGun.position.set(-0.04, 1.16, -0.25); M.mayGun.rotation.set(-1.45, 0, 0.35, 'ZXY'); M.body.add(M.mayGun); M.g.remove(M.rifle); M.drop = { done: true }; }
+  const write = s.may && s.may.write, sit = M.kneel, br = 0.02 * Math.sin(M.t * 1.5), go = M.legs === 'stroll' || M.legs === 'go' ? 0.42 * Math.min(1, M.v / 1.3) * Math.sin(M.ph * 6.283) : 0;
+  for (const i of [0, 1]) { const q = i ? 1 : -1, sw = go * q, up = write && i === 0; rdTurn(o, MQ['arm' + i], up ? -2.25 + 0.05 * Math.sin(M.t * 7) : sit ? -0.55 : 0.05 + br + sw, 0, q * (up ? 0.5 + 0.12 * Math.sin(M.t * 1.1) : 0.1)); rdTurn(o, MQ['fore' + i], up ? -2.7 + 0.08 * Math.sin(M.t * 9) : sit ? -1.25 : -0.18 + br + sw * 0.8 - Math.abs(sw) * 0.4, 0, q * (sit ? -0.25 : up ? 0.3 : 0.02)); }
+  if (!write && !(M.v > 0.3)) rdLook(o, rdGlance(M, mayDt, 0.6)); else if (write) mnTip(o, -0.15, MN_HEAD);
+}
+let mayDt = 0;
+
+/* ---------- The scene ---------- */
+function mayBegin() { // from the flag in the night to that morning
+  mayDecide(); foot.stage = 'may'; foot.stageT = 0; mayStep = 'fade'; foot.checkpoint = 'may'; foot.useBusy = true; foot.trigger = false; saved.may = snapshot(); mark.on = false; setObjective('');
+  $('fade').style.transition = 'opacity 1.6s'; $('fade').style.opacity = 1;
+  setTimeout(() => { if ((phase === 'foot' || phase === 'paused') && mayOn()) mayMorning(); }, 2400);
+}
+function mayMorning() {
+  clearSoldiers(); groundFires.length = 0; fireLights.forEach(l => { l.intensity = 0; }); clearPools(); incoming.length = 0; timers.length = 0; flare.t = 0;
+  setStreetLight(false); groundFires.push({ p: V(11.9, 0.35, -21.6), size: RE.lamp, t: 1e9, light: null }); clockAdd = 7.5 * 60 - mt * CONFIG.clockMinutesPerSecond; mayBuild(); mayG.visible = true; mlKey = ''; rkKey = ''; doorOpen(true); innerCells(3); maySolid(true); for (const m of reichMGs) m.crew = null;
+  pfloor = TOP_FLOOR; pfy = pfloor * FLOOR_H; player.pos.set(5.4, 0, -5.2); foot.yaw = Math.atan2(5.4, -4.7); foot.pitch = 0.42; foot.crouch = false; foot.aim = 0; foot.useBusy = false; player.invuln = 1e9; flag.g.visible = true; flag.up = 1;
+  mayMen(); spawnSquad(8, -5); [[7.6, -3.4], [2.6, -3], [9.4, -4.6]].forEach(([x, z], i) => { const s = soldiers.filter(q => q.role === 'follow')[i]; if (s) { s.pos.set(x, 0, z); atLevel(s, TOP_FLOOR); } });
+  gunView().visible = false; document.body.classList.add('quiet'); mayTo('roof'); $('fade').style.transition = 'opacity 3s'; $('fade').style.opacity = 0; msg('2 May 1945 · morning', 5); setHint('Your medal is safe. No more fighting: take your time.', 9);
+}
+function mayTo(step) { mayStep = step; mayT = 0; foot.useBusy = false; }
+function mayUse() { const P = player.pos, near = (x, z, r) => Math.hypot(P.x - x, P.z - z) < r; if (mayStep === 'roof' && near(MAY_HATCH.x, MAY_HATCH.z, 1.9)) return 'mayHatch'; if (mayStep === 'floor' && near(DOWN_SPOT.x, DOWN_SPOT.z, 1.3)) return 'mayDown'; return null; }
+function mayGo(kind) { // down a ladder or the stairs, with a short dip to black
+  foot.useBusy = true; $('fade').style.transition = 'opacity .45s'; $('fade').style.opacity = 1; for (const t of [0, 0.3, 0.6, 0.9]) noise(0.12, 'lowpass', 290, 0.2, t);
+  setTimeout(() => { if ((phase !== 'foot' && phase !== 'paused') || !mayOn()) return; const top = kind === 'mayHatch', f = top ? 2 : 0;
+    pfloor = f; pfy = f * FLOOR_H; innerCells(1); maySolid(true); if (top) player.pos.set(13.4, 0, -19.2); else player.pos.copy(STAIR_OUT); foot.yaw = Math.PI; foot.pitch = 0;
+    let i = 0; for (const s of soldiers) if (s.role === 'follow') { s.pos.set((top ? 14.6 : -13.4) + 0.8 * (i % 2), 0, -20.6 - 0.7 * Math.floor(i / 2)); i++; atLevel(s, f); }
+    mayTo(top ? 'floor' : 'ground'); $('fade').style.transition = 'opacity .8s'; $('fade').style.opacity = 0; }, 650);
+}
+function mayBird() { // the first birds you've heard in weeks
+  if (!ac || ac.state !== 'running') return; const n = 2 + Math.floor(Math.random() * 4), f0 = rand(2300, 3300), pan = ac.createStereoPanner ? ac.createStereoPanner() : null, v = 0.028 * (mayStep === 'roof' || mayStep === 'out' ? 1 : 0.35); if (pan) { pan.pan.value = rand(-0.8, 0.8); pan.connect(master); }
+  for (let k = 0; k < n; k++) { const t = ac.currentTime + k * rand(0.13, 0.2), o = ac.createOscillator(), g = ac.createGain(), f = f0 * rand(0.8, 1.25); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * rand(0.75, 1.35), t + 0.1); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13); o.connect(g); g.connect(pan || master); o.start(t); o.stop(t + 0.15); }
+}
+const mayOut = () => soldiers.filter(s => s.de && s.may && s.pos.z > 6).length;
+function mayStage(dt) {
+  mayT += dt; if (mayStep === 'fade') return; const P = player.pos, line = (t, who, text) => { const k = 'may' + mayStep + t; if (mayT >= t && !foot.said[k]) { foot.said[k] = 1; callout(text, true, who); } }, to = (x, y, z, label) => { mark.on = true; mark.p.set(x, y, z); mark.label = label; };
+  player.hp = Math.max(player.hp, 60); if ((mayBirdT -= dt) <= 0) { mayBirdT = rand(1.8, 6); mayBird(); }
+  if ((maySmokeT -= dt) <= 0) { maySmokeT = 0.5; const [x, y, z] = pick([[26, 2.2, 80], [-34, 14, -30], [80, 12, 60], [-7.5, 0.9, 12.5]]), pot = z === 12.5; puff(smokePool, T1.set(x, y, z), { life: pot ? 2.5 : 7, s0: pot ? 0.12 : 1.2, s1: pot ? 0.6 : 6, color: '#6f6a64', op: pot ? 0.2 : 0.35, vy: pot ? 0.6 : 1.5, vx: 0.5 }); }
+  if (mayStep === 'roof') {
+    line(3, 'Lt. Orlov', 'Listen.'); line(6, 'Cpl. Belov', "I don't hear anything, Lieutenant."); line(9.5, 'Lt. Orlov', "That's right. Not one gun. Berlin gave up this morning. It's over."); line(15, 'Lt. Orlov', "Come on, Sergeant. Let's walk down. Through the front door, this time.");
+    setObjective(mayT < 9 ? '' : 'The guns are silent. Climb down when you are ready'); if (mayT > 9) to(MAY_HATCH.x, pfy + 1, MAY_HATCH.z, 'Ladder down'); else mark.on = false;
+  } else if (mayStep === 'floor') {
+    line(1.5, 'Cpl. Belov', "Look at that. Everyone's writing his name on the wall."); if (P.x < 0 && P.z > -17 && !foot.said.mayName) { foot.said.mayName = 1; callout('Stalingrad to Berlin. I wrote yours up there too, Sergeant.', true, 'Pvt. Akhmedov'); }
+    setObjective('Walk through the hall to the stairs'); if (P.x > 7 || P.z < -16.6 && P.x > -6) to(P.z < -16.6 ? 8 : 0, pfy + 1.4, P.z < -16.6 ? -16 : -11.5, 'The hall'); else to(DOWN_SPOT.x, pfy + 1.2, DOWN_SPOT.z, 'Stairs down');
+  } else if (mayStep === 'ground') {
+    line(1, 'Lt. Orlov', "Germans on the cellar stairs. Guns down, everyone. They're giving up."); line(5.5, 'German soldier', 'Nicht schießen! Wir kommen raus!'); line(14, 'Cpl. Belov', "Look at them. They're as tired as we are."); line(21, 'Pvt. Akhmedov', 'Here. Water. Go on, drink.');
+    setObjective('The last Germans are coming up from the cellar. Walk out with them'); to(0, 1.6, 0, 'Main door'); if (P.z > 3) mayTo('out');
+  } else if (mayStep === 'out') {
+    line(1.5, 'Cpl. Belov', "The sun's out. I'd forgotten what that looks like."); line(7, 'Lt. Orlov', 'Two weeks ago we were lying in the mud by the Oder.'); line(12.5, 'Lt. Orlov', "Remember the ones who didn't get this far."); 
+    setObjective('Stand in the sun for a moment'); mark.on = false; if (mayT > 19 && (mayOut() >= Math.min(3, RE.prisoners) || mayT > 45)) endPart(true);
+  }
 }
 const gkHash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const gkSmooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
@@ -3503,7 +3638,7 @@ function menAnimate(s, dt) {
   const gone = Math.hypot(s.pos.x - M.x, s.pos.z - M.z); M.x = s.pos.x; M.z = s.pos.z; if (dt > 0 && gone < 1) M.v += (gone / dt - M.v) * (1 - Math.exp(-dt / 0.12)); // how fast he really goes
   M.t += dt; M.shot += dt; M.duck += dt;
   const fight = !!(s.target && s.seen) || s.role === 'crew' || bmAims(s); if (M.loadIn > 0 && (M.loadIn -= dt) <= 0) M.load = M.loadFor; else if (M.load > 0) M.load -= dt;
-  const calm = s.de && (!s.alerted || s.role === 'surrender') && !bmAims(s), water = mapMode === 'city' && !s.de ? Math.max(0, WATER_Y - groundY(s.pos.x, s.pos.z)) : 0, pinned = stHides(s), hiding = pinned; // (men who suspect nothing take it easy; when a shell comes down your side keeps its heads down)
+  const calm = mayOn() && !s.de ? M.v < 2.2 : s.de && (!s.alerted || s.role === 'surrender') && !bmAims(s), water = mapMode === 'city' && !s.de ? Math.max(0, WATER_Y - groundY(s.pos.x, s.pos.z)) : 0, pinned = stHides(s), hiding = pinned; // (men who suspect nothing take it easy; when a shell comes down your side keeps its heads down)
   const legs = s.moving > 0.2 && M.v > 0.12 ? (calm ? 'stroll' : 'go') : s.crouch && water < 0.45 ? 'kneel' : fight ? 'aim' : calm ? 'stand' : 'idle', up = hiding && legs !== 'go' ? 'hide' : legs === 'go' ? (water > 0.3 || (M.up === 'wade' && water > 0.15) ? 'wade' : 'go') : M.load > 0 ? 'reload' : fight || M.shot < 0.8 ? 'aim' : 'idle', key = legs + up;
   if (key !== M.want) { M.want = key; M.wantT = 0; } else M.wantT += dt; // (a change must last a moment, so nobody twitches)
   if (key !== M.key && (M.wantT > 0.09 || !M.key)) { const big = M.key && (legs === 'kneel') !== M.kneel; M.from.set(M.now); M.k = M.key ? 0 : 1; M.len = big ? 0.42 : 0.24; M.key = key; M.legs = legs; M.up = up; M.kneel = legs === 'kneel'; }
@@ -3519,7 +3654,7 @@ function menAnimate(s, dt) {
     for (const i of MN_UP) mnA[i] = mnB[i];
     if (M.up === 'aim' && s.target) { const t = tpos(s.target), d = Math.hypot(t.x - s.pos.x, t.z - s.pos.z), a = -clamp(((s.target !== 'P' ? s.target.elev || 0 : pFloorY()) + groundY(t.x, t.z) - gy) / Math.max(d, 3), -0.4, 0.4); mnTip(mnA, a * 0.5, MN_CHEST); mnTip(mnA, a, MN_GUN); } // up or down the slope
   }
-  if (s.role === 'surrender') stHands(s, M, mnA); else if (M.faust) bmShoulder(s, M, mnA);
+  if (mayOn() && !s.de) mayPose(s, M, mnA); else if (s.role === 'surrender') stHands(s, M, mnA); else if (M.faust) bmShoulder(s, M, mnA);
   if (M.k < 1) { M.k = Math.min(1, M.k + dt / M.len); const e = M.k * M.k * (3 - 2 * M.k); mnMix(M.from, 0, mnA, 0, e, M.now); } else M.now.set(mnA);
   M.two += ((M.up === 'reload' ? 0 : 1) - M.two) * (1 - Math.exp(-dt * 9));
   // the gun kicks, and a close bullet makes him duck (these are added on top, so the pose underneath stays clean)
@@ -3753,6 +3888,7 @@ function updateSoldiers(dt) {
       s.pos.x = s.boat.x + s.seat.x; s.pos.z = s.boat.z + s.seat.z; s.yaw = Math.PI; s.crouch = true; s.moving = 0;
       animateSoldier(s, dt); continue;
     }
+    if (s.may) { mayMan(s, dt); continue; } // (the morning of 2 May)
     if (s.role === 'surrender') { updateSurrender(s, dt); continue; } // hands up: no fighting
     if ((s.thinkT -= dt) <= 0) { s.thinkT = 0.25; if (s.de) thinkGerman(s); else thinkAlly(s); }
     s.moving = 0;
@@ -3827,6 +3963,7 @@ const RIFLE_HIP = V(0.19, -0.19, -0.42), RIFLE_AIM = V(0, 0, -0.2);
 const nades = [];
 const nadeGeo = new THREE.SphereGeometry(0.045, 8, 6), nadeMat = lambert('#3d4430');
 function throwNade() {
+  if (mayOn()) return;
   if (foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0) return;
   foot.nades--; foot.nadeCool = 1.3; foot.throwT = 0.5;
   camera.getWorldDirection(T1);
@@ -3925,6 +4062,7 @@ function hitPlayerFoot(dmg, from) {
   if (player.hp <= 0) { phase = 'footDead'; foot.deadT = 0; rifleView.visible = false; ppshView.visible = false; ptrdView.visible = false; foot.trigger = false; document.exitPointerLock?.(); $('fade').style.transition = 'opacity 2.5s'; $('fade').style.opacity = 0.85; msg('You were hit', 3); }
 }
 function shoot() {
+  if (mayOn()) return;
   if (phase !== 'foot' || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0 || foot.swapT > 0) return;
   if (foot.ammo <= 0) { reload(); return; }
   foot.ammo--; foot.fireCool = wSpec().fireDelay; const ppsh = foot.weapon === 'ppsh'; foot.kick = 1; foot.lastShot = mt; foot.shots++;
@@ -3957,6 +4095,7 @@ function shoot() {
   if (foot.ammo === 0) { setTimeout(() => { if (phase === 'foot') reload(); }, 350); }
 }
 function reload() {
+  if (mayOn()) return;
   if (foot.reloadT > 0 || foot.swapT > 0 || foot.ammo === wSpec().clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg('Out of ammo!', 1.5); return; }
   foot.reloadT = wSpec().reload; foot.trigger = false; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9); if (foot.weapon === 'ppsh') boltClack(wSpec().reload - 0.25);
 }
@@ -4061,7 +4200,7 @@ function startBurst(mg) {
   mg.aimFrom.copy(mg.aimTo).add(T2.set(rand(-3, 3), 0, -rand(4, 10))); // the strikes walk toward the target
 }
 function updateMGs(dt) {
-  const firing = (phase === 'foot' || phase === 'footDead' || phase === 'menu') && foot.stage !== 'won';
+  const firing = (phase === 'foot' || phase === 'footDead' || phase === 'menu') && foot.stage !== 'won' && !mayOn();
   for (const mg of mgs) {
     if (!firing || !(phase === 'menu' ? mg.beach : mgLive(mg))) { mg.flash.material.opacity = 0; mg.burst = 0; continue; }
     if (mg.burst > 0) {
@@ -4242,7 +4381,7 @@ function pushWave(z) { // send them on to their next line (each to a spot that i
 /* ---------- Starting (or restarting from a checkpoint) ---------- */
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)) }; }
 function startPart(cp = 'barrage') {
-  startGlideIn();
+  document.body.classList.remove('quiet'); if (cp !== 'may') startGlideIn();
   initAudio(); if (document.pointerLockElement) document.exitPointerLock();
   clearSoldiers(); hideFootUI();
   for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0;
@@ -4332,7 +4471,7 @@ function updateGreenFlare(dt) {
 function updateStage(dt) {
   foot.stageT += dt;
   const st = foot.stage, z = player.pos.z, S = GC.scoring;
-  if (st !== 'won') foot.runT += dt;
+  if (st !== 'won' && st !== 'may') foot.runT += dt;
   $('phaseName').textContent = ({ house: 'The Reichstag · ', push: 'Into the city · ' }[foot.part] || 'Seelow Heights · ') + fmtTime(foot.runT + run.deaths * CM.deathPenalty);
   if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
   if (flare.t <= 0 && flareCool <= 0 && st !== 'won' && st !== 'barrage' && st !== 'house' && st !== 'tanks' && (foot.part !== 'push' || st === 'bridge' || st === 'bank') && (foot.part !== 'house' || st === 'roof' || st === 'flag')) { /* (in Part 2, flares only over the river at night) */ if (foot.part === 'house') fireFlare(rand(-70, 10), rand(20, 70)); else fireFlare(player.pos.x + rand(-30, 30), player.pos.z - rand(30, 80)); flareCool = CS.flareEvery * rand(0.7, 1.3); }
@@ -4412,7 +4551,7 @@ function updateStage(dt) {
   if (foot.part === 'volga') { const target = st === 'won' ? 0.8 : st === 'slope' ? 0.12 : st === 'top' || st === 'charge' || st === 'fuse' ? 0.25 : 0;
     if (Math.abs(target - foot.dawn) > 0.005) applyDawn(foot.dawn + (target - foot.dawn) * Math.min(1, dt * (st === 'won' ? 0.5 : 0.15))); }
 }
-const USE_LABEL = { charge: 'SET THE CHARGE ON THE GUN', flare: 'FIRE THE GREEN FLARE', up: 'GO UPSTAIRS', down: 'GO DOWNSTAIRS', ammo: 'TAKE AMMO AND GRENADES', ptrd: 'TAKE THE ANTI-TANK RIFLE', sewer: 'CLIMB INTO THE SEWER', down3: 'GO DOWN TO THE BASEMENT', accept: 'ACCEPT THE SURRENDER', door: 'SET THE CHARGE', roof: 'GO UP ONTO THE ROOF', flag: 'RAISE THE RED FLAG' };
+const USE_LABEL = { charge: 'SET THE CHARGE ON THE GUN', flare: 'FIRE THE GREEN FLARE', up: 'GO UPSTAIRS', down: 'GO DOWNSTAIRS', ammo: 'TAKE AMMO AND GRENADES', ptrd: 'TAKE THE ANTI-TANK RIFLE', sewer: 'CLIMB INTO THE SEWER', down3: 'GO DOWN TO THE BASEMENT', accept: 'ACCEPT THE SURRENDER', door: 'SET THE CHARGE', roof: 'GO UP ONTO THE ROOF', mayHatch: 'CLIMB DOWN', mayDown: 'GO DOWN TO THE GROUND FLOOR', flag: 'RAISE THE RED FLAG' };
 function setUse(kind) { // show or hide the "press E" prompt
   if (kind === foot.useKind) return;
   foot.useKind = kind;
@@ -4450,18 +4589,19 @@ function endPart(success) {
   phase = 'end'; document.exitPointerLock?.();
   hideFootUI(); camera.fov = 70; camera.updateProjectionMatrix();
   if (!success) run.deaths++;
+  const done = success && mayOn() ? foot.done : null; if (done) run.deaths = done.deaths; // (decided on the roof)
   const time = foot.runT + run.deaths * CM.deathPenalty;
-  const score = foot.score + (success ? Math.round(player.hp * GC.scoring.healthBonus) : 0);
+  const score = done ? done.score : foot.score + (success ? Math.round(player.hp * GC.scoring.healthBonus) : 0);
   const P = PARTS[foot.part], p2 = foot.part === 'house', p3 = foot.part === 'push';
   const medal = !success ? 0 : time <= P.gold && run.deaths === 0 ? 3 : time <= P.silver ? 2 : 1;
-  let newBest = false, best = bests[foot.part];
+  let newBest = !!(done && done.newBest), best = bests[foot.part];
   if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = bests[foot.part] = { medal, time: Math.round(time), score }; newBest = true; try { localStorage.setItem(pk(P.key), JSON.stringify(best)); } catch (e) {} }
   const st = foot.stage;
   $('endTitle').textContent = success ? `${MEDALS[medal]} medal` : 'Killed in action';
   $('endTitle').style.color = ['', '#d9a066', '#d8dde3', '#f0c850'][medal] || '';
   $('endText').textContent = p3 ? (success ? 'The bridgehead across the Spree is yours. Beyond the burnt-out park, in the light of the fires, stands the Reichstag.' + (newBest ? ' A new best!' : '')
       : st === 'street' ? 'You fell in the street, among the tall grey houses.' : st === 'bridge' || st === 'bank' ? 'You were killed on the Moltke Bridge.' : 'You fell in the fight round the barricade.')
-    : p2 ? (success ? 'The red flag flies over the Reichstag. Down in the cellars the fighting goes on, but all Berlin can see it: the war in Europe is nearly over.' + (newBest ? ' A new best!' : '')
+    : p2 ? (done ? 'The guns are silent. The last Germans have come up from the cellars, and the red flag flies over the Reichstag in the morning sun. For the men on the steps, the war is over.' + (newBest ? ' A new best!' : '') : success ? 'The red flag flies over the Reichstag. Down in the cellars the fighting goes on, but all Berlin can see it: the war in Europe is nearly over.' + (newBest ? ' A new best!' : '')
       : st === 'square' || st === 'door' ? 'You fell on the Königsplatz, in sight of the Reichstag.' : st === 'roof' || st === 'flag' || st === 'raise' ? 'You fell on the roof of the Reichstag, so close to the end.' : 'You were killed inside the Reichstag.')
     : success
     ? 'The 88 is wrecked and the German trenches on top of the heights are yours. As the sun comes up, the tanks start rolling again. The road to Berlin is open.' + (newBest ? ' A new best!' : '')
@@ -4485,7 +4625,7 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (stuka.gain) stuka.gain.gain.value = 0; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function restartGame() { show(null); run.deaths++; startPart(foot.checkpoint); }
+function restartGame() { show(null); if (!mayOn()) run.deaths++; startPart(foot.checkpoint); }
 function toMenu() {
   if (document.pointerLockElement) document.exitPointerLock();
   if (stuka.osc) { stuka.osc.stop(); stuka.osc = null; } stuka.t = -1; stuka.mesh.visible = false;
@@ -4572,6 +4712,7 @@ function selectWeapon(w, quiet) { // put away the gun you hold and take up anoth
   noise(0.08, 'bandpass', 1400, 0.2); if (!quiet) msg({ ppsh: 'PPSh submachine gun', mosin: 'Mosin rifle', ptrd: 'PTRD anti-tank rifle' }[w], 1.2);
 }
 function swapWeapon() {
+  if (mayOn()) return;
   if (foot.reloadT > 0 || foot.throwT > 0 || foot.swapT > 0) return;
   const list = ['ppsh', 'mosin', ...(foot.hasPtrd ? ['ptrd'] : [])];
   selectWeapon(list[(list.indexOf(foot.weapon) + 1) % list.length]);
@@ -4611,7 +4752,7 @@ function updateWeapons(dt) {
    far side, by the ruined Ministry of the Interior, "Himmler's House".)
    ===================================================================== */
 const CH3 = CONFIG.house;
-const HOUSE_CPS = ['square', 'hall', 'roof'];
+const HOUSE_CPS = ['square', 'hall', 'roof', 'may'];
 const FLOOR_H = 4.2, TOP_FLOOR = 3;                 // ground, 1st and 2nd floors, and the roof (level 3)
 const RX = 20, RZ = -24;                            // the part of the building you fight through: x -20..20, z -24..0
 const MAIN_DOOR = { x0: -2, x1: 2 };                     // the main door (bricked up until you blow it in)
@@ -4898,6 +5039,8 @@ function startHouse(cp) {
   timers.length = 0; pfloor = pfy = cp === 'roof' ? TOP_FLOOR : 0;
   doorOpen(cp !== 'square'); innerCells(1); flag.g.visible = false; flag.up = 0;
   for (const m of reichMGs) m.crew = null;
+  if (mayG) { mayG.visible = false; maySolid(false); }
+  if (cp === 'may') { mayMorning(); return; }
   setStreetLight(cp === 'roof');
   addGroundFire(26, 2.2, 80, 1.4, fireLights[0]);   // the burnt-out T-34
   addGroundFire(-14, 0.5, -12, 1.3, fireLights[1]); // a fire in the hall
@@ -4932,6 +5075,7 @@ function resupply() { foot.mags.ppsh.spare += CS.resupplyPPSh; foot.mags.mosin.s
 function houseUseKind() {
   if (foot.useBusy) return null;
   const P = player.pos, st = foot.stage, near = (v, r) => Math.hypot(P.x - v.x, P.z - v.z) < r;
+  if (st === 'may') return mayUse();
   if (st === 'door' && !foot.doorSet && Math.abs(P.x) < 2.8 && P.z > 0 && P.z < 3.4) return 'door';
   if (playerLevel() < 0) return null;
   if (near(UP_SPOT, 1) && pfloor < 2) return 'up';
@@ -4942,6 +5086,7 @@ function houseUseKind() {
   return null;
 }
 function houseUse(kind) {
+  if (kind === 'mayHatch' || kind === 'mayDown') return mayGo(kind);
   if (kind === 'up' || kind === 'down') {
     pfloor += kind === 'up' ? 1 : -1; player.pos.copy(STAIR_OUT); foot.yaw = Math.PI;
     noise(0.12, 'lowpass', 300, 0.25); noise(0.12, 'lowpass', 280, 0.25, 0.25); noise(0.12, 'lowpass', 300, 0.25, 0.5); // footsteps on the stairs
@@ -5003,6 +5148,7 @@ function updateHouseStage(dt) {
   foot.ammoCool -= dt;
   for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); }
   setUse(houseUseKind()); updateFlag(dt);
+  if (st === 'may') { mayStage(dt); return; }
   if (st === 'square' || st === 'door') {
     if (P.z < 145 && (foot.gunT -= dt) <= 0) { foot.gunT = CH3.gunEvery * rand(0.7, 1.3); gunShot(); }
     for (const [z, to] of [[135, 120], [112, 92], [92, 70], [68, 46], [44, 30]]) if (P.z < z && !foot.said['w' + z]) { foot.said['w' + z] = 1; pushWave(to); } // the rest of the company moves up with you
@@ -5070,7 +5216,7 @@ function updateHouseStage(dt) {
   } else if (st === 'won') {
     setObjective('The red flag over the Reichstag'); mark.on = false;
     say('w', 1, 'Look at it, brothers. From the Volga to Berlin. We made it.', 'Lt. Orlov');
-    if (foot.stageT > 6) endPart(true);
+    if (foot.stageT > 6) { if (RE.on) mayBegin(); else endPart(true); }
   }
 }
 function gunShotAt(s) { // our gun hits one particular window
@@ -6461,7 +6607,7 @@ function screenMark(p, label, color) { // a label over a point, or an arrow at t
 function drawFootOverlay() {
   const cx = W / 2, cy = H / 2;
   if (phase === 'foot') {
-    if (foot.aim < 0.5 && foot.reloadT <= 0) { // small hip-fire crosshair (when aiming you use the rifle's own sights)
+    if (foot.aim < 0.5 && foot.reloadT <= 0 && !mayOn()) { // small hip-fire crosshair (when aiming you use the rifle's own sights)
       const gap = 6 + (foot.speedNow > 0.5 ? 6 : 0) + foot.kick * 8;
       g2.strokeStyle = 'rgba(240,235,220,.7)'; g2.lineWidth = 2; g2.beginPath();
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g2.moveTo(cx + dx * gap, cy + dy * gap); g2.lineTo(cx + dx * (gap + 7), cy + dy * (gap + 7)); }
@@ -6643,7 +6789,7 @@ const FILM_PARTS = {
       { move: moveShot(V(0, 12, 132), V(0, 10, 118), V(0, 9, 0)) },
       { move: moveShot(V(15, R + 8, 14), V(12, R + 7.4, 11), V(-0.6, R + 4.6, -0.5)) }, squadShot()]; },
     orders: ['30 APRIL 1945, 1:00 PM', 'THE KONIGSPLATZ, BERLIN', '', 'CROSS THE SQUARE.', 'BREAK INTO THE REICHSTAG.', 'RAISE THE FLAG ON THE ROOF.'],
-    end: () => { const R = TOP_FLOOR * FLOOR_H; return moveShot(V(5, R + 5.5, 10), V(20, R + 17, 52), V(-0.8, R + 5, -0.5), V(0, R - 2, 0)); } },
+    end: () => { const R = TOP_FLOOR * FLOOR_H; if (mayOn()) return moveShot(V(-13, 4, 21), V(-24, R + 20, 34), V(0, 5, 4), V(-0.4, R + 5, -0.5)); return moveShot(V(5, R + 5.5, 10), V(20, R + 17, 52), V(-0.8, R + 5, -0.5), V(0, R - 2, 0)); } },
 };
 
 function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
