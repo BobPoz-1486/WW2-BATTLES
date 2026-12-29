@@ -12,6 +12,7 @@ rep("  polish: { // picture polish","""  men: {                   // how the sol
     falls: true,           // several ways of falling (false = always the same one)
     duck: true,            // Germans flinch when your bullet passes close by
     walkersNear: 60,       // metres: walking men closer than this are drawn moving (standing men use polish.farSoldier)
+    rides: true,           // also the men in the landing craft and in the plane (false = the old stiff ones there)
     beachNear: 32,         // the same on Omaha Beach, where there are many more men about
   },
   polish: { // picture polish""")
@@ -49,7 +50,7 @@ rep("    ground: {                // the shape of the land (metres). Set hills, 
     },
     ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground
 """)
-rep("function buildManor() {\n","\n".join(open(os.path.join(H,f),encoding='utf-8').read() for f in ('manor_nature.js','manor_walk.js','manor_moves.js','manor_men.js'))+"\n"+open(os.path.join(H,'manor_light.js'),encoding='utf-8').read()+"\nfunction buildManor() {\n")
+rep("function buildManor() {\n","\n".join(open(os.path.join(H,f),encoding='utf-8').read() for f in ('manor_nature.js','manor_walk.js','manor_moves.js','manor_men.js','ride_men.js'))+"\n"+open(os.path.join(H,'manor_light.js'),encoding='utf-8').read()+"\nfunction buildManor() {\n")
 rep("  mgMat.onBeforeCompile = sh => {\n","  mgMat.onBeforeCompile = sh => {\n    if (ML.on) mlPatch(sh, true);\n")
 rep("mat: new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }) });","mat: Object.assign(new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }), { userData: { piece: k } }) });") # each piece knows what it is, so leaves can sway
 rep("  G.add(new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));\n  const treeMesh","  G.add(NT.live ? ntBuildings(mergeColored(parts)) : new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));\n  const treeMesh")
@@ -139,6 +140,12 @@ rep("body.foot #msg{top:30%}","""body.foot #msg{top:30%}
 #flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
 #flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}""")
 rep("  if (phase === 'foot' && d < 9) hitPlayerFoot((1 - d / 9) * BC.shellDamage","  menShellNear(x, z, 26);\n  if (phase === 'foot' && d < 9) hitPlayerFoot((1 - d / 9) * BC.shellDamage")
+# the men in the landing craft and the plane
+rep("myBoat.cox.g.position.set(0.3, 0.55, 4.75);","myBoat.cox.g.position.set(0.55, 1.2, 4.75); myBoat.cox.shinL.visible = myBoat.cox.shinR.visible = false;") # (he stood inside the steering cabin with only his legs showing)
+rep("  for (const s of myBoat.men) {\n    if (!s.alive)","  for (const s of RD_ON() ? [] : myBoat.men) {\n    if (!s.alive)")
+rep("poseBoatMan(s, s.crouchB); }\n","poseBoatMan(s, s.crouchB); }\n  boatMenReset();\n")
+rep("  updateFleet(phase === 'end' ? 0 : dt);\n  myBoat.g.updateMatrixWorld();\n","  updateFleet(phase === 'end' ? 0 : dt); boatMen(dt);\n  myBoat.g.updateMatrixWorld();\n")
+rep("  jumpmaster.g.rotation.z = Math.sin(mt * 1.2) * 0.03;\n","  jumpmaster.g.rotation.z = Math.sin(mt * 1.2) * 0.03;\n  planeMen(dt);\n")
 # holding the bluff at Omaha
 rep("    ground: {                // the shape of the beach","""    hold: {                  // the last stand on top of the bluff, after the bunker (hold)
       on: true,              // false = the level ends at the bunker, like before
