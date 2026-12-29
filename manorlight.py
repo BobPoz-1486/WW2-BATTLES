@@ -137,6 +137,29 @@ rep("    if ((foot.wave >= waves.length && attackers.length === 0) || foot.stage
 rep("body.foot #msg{top:30%}","""body.foot #msg{top:30%}
 #flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
 #flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}""")
+# holding the bluff at Omaha
+rep("    ground: {                // the shape of the beach","""    hold: {                  // the last stand on top of the bluff, after the bunker (hold)
+      on: true,              // false = the level ends at the bunker, like before
+      seconds: 45,           // how long you must hold (it ends sooner if you stop them all)
+      warning: 5,            // seconds before the attack starts
+      easy: 8, normal: 12, hard: 16, // how many Germans attack
+      mates: 0.3,            // how well your squad shoots here (1 = as well as in the village); lower = more is up to you
+      score: 1500,
+    },
+    ground: {                // the shape of the beach""")
+rep("function updateBeachStage(dt) {\n  foot.stageT += dt;\n",open(os.path.join(H,'bluff_hold.js'),encoding='utf-8').read()+"function updateBeachStage(dt) {\n  foot.stageT += dt;\n  if (foot.stage === 'crest' || foot.stage === 'bhold') { updateCrest(dt); return; }\n")
+rep("  coverAlong(parts, BEACH_LANE2, 14, 105, 13, ['logs', 'bags', 'berm'], [mg], lowSide);\n","  coverAlong(parts, BEACH_LANE2, 14, 105, 13, ['logs', 'bags', 'berm'], [mg], lowSide);\n  bhBuild();\n")
+rep("  foot.stage = 'done'; foot.stageT = 0;\n}\nfunction nadeNearBunker","  if (BH_ON()) { toCrest(false); return; }\n  foot.stage = 'done'; foot.stageT = 0;\n}\nfunction nadeNearBunker")
+rep("    else { bs.bang.set(BEACH.boatX - 3, 0, BZ(-246.3));","    else if (from === 'crest') { bs.bang.set(BEACH.boatX - 3, 0, BZ(-246.3)); blowGap(bs.bang.x); player.pos.set(BH_START[0], 0, BH_START[1]); foot.score = S.ashore + S.shingle + S.wire + S.bunker; const m = beachMGs[TARGET_MG]; m.dead = true; bs.bunkerDead = true;\n      for (let i = soldiers.length - 1; i >= 0; i--) { const s = soldiers[i]; if (s.de && Math.hypot(s.pos.x - m.pos.x, s.pos.z - m.pos.z) < 35) { scene.remove(s.g); soldiers.splice(i, 1); } } }\n    else { bs.bang.set(BEACH.boatX - 3, 0, BZ(-246.3));")
+rep("if (stage === 'shingle') toShingle(true); else toBluff(true);","if (stage === 'shingle') toShingle(true); else if (stage === 'crest') toCrest(true); else toBluff(true);")
+rep("bluff: 'Try again at the gap in the wire' }","bluff: 'Try again at the gap in the wire', crest: 'Try again from the bunker' }")
+rep("    ? 'The bunker is silenced and your squad is on top of the bluff. Behind you, men pour through the gap you blew in the wire. You survived Omaha Beach.'","    ? BH_ON() ? 'The bunker is silenced, your flag flies on top of the bluff, and the counterattack is broken. Behind you, men pour up through the gap you blew in the wire. You survived Omaha Beach.' : 'The bunker is silenced and your squad is on top of the bluff. Behind you, men pour through the gap you blew in the wire. You survived Omaha Beach.'")
+rep(": 'You fell on the bluff, within sight of the bunker.';",": st === 'crest' || st === 'bhold' ? 'You fell on top of the bluff, with the beach already behind you.' : 'You fell on the bluff, within sight of the bunker.';")
+rep("      const x = camera.position.x + Math.cos(a) * r, z = camera.position.z + Math.sin(a) * r;\n","      const x = camera.position.x + Math.cos(a) * r, z = foot.stage === 'crest' || foot.stage === 'bhold' ? rand(-150, 10) : camera.position.z + Math.sin(a) * r; // (up on the bluff, the shells still fall on the beach)\n")
+rep("#flagbar b{font-weight:500;","#points{display:none;gap:14px;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);font:500 13px Oswald,sans-serif;color:rgba(239,233,212,.6);text-shadow:0 1px 3px #000;pointer-events:none}#points span{white-space:nowrap}#points span::before{content:'';display:inline-block;width:9px;height:9px;margin-right:5px;border:1.5px solid currentColor;border-radius:50%;vertical-align:-1px}#points .next{color:#ffe27a}#points .won{color:#8fb8e8}#points .won::before{background:currentColor}\n#flagbar b{font-weight:500;")
+rep("@media(max-width:600px){#flagbar{top","@media(max-width:600px){#points{top:calc(136px + env(safe-area-inset-top))}#flagbar{top")
+rep("    if (c.z < BZ(-252)) { scrub.push(c);","    if (c.z < BZ(-252)) { if (bhGap(c.x, c.z)) return; scrub.push(c);")
+rep("!s.de && Math.random() < GC.allyAccuracy * clamp","!s.de && Math.random() < GC.allyAccuracy * (foot.stage === 'bhold' ? BH.mates : 1) * clamp")
 rep("  menNearMiss(o, T1, endT);\n","  menNearMiss(o, T1, endT); gbNear(o, T1, endT);\n")
 rep("  s.alive = false; s.deadT = 0; s.crouch = false; s.moving = 0;\n","  s.alive = false; s.deadT = 0; s.crouch = false; s.moving = 0; if (s.de) gbHeat(s.pos.x, s.pos.z, 9, 1);\n")
 rep("for (const h of houses) gridRect(h.x, h.z, h.hw, h.hd, 1);","for (const h of houses) { const k = h.walk === undefined ? 0 : 0.1; gridRect(h.x, h.z, h.hw - k, h.hd - k, 1); }")

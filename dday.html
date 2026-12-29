@@ -79,7 +79,8 @@ body.touch.foot #ammo b{font-size:22px}
 body.foot #hint{bottom:auto;top:calc(130px + env(safe-area-inset-top))}
 body.foot #msg{top:30%}
 #flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
-#flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}
+#points{display:none;gap:14px;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);font:500 13px Oswald,sans-serif;color:rgba(239,233,212,.6);text-shadow:0 1px 3px #000;pointer-events:none}#points span{white-space:nowrap}#points span::before{content:'';display:inline-block;width:9px;height:9px;margin-right:5px;border:1.5px solid currentColor;border-radius:50%;vertical-align:-1px}#points .next{color:#ffe27a}#points .won{color:#8fb8e8}#points .won::before{background:currentColor}
+#flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#points{top:calc(136px + env(safe-area-inset-top))}#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}
 @media(max-width:600px){#hint{bottom:auto;top:calc(86px + env(safe-area-inset-top));font-size:13px;padding:0 12px}}
 .screen{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,8,12,.55);padding:16px;z-index:5}
 .card{background:var(--olive);border:2px solid var(--line);border-radius:10px;max-width:660px;width:100%;max-height:92vh;overflow:auto;padding:clamp(18px,4vw,32px);box-shadow:0 20px 60px #000a;touch-action:pan-y}
@@ -1184,6 +1185,14 @@ const CONFIG = {
     placeTime: 2.5,          // seconds to push the Bangalore torpedo under the wire (you're exposed while you do)
     fuseTime: 5,             // seconds from lighting the fuse to the blast: get clear!
     scoring: { ashore: 1000, shingle: 1000, wire: 1500, bunker: 2500, healthBonus: 10 },
+    hold: {                  // the last stand on top of the bluff, after the bunker (hold)
+      on: true,              // false = the level ends at the bunker, like before
+      seconds: 45,           // how long you must hold (it ends sooner if you stop them all)
+      warning: 5,            // seconds before the attack starts
+      easy: 8, normal: 12, hard: 16, // how many Germans attack
+      mates: 0.3,            // how well your squad shoots here (1 = as well as in the village); lower = more is up to you
+      score: 1500,
+    },
     ground: {                // the shape of the beach round your route (metres). Set them all to 0 for the old smooth beach
       sand: 0.45,            // low dips in the sand
       craters: 25,           // shell holes in the sand (crouch in one and the guns up on the bluff can't pick you out)
@@ -3643,7 +3652,7 @@ function soldierShot(s, t, mg) {
     const chance = DIFF.hit * (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * (mapMode === 'beach' ? coverFactor(s.pos) : lowCover(s.pos)); // walls, carts, sandbags and wrecks give cover
     if (Math.random() < chance) { hit = true; hitPlayerFoot(GC.enemyDamage * (mg ? 0.7 : 1), s.pos); }
     else if (d < 90 && Math.random() < 0.55) sndCrack();
-  } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
+  } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * (foot.stage === 'bhold' ? BH.mates : 1) * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
   if (mg && Math.random() < 0.5) { // machine-gun tracers
     const aim = T4.set(tp.x, hit ? 1.2 : rand(0.3, 2.2), tp.z).add(T3.set(rand(-1, 1), 0, rand(-1, 1)).multiplyScalar(hit ? 0 : 2)).sub(m).normalize();
     fireBullet(m, aim, 750, false);
@@ -3715,7 +3724,7 @@ function gbSpot(s, flank) { // the best free square behind something low, near e
    During the dawn attack they run for the flag, and if they hold it without you it slowly turns. You need the flag to win at dawn.
    Settings: CONFIG.flag. (Their flag is the plain black, white and red one.)
    ===================================================================== */
-const FC = CONFIG.flag, FL = { k: 0, ours: false, x: VX + 1, z: VZ + 1, G: null, cloth: [], near: 0, block: false, falling: false, said: {}, over: 0, t: 0 }; // k: 0 = German flag at the top, 1 = yours
+const FC = CONFIG.flag, FL = { k: 0, ours: false, x: VX + 1, z: VZ + 1, G: null, cloth: [], name: 'CROSSROADS', who: 'Sgt. Barnes', near: 0, block: false, falling: false, said: {}, over: 0, t: 0 }; // k: 0 = German flag at the top, 1 = yours
 const flLevel = () => [FC.easy, FC.normal, FC.hard][DIFF.n] || FC.normal;
 if (FC.on) gridRect(FL.x, FL.z, 0.5, 0.5, 2);
 function flagCloth(kind) { // painted flags
@@ -3725,14 +3734,16 @@ function flagCloth(kind) { // painted flags
     g.fillStyle = '#26335c'; g.fillRect(0, 0, 76, 54); g.fillStyle = '#eee9dc'; for (let r = 0; r < 6; r++) for (let q = 0; q < 8; q++) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, s = k % 2 ? 1.2 : 3; g.lineTo(5.5 + q * 9.3 + Math.cos(a) * s, 5 + r * 8.8 + Math.sin(a) * s); } g.fill(); } } // (48 stars, as it was in 1944)
   return new THREE.CanvasTexture(c);
 }
-function flagBuild() {
-  const G = FL.G = new THREE.Group(); G.position.set(FL.x, 0, FL.z); scene.add(G);
+function flagBuild(home) {
+  FL.cloth = []; const G = FL.G = new THREE.Group(); G.position.set(FL.x, groundY(FL.x, FL.z), FL.z); home.add(G);
   const post = new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.05, 0.08, 8.6, 8), 0, 4.3, 0), '#8d8a80'], [tf(new THREE.SphereGeometry(0.12, 8, 6), 0, 8.65, 0), '#a08a4a'], [tf(new THREE.CylinderGeometry(0.75, 0.85, 0.35, 8), 0, 0.17, 0), '#7f7869'], [tf(new THREE.CylinderGeometry(0.45, 0.52, 0.4, 8), 0, 0.5, 0), '#8d8675']]), new THREE.MeshLambertMaterial({ vertexColors: true })); post.userData.painted = true; G.add(post);
   for (const kind of ['de', 'us']) { const map = flagCloth(kind), m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.35, 10, 3).translate(1.3, 0, 0), new THREE.MeshLambertMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.16, side: THREE.DoubleSide })); m.userData.painted = true; m.frustumCulled = false; m.rotation.y = 0.5; m.userData.rest = m.geometry.attributes.position.array.slice(); G.add(m); FL.cloth.push(m); }
 }
-const flOnMap = () => FC.on && mapMode === 'normandy';
-function flagReset(stage) { if (!FC.on) return; FL.ours = stage === 'hold'; FL.k = FL.ours ? 1 : 0; FL.said = {}; FL.over = 0; FL.near = 0; FL.block = FL.falling = false; if (!FL.G) flagBuild(); FL.G.position.y = groundY(FL.x, FL.z); }
-function flSay(key, text, wait = 25) { if (mt - (FL.said[key] ?? -99) < wait) return; FL.said[key] = mt; callout(text, true, 'Sgt. Barnes'); }
+const FL_SETS = {}; // (one flagpole on each map that has one)
+function flagUse(map) { const S = map === 'beach' ? { x: BH_AT[0], z: BH_AT[1], name: 'BLUFF', who: 'Sgt. Novak' } : { x: VX + 1, z: VZ + 1, name: 'CROSSROADS', who: 'Sgt. Barnes' }; Object.assign(FL, S); if (FL_SETS[map]) Object.assign(FL, FL_SETS[map]); else { flagBuild(map === 'beach' ? beachGroup : scene); FL_SETS[map] = { G: FL.G, cloth: FL.cloth }; } FL.G.position.y = groundY(FL.x, FL.z); }
+const flOnMap = () => FC.on && (mapMode === 'normandy' || (mapMode === 'beach' && BH.on));
+function flagReset(stage) { if (!FC.on) return; FL.ours = stage === 'hold'; FL.k = FL.ours ? 1 : 0; FL.said = {}; FL.over = 0; FL.near = 0; FL.block = FL.falling = false; flagUse('normandy'); }
+function flSay(key, text, wait = 25) { if (mt - (FL.said[key] ?? -99) < wait) return; FL.said[key] = mt; callout(text, true, FL.who); }
 function flCount(dt) { // who is near the pole, and which way the flag moves
   const R = FC.radius, me = Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z) < R && !player.dead; let de = 0, us = 0;
   for (const s of soldiers) if (s.alive && s.role !== 'flee' && Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < R) { if (s.de) de++; else if (s.found) us++; }
@@ -3762,7 +3773,7 @@ const flagBlocksWin = () => FC.on && (!FL.ours || FL.near > 0);
 function flagMove(s, dt) { // true while he is running: away from the village, or in short rushes toward the flag
   if (!flOnMap()) return false;
   if (s.role === 'flee') { s.crouch = false; moveSoldier(s, s.dest.x, s.dest.z, 4.2, dt, true); if ((s.fleeT -= dt) < 0 || s.pos.distanceTo(s.dest) < 4 || (Math.hypot(player.pos.x - s.pos.x, player.pos.z - s.pos.z) > 70 && !inView(s.pos))) s.left = true; return true; }
-  if (s.role !== 'attack' || foot.stage !== 'hold') return false; const L = flLevel();
+  if (s.role !== 'attack' || (foot.stage !== 'hold' && foot.stage !== 'bhold')) return false; if (s.legs && bhRun(s, dt)) return true; const L = flLevel();
   if (s.rushT === undefined) { s.rushT = -rand(0.8, 1.2) * L.wait; s.goal = null; }
   if (s.rushT < 0) { if ((s.rushT += dt) < 0) return false; s.rushT = -0.5; // time for the next rush?
     if (Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < FC.radius - 1.5 || soldiers.filter(o => o.alive && o.rushT > 0).length >= L.rush) return false;
@@ -3773,10 +3784,10 @@ function flagMove(s, dt) { // true while he is running: away from the village, o
 }
 let flBar = null;
 function flagTick(dt) { // the cloth, and the bar at the top of the screen
-  if (!FC.on) return; for (let i = soldiers.length - 1; i >= 0; i--) if (soldiers[i].left) { scene.remove(soldiers[i].g); soldiers.splice(i, 1); } // (men who got away)
-  const show = flOnMap() && phase === 'foot' && (foot.stage === 'hold' || (foot.stage === 'assault' && Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z) < 95));
+  if (!FC.on) return; bhPoints(); for (let i = soldiers.length - 1; i >= 0; i--) if (soldiers[i].left) { scene.remove(soldiers[i].g); soldiers.splice(i, 1); } // (men who got away)
+  const show = flOnMap() && phase === 'foot' && (foot.stage === 'hold' || foot.stage === 'crest' || foot.stage === 'bhold' || (foot.stage === 'assault' && Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z) < 95));
   if (!flBar) { flBar = document.createElement('div'); flBar.id = 'flagbar'; flBar.innerHTML = '<b></b><div><i></i></div>'; $('hud').append(flBar); }
-  flBar.style.display = show ? 'block' : 'none'; if (show) { const w = Math.round(FL.k * 100) + '%', t = FL.block ? 'GERMANS AT THE FLAG' : FL.falling && FL.k > 0 ? 'LOSING THE FLAG' : FL.me && FL.k < 1 ? 'RAISING YOUR FLAG' : FL.ours ? 'CROSSROADS: YOURS' : 'CROSSROADS: GERMAN', i = flBar.querySelector('i'), b = flBar.querySelector('b'); if (i.style.width !== w) i.style.width = w; if (b.textContent !== t) b.textContent = t; flBar.className = FL.block || (FL.falling && FL.ours) ? 'bad' : ''; }
+  flBar.style.display = show ? 'block' : 'none'; if (show) { const w = Math.round(FL.k * 100) + '%', t = FL.block ? 'GERMANS AT THE FLAG' : FL.falling && FL.k > 0 ? 'LOSING THE FLAG' : FL.me && FL.k < 1 ? 'RAISING YOUR FLAG' : FL.ours ? FL.name + ': YOURS' : FL.name + ': GERMAN', i = flBar.querySelector('i'), b = flBar.querySelector('b'); if (i.style.width !== w) i.style.width = w; if (b.textContent !== t) b.textContent = t; flBar.className = FL.block || (FL.falling && FL.ours) ? 'bad' : ''; }
   if (!FL.G || !flOnMap() || Math.hypot(camera.position.x - FL.x, camera.position.z - FL.z) > 160) return; FL.t += dt; const up = Math.abs(FL.k * 2 - 1);
   FL.cloth.forEach((m, n) => { m.visible = n ? FL.k >= 0.5 : FL.k < 0.5; if (!m.visible) return; m.position.y = 1.7 + 6.05 * up; const p = m.geometry.attributes.position, r = m.userData.rest;
     for (let i = 0; i < p.count; i++) { const x = r[i * 3], q = x / 2.5; p.setZ(i, Math.sin(x * 2.6 - FL.t * 5) * 0.2 * q + Math.sin(x * 5.1 - FL.t * 8 + r[i * 3 + 1]) * 0.05 * q); p.setY(i, r[i * 3 + 1] - q * q * 0.28); } p.needsUpdate = true; m.geometry.computeVertexNormals(); });
@@ -4454,7 +4465,7 @@ function buildBeachRoute() {
   const wire = [], posts = [], signs = [], scrub = [];
   edge.forEach((c, i) => {
     gridRect(c.x, c.z, 0.5, 0.5, 2);
-    if (c.z < BZ(-252)) { scrub.push(c); return; }           // on the bluff: gorse and bramble
+    if (c.z < BZ(-252)) { if (bhGap(c.x, c.z)) return; scrub.push(c); return; }           // on the bluff: gorse and bramble
     const y = beachGround(c.x, c.z) + (c.z > 0 ? 0.9 : 0.45);
     if (c.d < 1.6) for (let k = 0; k < 4; k++) { // coils of wire
       const cx = c.x + rand(-0.3, 0.3), cz = c.z - 1 + k * 0.5, n = 9;
@@ -4482,6 +4493,7 @@ function buildBeachRoute() {
   coverAlong(parts, BEACH_LANE, 88, len - 6, BC.coverEvery, ['berm', 'crates', 'tank', 'berm', 'logs', 'crates', 'berm', 'tank'], [], lowSide);
   coverAlong(parts, BEACH_LANE, len + 34, len + 125, 11, ['bags', 'logs', 'berm'], [mg, [-45, BZ(-313)], [-59, BZ(-321)]], lowSide);
   coverAlong(parts, BEACH_LANE2, 14, 105, 13, ['logs', 'bags', 'berm'], [mg], lowSide);
+  bhBuild();
   beachGroup.add(new THREE.Mesh(mergeColored(parts), tColorMat));
 
   // the rest of Omaha: beached craft, knocked-out tanks and men pinned down, a kilometre each way
@@ -4737,6 +4749,8 @@ function startBeach(from = 'boat') {
     const S = BC.scoring;
     if (from === 'wade') player.pos.set(BEACH.boatX - 2.9, 0, BEACH.stopZ + 1.3);
     else if (from === 'shingle') { player.pos.set(BEACH.boatX - 3, 0, BZ(-238)); foot.score = S.ashore + S.shingle; }
+    else if (from === 'crest') { bs.bang.set(BEACH.boatX - 3, 0, BZ(-246.3)); blowGap(bs.bang.x); player.pos.set(BH_START[0], 0, BH_START[1]); foot.score = S.ashore + S.shingle + S.wire + S.bunker; const m = beachMGs[TARGET_MG]; m.dead = true; bs.bunkerDead = true;
+      for (let i = soldiers.length - 1; i >= 0; i--) { const s = soldiers[i]; if (s.de && Math.hypot(s.pos.x - m.pos.x, s.pos.z - m.pos.z) < 35) { scene.remove(s.g); soldiers.splice(i, 1); } } }
     else { bs.bang.set(BEACH.boatX - 3, 0, BZ(-246.3)); blowGap(bs.bang.x); player.pos.set(bs.bang.x, 0, BZ(-244)); foot.score = S.ashore + S.shingle + S.wire; }
     startWade(from);
   } else {
@@ -4952,7 +4966,7 @@ function startWade(stage = 'wade') {
   } else { // starting from a checkpoint: men sheltering along the shingle bank
     for (let k = 0; k < 8; k++) { const s = addSoldier(false, 'cover', player.pos.x + rand(-11, 11), BZ(rand(-243, -237)), { yaw: Math.PI }); s.speedW = rand(1.1, 1.7); }
     $('hint').textContent = '';
-    if (stage === 'shingle') toShingle(true); else toBluff(true);
+    if (stage === 'shingle') toShingle(true); else if (stage === 'crest') toCrest(true); else toBluff(true);
   }
 }
 function updateWader(s, dt) {
@@ -4965,8 +4979,73 @@ function updateWader(s, dt) {
     if (s.pos.z <= s.destZ + 0.5) s.role = 'cover';
   } else { s.crouch = true; s.moving = 0; s.yaw = Math.PI; }
 }
+/* =====================================================================
+   HOLDING THE BLUFF at Omaha: after the bunker you climb to a German lookout post on top, take its flag, and hold it against one
+   counterattack while more Americans come up behind you. The flag follows the same rules as the one in the village (village_flag.js).
+   The other points on the way up (shingle, wire, bunker) can't be lost. Settings: CONFIG.beach.hold
+   ===================================================================== */
+const BH = BC.hold, BH_ON = () => BH.on && FC.on, BH_AT = [-72, -284], BH_START = [-68, -250];
+const BH_WALLS = [['stone', -92, -303, 6, 2], ['stone', -76, -305, 6, 2], ['stone', -58, -303, 6, 2], ['logs', -44, -298, 4, 2], ['stone', -98, -291, 2, 6]]; // what the attackers stop behind
+const BH_POST = [['bags', -79, -290, 6, 2], ['bags', -65, -290, 6, 2], ['bags', -85, -283, 2, 6], ['bags', -59, -283, 2, 6], ['crates', -71, -293, 2, 2]]; // your cover round the flag
+const BH_GAP = [-69, -265, 4, 4.5], bhGap = (x, z) => BH_ON() && Math.abs(x - BH_GAP[0]) < BH_GAP[2] && Math.abs(z - BH_GAP[1]) < BH_GAP[3]; // an opening in the brambles at the head of the path (they used to close off the top)
+const bh = { men: 0, second: false, help: 0, over: 0 };
+function bhBuild() { // called once, while the beach is being made
+  if (!BH_ON()) return; const parts = []; gridSet(BH_GAP[0], BH_GAP[1], BH_GAP[2] - 1, BH_GAP[3] - 1, 0);
+  for (const [kind, x, z, w, d] of [...BH_WALLS, ...BH_POST]) { const y = Math.min(beachGround(x - w / 3, z - d / 3), beachGround(x + w / 3, z + d / 3)); gridRect(x, z, w / 2 - 0.1, d / 2 - 0.1, 2); for (const [g, c] of coverParts(kind, w, d)) parts.push([g.translate(x, y - 0.08, z), c]); }
+  beachGroup.add(new THREE.Mesh(mergeColored(parts), tColorMat)); gridRect(BH_AT[0], BH_AT[1], 0.5, 0.5, 2);
+  routeKit(beachGroup, { low: 2, y: beachGround, earth: '#6f664a', grass: '#4d5a33' }).wall('hedge', [-134, -316], [-104, -317]).wall('hedge', [-96, -317], [-78, -318]).wall('hedge', [-70, -318], [-50, -317]).wall('hedge', [-42, -317], [-14, -314]).wall('hedge', [-116, -312], [-117, -298]).done();
+}
+function toCrest(fromCheckpoint) { // the bunker is gone: up to the top
+  foot.stage = 'crest'; foot.stageT = 0; foot.checkpoint = 'crest'; flagUse('beach'); FL.k = 0; FL.ours = false; FL.said = {}; FL.over = 0; Object.assign(bh, { men: 0, second: false, help: 0 });
+  foot.nades = Math.max(foot.nades, 3); resupply(3); mark.on = true; mark.p.set(FL.x, beachGround(FL.x, FL.z) + 2, FL.z); mark.label = 'Lookout post';
+  if (fromCheckpoint) for (let k = 0; k < 3; k++) { const s = addSoldier(false, 'follow', player.pos.x + 2 - k * 2, player.pos.z + 3, { yaw: Math.PI, name: ['Pvt. Ellis', 'Cpl. Moreno', 'Pvt. Hayes'][k], slot: k }); s.found = true; }
+  setTimeout(() => { if (phase === 'foot' && foot.stage === 'crest') callout("There's a lookout post on top, with their flag on it. Let's go take it!", true, 'Sgt. Novak'); }, fromCheckpoint ? 600 : 3200);
+}
+function bhWave(n, side) { // Germans come through the gaps in the hedgerow
+  const from = side ? [[-128, -304], [-127, -309]] : [[-110, -326], [-87, -327], [-60, -326]], gaps = side ? [[-117, -293]] : [[-100, -317], [-74, -318], [-46, -317]], walls = side ? [[-101, -291], [-94, -305]] : BH_WALLS.slice(0, 4).map(w => [w[1], w[2] - 2.6]);
+  for (let k = 0; k < n; k++) { const g = from[k % from.length], q = gaps[k % gaps.length], w = walls[k % walls.length], s = addSoldier(true, 'attack', g[0] + rand(-1.5, 1.5), g[1] - Math.floor(k / from.length) * 3, { yaw: side ? Math.PI / 2 : 0, dest: V(w[0] + (side ? 0 : (k % 2 ? 1.6 : -1.6)), 0, w[1] + (side ? (k % 2 ? 1.5 : -1.5) : 0)) }); s.alerted = true; s.legs = [V(q[0] + rand(-1, 1), 0, q[1]), s.dest]; s.legT = 16; bh.men++; }
+}
+function bhHelp(n) { // more Americans up the path from the beach
+  for (let k = 0; k < n; k++) { const s = addSoldier(false, 'hold', BH_START[0] + rand(-3, 3), BH_START[1] + k * 2.5, { yaw: Math.PI }); s.found = true; const a = bh.help++; s.home.set(FL.x + [-8, 7, -3, 10, -11, 3][a % 6], 0, FL.z + [-3, -3, -3, 3, 5, 6][a % 6]); }
+}
+function updateCrest(dt) { // climbing up, taking the flag, holding it
+  flCount(dt); const d = Math.round(Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z));
+  if (foot.stage === 'crest') {
+    setObjective(FL.block ? `Clear the lookout post: ${FL.near} German${FL.near === 1 ? '' : 's'} near the flag` : FL.me ? 'Stay by the flag while it goes up' : `Get to the lookout post on top of the bluff: ${d} m`);
+    if (FL.k >= 1) {
+      FL.ours = true; foot.stage = 'bhold'; foot.stageT = 0; mark.on = false; msg('The bluff is yours!', 2.5);
+      soldiers.filter(s => !s.de && s.alive && s.found).forEach((s, k) => { s.role = 'hold'; s.home.set(FL.x + [-9, 9, 1][k % 3], 0, FL.z + [-3, -3, -5][k % 3]); });
+      for (const s of soldiers) if (s.de && s.alive && s.role === 'defend' && Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < 60) { s.role = 'flee'; s.stuckT = 0; s.path = null; s.fleeT = 25; s.dest = V(-74, 0, -340); }
+      setTimeout(() => { if (phase === 'foot' && foot.stage === 'bhold') callout("They're forming up behind that hedgerow! Get down behind the sandbags!", true, 'Sgt. Novak'); }, 1200);
+    } return;
+  }
+  const was = FL.ours; if (FL.k >= 1) FL.ours = true; else if (FL.k <= 0) FL.ours = false;
+  if (was && !FL.ours) { msg('They have taken the flag!', 3); callout('They took the post! Throw them off this bluff!', true, 'Sgt. Novak'); } else if (!was && FL.ours) msg('The flag is ours again!', 3); else if (FL.falling && FL.ours && FL.k < 0.85) flSay('falling', "They're at the flag! Get back to the post!", 14);
+  const N = [BH.easy, BH.normal, BH.hard][DIFF.n] || BH.normal, first = Math.ceil(N * 0.6), t = foot.stageT;
+  if (!bh.men && t > BH.warning) { bhWave(first, false); germanShout('Angriff! Vorwärts!'); }
+  if (!bh.second && t > BH.warning + 14) { bh.second = true; bhWave(N - first, true); callout('More of them on the left!', true, 'Sgt. Novak'); }
+  if (bh.help < 3 && t > BH.seconds * 0.5) { bhHelp(3); callout("We're coming up! Hold on up there!", true, 'Men from the beach'); }
+  const left = Math.max(0, Math.ceil(BH.seconds - t)), alive = soldiers.some(s => s.de && s.alive && s.role === 'attack');
+  if (FL.ours && !FL.near && (!left || (bh.second && !alive))) {
+    foot.stage = 'done'; foot.stageT = 0; foot.score += BH.score; bhHelp(3); for (const s of soldiers) if (s.de && s.alive && s.role === 'attack') { s.role = 'flee'; s.stuckT = 0; s.path = null; s.fleeT = 25; s.dest = V(-74, 0, -340); }
+    msg('The bluff is held!', 3); callout("They're pulling back! We're off this beach, boys. We're off this damn beach!", true, 'Sgt. Novak'); return;
+  }
+  if (!left && !FL.ours && (FL.over += dt) > FC.lastChance) { endBeach(false); $('endTitle').textContent = 'The bluff was lost'; $('endText').textContent = 'The Germans hold the lookout post again, and your men are pushed back down to the bunker.'; return; }
+  setObjective(FL.block ? `Clear the lookout post: ${FL.near} German${FL.near === 1 ? '' : 's'} near the flag` : !FL.ours ? (left ? `Win back the flag: ${d} m` : `Last chance: win back the flag! ${Math.ceil(FC.lastChance - FL.over)} s`) : FL.falling ? `Get back to the flag: ${d} m!` : left ? `Hold the bluff: 0:${String(left).padStart(2, '0')}` : 'Clear the last of them off the bluff');
+}
+function bhRun(s, dt) { // out through the gap and up to the first wall, without stopping to shoot in the open
+  if (!s.legs || !s.legs.length || (s.legT -= dt) < 0) { s.legs = null; return false; }
+  const p = s.legs[0]; s.crouch = false; moveSoldier(s, p.x, p.z, 4, dt, true); if (s.pos.distanceTo(p) < 1) { s.legs.shift(); s.path = null; if (!s.legs.length) { s.rushT = -rand(0.3, 0.7) * flLevel().wait; s.goal = null; s.fireT = rand(0.6, 1.4); } } return true;
+}
+let bhBar = null;
+function bhPoints() { // the three points on the way up, at the top of the screen
+  if (!BH_ON()) return; const at = { beach: 0, shingle: 1, bluff: 2 }[foot.stage], show = mapMode === 'beach' && phase === 'foot' && at !== undefined;
+  if (!bhBar) { bhBar = document.createElement('div'); bhBar.id = 'points'; bhBar.innerHTML = ['Shingle', 'Wire', 'Bunker'].map(n => `<span>${n}</span>`).join(''); $('hud').append(bhBar); }
+  bhBar.style.display = show ? 'flex' : 'none'; if (show && bhBar.at !== at) { bhBar.at = at; [...bhBar.children].forEach((c, i) => { c.className = i < at ? 'won' : i === at ? 'next' : ''; }); }
+}
 function updateBeachStage(dt) {
   foot.stageT += dt;
+  if (foot.stage === 'crest' || foot.stage === 'bhold') { updateCrest(dt); return; }
   if (foot.stageT > 12 && foot.stage === 'wade' && $('hint').textContent) $('hint').textContent = '';
   const px = player.pos.x, pz = player.pos.z;
   if (foot.stage === 'wade') {
@@ -5084,6 +5163,7 @@ function destroyBunker() {
   for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - mg.pos.x, s.pos.z - mg.pos.z) < 14) killSoldier(s, true);
   foot.score += BC.scoring.bunker; mark.on = false; setUse(null); $('hint').textContent = '';
   msg('Bunker destroyed!', 3); callout("That's it! We're off the beach!", true, 'Sgt. Novak');
+  if (BH_ON()) { toCrest(false); return; }
   foot.stage = 'done'; foot.stageT = 0;
 }
 function nadeNearBunker(p) { // a thrown grenade that lands right by the slit also does the job
@@ -5184,7 +5264,7 @@ function updateShells(dt) {
     if ((shellT -= dt) <= 0) {
       shellT = rand(0.5, 1.5) / BC.shellsPerSecond;
       const a = rand(0, 6.28), r = rand(BC.shellMinDist, 110);
-      const x = camera.position.x + Math.cos(a) * r, z = camera.position.z + Math.sin(a) * r;
+      const x = camera.position.x + Math.cos(a) * r, z = foot.stage === 'crest' || foot.stage === 'bhold' ? rand(-150, 10) : camera.position.z + Math.sin(a) * r; // (up on the bluff, the shells still fall on the beach)
       if (z < 200) { incoming.push({ t: 0.9, x, z }); whistle(); }
     }
   }
@@ -5326,17 +5406,17 @@ function endBeach(success) {
   if (score > bestBeach) { bestBeach = score; try { localStorage.setItem(pk('ww2-dday-beach-best'), String(bestBeach)); } catch (e) {} }
   $('endTitle').textContent = success ? 'Off the beach' : beachDeath === 'drowned' ? 'Drowned off Omaha Beach' : 'Killed at Omaha Beach';
   $('endText').textContent = success
-    ? 'The bunker is silenced and your squad is on top of the bluff. Behind you, men pour through the gap you blew in the wire. You survived Omaha Beach.'
+    ? BH_ON() ? 'The bunker is silenced, your flag flies on top of the bluff, and the counterattack is broken. Behind you, men pour up through the gap you blew in the wire. You survived Omaha Beach.' : 'The bunker is silenced and your squad is on top of the bluff. Behind you, men pour through the gap you blew in the wire. You survived Omaha Beach.'
     : beachDeath === 'drowned' ? 'Your waterlogged pack dragged you under. Many men drowned this way, some within sight of the beach.'
     : st === 'wade' ? 'You were cut down in the surf, one of hundreds who never reached the sand.'
     : st === 'beach' ? 'You were cut down on the open sand, short of the shingle.'
-    : st === 'shingle' ? 'You were killed at the shingle bank, in front of the wire.' : 'You fell on the bluff, within sight of the bunker.';
+    : st === 'shingle' ? 'You were killed at the shingle bank, in front of the wire.' : st === 'crest' || st === 'bhold' ? 'You fell on top of the bluff, with the beach already behind you.' : 'You fell on the bluff, within sight of the bunker.';
   $('endStats').innerHTML = [[score.toLocaleString(), 'Score'], [success ? Math.round(player.hp) + '%' : '—', 'Health left'], [foot.kills, 'Germans hit'],
     [Math.round(time) + ' s', 'Time on the beach'], [player.hits, 'Times hit'], [bestBeach.toLocaleString(), 'Best score']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
   $('endHistory').textContent = BEACH_HISTORY;
   $('endNext').textContent = success ? 'You have finished D-Day. More battles are coming.' : '';
   $('retryBtn').classList.toggle('hide', success || foot.checkpoint === 'boat');
-  $('retryBtn').textContent = { wade: 'Try again from the water', shingle: 'Try again at the shingle', bluff: 'Try again at the gap in the wire' }[foot.checkpoint] || 'Try again';
+  $('retryBtn').textContent = { wade: 'Try again from the water', shingle: 'Try again at the shingle', bluff: 'Try again at the gap in the wire', crest: 'Try again from the bunker' }[foot.checkpoint] || 'Try again';
   $('hud').classList.add('hide'); setSound(0, 0);
   $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
   campRecord('dday-3', success, score, healthMedal(player.hp)); playOutro(success, () => { show('end'); showBest(); });

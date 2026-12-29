@@ -3,7 +3,7 @@
    During the dawn attack they run for the flag, and if they hold it without you it slowly turns. You need the flag to win at dawn.
    Settings: CONFIG.flag. (Their flag is the plain black, white and red one.)
    ===================================================================== */
-const FC = CONFIG.flag, FL = { k: 0, ours: false, x: VX + 1, z: VZ + 1, G: null, cloth: [], near: 0, block: false, falling: false, said: {}, over: 0, t: 0 }; // k: 0 = German flag at the top, 1 = yours
+const FC = CONFIG.flag, FL = { k: 0, ours: false, x: VX + 1, z: VZ + 1, G: null, cloth: [], name: 'CROSSROADS', who: 'Sgt. Barnes', near: 0, block: false, falling: false, said: {}, over: 0, t: 0 }; // k: 0 = German flag at the top, 1 = yours
 const flLevel = () => [FC.easy, FC.normal, FC.hard][DIFF.n] || FC.normal;
 if (FC.on) gridRect(FL.x, FL.z, 0.5, 0.5, 2);
 function flagCloth(kind) { // painted flags
@@ -13,14 +13,16 @@ function flagCloth(kind) { // painted flags
     g.fillStyle = '#26335c'; g.fillRect(0, 0, 76, 54); g.fillStyle = '#eee9dc'; for (let r = 0; r < 6; r++) for (let q = 0; q < 8; q++) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, s = k % 2 ? 1.2 : 3; g.lineTo(5.5 + q * 9.3 + Math.cos(a) * s, 5 + r * 8.8 + Math.sin(a) * s); } g.fill(); } } // (48 stars, as it was in 1944)
   return new THREE.CanvasTexture(c);
 }
-function flagBuild() {
-  const G = FL.G = new THREE.Group(); G.position.set(FL.x, 0, FL.z); scene.add(G);
+function flagBuild(home) {
+  FL.cloth = []; const G = FL.G = new THREE.Group(); G.position.set(FL.x, groundY(FL.x, FL.z), FL.z); home.add(G);
   const post = new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.05, 0.08, 8.6, 8), 0, 4.3, 0), '#8d8a80'], [tf(new THREE.SphereGeometry(0.12, 8, 6), 0, 8.65, 0), '#a08a4a'], [tf(new THREE.CylinderGeometry(0.75, 0.85, 0.35, 8), 0, 0.17, 0), '#7f7869'], [tf(new THREE.CylinderGeometry(0.45, 0.52, 0.4, 8), 0, 0.5, 0), '#8d8675']]), new THREE.MeshLambertMaterial({ vertexColors: true })); post.userData.painted = true; G.add(post);
   for (const kind of ['de', 'us']) { const map = flagCloth(kind), m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.35, 10, 3).translate(1.3, 0, 0), new THREE.MeshLambertMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.16, side: THREE.DoubleSide })); m.userData.painted = true; m.frustumCulled = false; m.rotation.y = 0.5; m.userData.rest = m.geometry.attributes.position.array.slice(); G.add(m); FL.cloth.push(m); }
 }
-const flOnMap = () => FC.on && mapMode === 'normandy';
-function flagReset(stage) { if (!FC.on) return; FL.ours = stage === 'hold'; FL.k = FL.ours ? 1 : 0; FL.said = {}; FL.over = 0; FL.near = 0; FL.block = FL.falling = false; if (!FL.G) flagBuild(); FL.G.position.y = groundY(FL.x, FL.z); }
-function flSay(key, text, wait = 25) { if (mt - (FL.said[key] ?? -99) < wait) return; FL.said[key] = mt; callout(text, true, 'Sgt. Barnes'); }
+const FL_SETS = {}; // (one flagpole on each map that has one)
+function flagUse(map) { const S = map === 'beach' ? { x: BH_AT[0], z: BH_AT[1], name: 'BLUFF', who: 'Sgt. Novak' } : { x: VX + 1, z: VZ + 1, name: 'CROSSROADS', who: 'Sgt. Barnes' }; Object.assign(FL, S); if (FL_SETS[map]) Object.assign(FL, FL_SETS[map]); else { flagBuild(map === 'beach' ? beachGroup : scene); FL_SETS[map] = { G: FL.G, cloth: FL.cloth }; } FL.G.position.y = groundY(FL.x, FL.z); }
+const flOnMap = () => FC.on && (mapMode === 'normandy' || (mapMode === 'beach' && BH.on));
+function flagReset(stage) { if (!FC.on) return; FL.ours = stage === 'hold'; FL.k = FL.ours ? 1 : 0; FL.said = {}; FL.over = 0; FL.near = 0; FL.block = FL.falling = false; flagUse('normandy'); }
+function flSay(key, text, wait = 25) { if (mt - (FL.said[key] ?? -99) < wait) return; FL.said[key] = mt; callout(text, true, FL.who); }
 function flCount(dt) { // who is near the pole, and which way the flag moves
   const R = FC.radius, me = Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z) < R && !player.dead; let de = 0, us = 0;
   for (const s of soldiers) if (s.alive && s.role !== 'flee' && Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < R) { if (s.de) de++; else if (s.found) us++; }
@@ -50,7 +52,7 @@ const flagBlocksWin = () => FC.on && (!FL.ours || FL.near > 0);
 function flagMove(s, dt) { // true while he is running: away from the village, or in short rushes toward the flag
   if (!flOnMap()) return false;
   if (s.role === 'flee') { s.crouch = false; moveSoldier(s, s.dest.x, s.dest.z, 4.2, dt, true); if ((s.fleeT -= dt) < 0 || s.pos.distanceTo(s.dest) < 4 || (Math.hypot(player.pos.x - s.pos.x, player.pos.z - s.pos.z) > 70 && !inView(s.pos))) s.left = true; return true; }
-  if (s.role !== 'attack' || foot.stage !== 'hold') return false; const L = flLevel();
+  if (s.role !== 'attack' || (foot.stage !== 'hold' && foot.stage !== 'bhold')) return false; if (s.legs && bhRun(s, dt)) return true; const L = flLevel();
   if (s.rushT === undefined) { s.rushT = -rand(0.8, 1.2) * L.wait; s.goal = null; }
   if (s.rushT < 0) { if ((s.rushT += dt) < 0) return false; s.rushT = -0.5; // time for the next rush?
     if (Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < FC.radius - 1.5 || soldiers.filter(o => o.alive && o.rushT > 0).length >= L.rush) return false;
@@ -61,10 +63,10 @@ function flagMove(s, dt) { // true while he is running: away from the village, o
 }
 let flBar = null;
 function flagTick(dt) { // the cloth, and the bar at the top of the screen
-  if (!FC.on) return; for (let i = soldiers.length - 1; i >= 0; i--) if (soldiers[i].left) { scene.remove(soldiers[i].g); soldiers.splice(i, 1); } // (men who got away)
-  const show = flOnMap() && phase === 'foot' && (foot.stage === 'hold' || (foot.stage === 'assault' && Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z) < 95));
+  if (!FC.on) return; bhPoints(); for (let i = soldiers.length - 1; i >= 0; i--) if (soldiers[i].left) { scene.remove(soldiers[i].g); soldiers.splice(i, 1); } // (men who got away)
+  const show = flOnMap() && phase === 'foot' && (foot.stage === 'hold' || foot.stage === 'crest' || foot.stage === 'bhold' || (foot.stage === 'assault' && Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z) < 95));
   if (!flBar) { flBar = document.createElement('div'); flBar.id = 'flagbar'; flBar.innerHTML = '<b></b><div><i></i></div>'; $('hud').append(flBar); }
-  flBar.style.display = show ? 'block' : 'none'; if (show) { const w = Math.round(FL.k * 100) + '%', t = FL.block ? 'GERMANS AT THE FLAG' : FL.falling && FL.k > 0 ? 'LOSING THE FLAG' : FL.me && FL.k < 1 ? 'RAISING YOUR FLAG' : FL.ours ? 'CROSSROADS: YOURS' : 'CROSSROADS: GERMAN', i = flBar.querySelector('i'), b = flBar.querySelector('b'); if (i.style.width !== w) i.style.width = w; if (b.textContent !== t) b.textContent = t; flBar.className = FL.block || (FL.falling && FL.ours) ? 'bad' : ''; }
+  flBar.style.display = show ? 'block' : 'none'; if (show) { const w = Math.round(FL.k * 100) + '%', t = FL.block ? 'GERMANS AT THE FLAG' : FL.falling && FL.k > 0 ? 'LOSING THE FLAG' : FL.me && FL.k < 1 ? 'RAISING YOUR FLAG' : FL.ours ? FL.name + ': YOURS' : FL.name + ': GERMAN', i = flBar.querySelector('i'), b = flBar.querySelector('b'); if (i.style.width !== w) i.style.width = w; if (b.textContent !== t) b.textContent = t; flBar.className = FL.block || (FL.falling && FL.ours) ? 'bad' : ''; }
   if (!FL.G || !flOnMap() || Math.hypot(camera.position.x - FL.x, camera.position.z - FL.z) > 160) return; FL.t += dt; const up = Math.abs(FL.k * 2 - 1);
   FL.cloth.forEach((m, n) => { m.visible = n ? FL.k >= 0.5 : FL.k < 0.5; if (!m.visible) return; m.position.y = 1.7 + 6.05 * up; const p = m.geometry.attributes.position, r = m.userData.rest;
     for (let i = 0; i < p.count; i++) { const x = r[i * 3], q = x / 2.5; p.setZ(i, Math.sin(x * 2.6 - FL.t * 5) * 0.2 * q + Math.sin(x * 5.1 - FL.t * 8 + r[i * 3 + 1]) * 0.05 * q); p.setY(i, r[i * 3 + 1] - q * q * 0.28); } p.needsUpdate = true; m.geometry.computeVertexNormals(); });
