@@ -101,6 +101,21 @@ rep("for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\n","for (const c
 rep("  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n\n  // far away: farms","  vwSquares(parts);\n  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n  vdStreet(); // rubble from the shelled houses\n\n  // far away: farms")
 rep("  for (const s of [-1, 1]) wall(VX + s * 13, VZ + 13, VX + s * 13, VZ + ARM - 10); ","  wall(VX + 13, VZ + 13, VX + 13, VZ + ARM - 10); vwGardenWalls(wall); ")
 rep("  for (const s of [-1, 1]) wall(VX - 44, VZ + s * 13, VX - 13, VZ + s * 13); ","  wall(VX - 44, VZ - 13, VX - 13, VZ - 13); ")
+# smarter Germans in the village
+rep("  village: {               // the village","""  brains: {                // smarter Germans in the D-Day village (brains)
+    on: true,              // false = they hold one spot, like before
+    runs: 16, leash: 22,   // metres: the furthest one run goes, and how far a man strays from his post
+    // movers: how many run at once · nerve: near misses before he moves (lower = sooner) · flank: chance each half second that he tries your side
+    // rest: seconds between two moves · blind: shots at the place he last saw you
+    easy:   { movers: 1, nerve: 2,   flank: 0,    rest: 14, blind: 1 },
+    normal: { movers: 2, nerve: 1.5, flank: 0.03, rest: 9,  blind: 2 },
+    hard:   { movers: 3, nerve: 0.9, flank: 0.08, rest: 6,  blind: 3 },
+  },
+  village: {               // the village""")
+rep("function updateSoldiers(dt) {\n",open(os.path.join(H,'german_brains.js'),encoding='utf-8').read()+"function updateSoldiers(dt) {\n  gbTick(dt);\n")
+rep("      if (s.target && s.seen) { // fighting\n","      if (gbMove(s, dt)) { /* running to better cover, or firing blind */ } else if (s.target && s.seen) { // fighting\n")
+rep("  menNearMiss(o, T1, endT);\n","  menNearMiss(o, T1, endT); gbNear(o, T1, endT);\n")
+rep("  s.alive = false; s.deadT = 0; s.crouch = false; s.moving = 0;\n","  s.alive = false; s.deadT = 0; s.crouch = false; s.moving = 0; if (s.de) gbHeat(s.pos.x, s.pos.z, 9, 1);\n")
 rep("for (const h of houses) gridRect(h.x, h.z, h.hw, h.hd, 1);","for (const h of houses) { const k = h.walk === undefined ? 0 : 0.1; gridRect(h.x, h.z, h.hw - k, h.hd - k, 1); }")
 rep("const LANE_PATROLS = [[[-206, -148],","const LANE_PATROLS = [[[-211.5, -152.5],") # (the old point was inside an earth bank, so those two never walked)
 rep("function updateFires(dt) {\n","function updateFires(dt) {\n  vdTick(dt); vwTick();\n")
