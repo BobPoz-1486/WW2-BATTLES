@@ -31,6 +31,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #status .bar{height:8px;background:#20261a;border-radius:4px;overflow:hidden;margin-top:4px}
 #status .bar i{display:block;height:100%;width:100%;background:#9fc46a;transition:width .3s}
 #hint{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;font:500 14px Oswald,sans-serif;color:#d9d3bd;text-shadow:0 1px 3px #000;opacity:.9}
+body.sunlit #vignette{opacity:.22}body.sunlit #game+div{opacity:.5}
 #vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(4,4,8,.7))}
 #hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(200,16,46,.7));opacity:0}
 #blast{position:fixed;inset:0;pointer-events:none;background:#ffe2b0;opacity:0;mix-blend-mode:screen}
@@ -1076,6 +1077,44 @@ const CONFIG = {
     fuseTime: 4,             // seconds until it goes off
     gunEvery: 3.5,           // seconds between shots from each German gun still working
     scoring: { gun: 1000, map: 500, out: 1500, healthBonus: 10 },
+    light: {                 // the morning light at Brécourt Manor (manor.light)
+      on: true,              // false = the old flat light
+      brightness: 1.0,       // the whole picture
+      sun: 3.3,              // strength of the sun
+      sunColor: [1, 0.87, 0.68],
+      sky: 0.95,             // strength of the blue light in the shade: lower = darker shadows
+      skyColor: [0.42, 0.55, 0.78],
+      haze: 0.0036,          // bigger = you can't see as far
+      clouds: 0.40,          // 0 = clear sky, 1 = covered
+      leafGlow: 0.9,         // how much sun shines through leaves
+      underThings: 0.6,      // how dim it is close under hedges and trees
+      eyes: 0.5,             // how much your eyes open up in the shade (0 = not at all)
+      glare: 0.55,           // dazzle when you look at the sun
+      shadowDetail: 4096,    // sharpness of the shadows (phones and tablets use half)
+    },
+    nature: {                // wind, uneven grass and dirt at Brécourt Manor (manor.nature). Needs the light above to be on
+      on: true,              // false = still, even grass and clean walls
+      wind: 1.0,             // 0 = no wind, 2 = a stormy day
+      grass: 1900,           // clumps of long grass round your feet (fewer on phones and tablets)
+      patchy: 1.0,           // 0 = the same grass everywhere, 1 = thick, thin, dry and bare patches
+      dirt: 1.0,             // mud, streaks and moss on buildings, sandbags and earth banks (0 = clean)
+    },
+    walk: {                  // footsteps, breathing and how your body moves at Brécourt Manor (manor.walk)
+      on: true,              // false = the old walking
+      steps: 1.0,            // loudness of footsteps and gear (0 = silent)
+      breathing: 1.0,        // loudness of your breath after running (0 = silent)
+      tiredAfter: 16,        // seconds of running until you are quite out of breath (it never slows you down)
+      recover: 14,           // seconds to get your breath back
+      weight: 1.0,           // how slowly you speed up and stop (0 = at once, 2 = heavy)
+      headMove: 1.0,         // how much your head moves with your steps (0 = not at all; also off with the device's Reduce Motion)
+      gunMove: 1.0,          // how much the gun swings and trails behind (0 = not at all)
+    },
+    men: {                   // how the soldiers move at Brécourt Manor (manor.men). Looks only: aim, speed and hits stay the same
+      on: true,              // false = the old stiff soldiers
+      falls: true,           // several ways of falling (false = always the same one)
+      duck: true,            // Germans flinch when your bullet passes close by
+      walkersNear: 60,       // metres: walking men closer than this are drawn moving (standing men use polish.farSoldier)
+    },
     ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground
       hills: 1.1,            // how high the fields roll
       lane: 0.9,             // how deep the sunken lane round the west is
@@ -1237,7 +1276,7 @@ function libFrom(set, root) { // keep each named piece: its shapes and plain mat
     if (!o.isMesh) return;
     const m = o.material; if (m.map) { m.map.encoding = THREE.LinearEncoding; m.map.anisotropy = 4; }
     o.geometry.userData.shared = true;
-    const k = o.name.split('__')[0]; (LIB[k] = LIB[k] || []).push({ geo: o.geometry, mat: new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }) });
+    const k = o.name.split('__')[0]; (LIB[k] = LIB[k] || []).push({ geo: o.geometry, mat: Object.assign(new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }), { userData: { piece: k } }) });
   });
   libReady[set] = true; for (const j of dressJobs) dressNow(j);
 }
@@ -1282,7 +1321,7 @@ let dressTick = 0;
 function dressLod(r, s, cam) { // now and then: which patches are near enough to draw in full?
   if (dressTick-- > 0) return; dressTick = 10;
   const x = cam.position.x, z = cam.position.z, k = 60 / Math.max(20, cam.fov || 60); // (looking through a sight brings things closer)
-  for (const L of dressLods) { const on = (L.sky && cam.position.y > 70) || Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
+  for (const L of dressLods) { if (mapMode === 'manor' && !mlOurs(L)) continue; const on = (L.sky && cam.position.y > 70) || Math.hypot(L.c.x - x, L.c.z - z) < L.d * Math.min(2, k); if (on === L.on) continue; L.on = on; for (const m of L.near) m.visible = on; for (const m of L.far) m.visible = !on; }
 }
 function swapProp(holder, set, n, o = {}) { // one single object (a boat, a gun): its shapes give way to the model
   dressJobs.push({ set, done: false, prop: true, run() { const olds = o.only || holder.children.slice(); if (holder.isMesh) { holder.geometry = TINY; holder.userData.painted = true; } for (const c of olds) c.visible = false; for (const { geo, mat } of LIB[n]) { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; if (o.nocull) m.frustumCulled = false; holder.add(m); } if (o.then) o.then(); } });
@@ -3225,6 +3264,7 @@ function addSoldier(de, role, x, z, o = {}) {
   soldiers.push(s); return s;
 }
 function clearSoldiers() {
+  menClear();
   for (const s of soldiers) scene.remove(s.g); soldiers.length = 0;
   for (const n of nades) scene.remove(n.mesh); nades.length = 0;
 }
@@ -3290,8 +3330,9 @@ function thinkAlly(s) {
   }
   s.target = best; s.seen = !!best;
 }
-function muzzle(s, out) { return out.set(s.pos.x + Math.sin(s.yaw) * 0.7, groundY(s.pos.x, s.pos.z) + (s.crouch ? 1.0 : 1.35), s.pos.z + Math.cos(s.yaw) * 0.7); }
+function muzzle(s, out) { if (s.mm && menMuzzle(s, out)) return out; return out.set(s.pos.x + Math.sin(s.yaw) * 0.7, groundY(s.pos.x, s.pos.z) + (s.crouch ? 1.0 : 1.35), s.pos.z + Math.cos(s.yaw) * 0.7); }
 function soldierShot(s, t, mg) {
+  menShot(s, mg);
   const m = muzzle(s, V()), tp = tpos(t), d = Math.hypot(tp.x - s.pos.x, tp.z - s.pos.z);
   puff(glowPool, m, { life: 0.12, s0: mg ? 1.3 : 1.1, s1: 0.4, color: '#ffd27a' }); // muzzle flashes are often all you can see of the enemy at night
   lightFlash(m, 0.8);
@@ -3317,6 +3358,7 @@ function killSoldier(s, byPlayer) {
   if (s.de && Math.random() < 0.25) germanShout(pick(['Sanitäter!', 'Ich bin getroffen!', 'Zurück! Zurück!']));
 }
 function animateSoldier(s, dt) {
+  if (menOn(s)) return menAnimate(s, dt);
   const gy = groundY(s.pos.x, s.pos.z);
   if (!s.alive) {
     s.deadT += dt; const k = Math.min(1, s.deadT * 2.4);
@@ -3743,6 +3785,7 @@ function oneBullet(spread, range, n) { // follow one bullet until it hits a Germ
     if (off < DIFF.aim && y - groundY(s.pos.x, s.pos.z) > 0.1 && y - groundY(s.pos.x, s.pos.z) < top) { hit = s; ht = t; }
   }
   if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }
+  if (mapMode === 'manor') menNearMiss(o, T1, endT);
   if (endT < 300 && n < 4) { // dust or wood chips where the bullet hits
     T3.copy(o).addScaledVector(T1, endT - 0.3);
     puff(smokePool, T3, { life: 0.8, s0: 0.3, s1: 1.2, color: '#5a5446', op: 0.8, vy: 0.6 });
@@ -3782,13 +3825,13 @@ function updateFoot(dt) {
   let speed = foot.crouch ? GC.crouchSpeed : run ? GC.runSpeed : GC.walkSpeed;
   speed *= gun().weight || 1; if (aimingNow) speed *= 0.6; if (wet) speed *= mapMode === 'beach' ? clamp(1.1 - beachDepth(player.pos.x, player.pos.z) * 0.55, 0.35, 0.9) : GC.waterSlow;
   const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw);
-  const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;
+  let vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed; if (walkOn()) [vx, vz] = walkEase(vx, vz, dt);
   const nx = player.pos.x + vx * dt, nz = player.pos.z + vz * dt;
   const ox = player.pos.x, oz = player.pos.z;
   if (!blocked(nx, player.pos.z)) player.pos.x = nx;
   if (!blocked(player.pos.x, nz)) player.pos.z = nz;
   foot.speedNow = Math.hypot(player.pos.x - ox, player.pos.z - oz) / Math.max(dt, 0.001);
-  if (foot.speedNow > 0.4) { // head bob and footsteps
+  if (walkOn()) walkSteps(dt, ox, oz); else if (foot.speedNow > 0.4) { // head bob and footsteps
     foot.bobPh += dt * foot.speedNow * 2.1;
     if ((foot.stepT -= dt * foot.speedNow) <= 0) { foot.stepT = 1.5; wet ? noise(0.15, 'bandpass', 700, 0.09) : noise(0.06, 'lowpass', 320, foot.crouch ? 0.03 : 0.07); }
   }
@@ -3809,7 +3852,7 @@ function updateFoot(dt) {
   foot.eye += ((foot.crouch ? 1.05 : 1.65) - (wet && mapMode !== 'beach' ? 0.45 : 0) - foot.eye) * Math.min(1, 8 * dt);
   const camY = groundY(player.pos.x, player.pos.z) + foot.eye + Math.abs(Math.sin(foot.bobPh)) * 0.035 * (1 - foot.aim * 0.7);
   camera.position.set(player.pos.x, mapMode === 'beach' ? Math.max(camY, seaLevel(player.pos.x, player.pos.z) + 0.2) : camY, player.pos.z); // in deep water you keep your head up
-  camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, 0);
+  camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, 0); if (walkOn()) walkCamera(dt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
   setSound(0, 0.015);
@@ -5145,6 +5188,7 @@ function manorGroundMat() {
   if (mgMat) return mgMat;
   mgMat = new THREE.MeshLambertMaterial({ map: mgTex(0) });
   mgMat.onBeforeCompile = sh => {
+    if (ML.on) mlPatch(sh, true);
     sh.uniforms.earthMap = { value: mgTex(50) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixv; varying vec3 vMix; varying vec2 vGr;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = mixv; vGr = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D earthMap; varying vec3 vMix; varying vec2 vGr;').replace('#include <map_fragment>', `
@@ -5181,7 +5225,7 @@ function manorGround(G) { // step 3: the ground itself, the flat fields beyond i
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 1 ? 1 : 0), 3));
   g.setAttribute('mixv', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 2 ? 1 : 0), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
   const far = new THREE.Mesh(g, manorGroundMat()); far.userData.painted = true; MG.group.add(far);
-  MG.tufts = new THREE.InstancedMesh(mgTuftGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), Math.round(MGC.tufts * DETAIL));
+  MG.tufts = NT.live ? ntTufts() : new THREE.InstancedMesh(mgTuftGeo(), new THREE[ML.on ? 'MeshLambertMaterial' : 'MeshBasicMaterial']({ vertexColors: true, side: THREE.DoubleSide }), Math.round(MGC.tufts * DETAIL));
   MG.tufts.count = 0; MG.tufts.frustumCulled = false; MG.tufts.userData.painted = true; MG.group.add(MG.tufts);
 }
 function mgTuftGeo() { // a tuft of long grass: seven thin blades
@@ -5191,6 +5235,7 @@ function mgTuftGeo() { // a tuft of long grass: seven thin blades
 }
 const mgT = { x: 1e9, z: 1e9, M: new THREE.Matrix4(), Q: new THREE.Quaternion(), T: new THREE.Quaternion(), N: V(), up: V(0, 1, 0), P: V(), S: V() };
 function plantManorTufts(x0, z0) { // grass from your feet outward, square to the slope
+  if (NT.live) return ntPlant(x0, z0);
   mgT.x = x0; mgT.z = z0; const t = MG.tufts, max = t.instanceMatrix.count; let n = 0; const R = 24, cell = 1.05, i0 = Math.round(x0 / cell), j0 = Math.round(z0 / cell), W = Math.ceil(R / cell);
   for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) {
     const a = i0 + i, b = j0 + j, h1 = mgHash(a, b), h2 = mgHash(b, a + 9), x = (a + h1) * cell, z = (b + h2) * cell, q = Math.hypot(x - x0, z - z0);
@@ -5211,6 +5256,491 @@ function updateManorGround() { // fine ground near you, coarse far away (called 
     if (!c.lod[k]) { if (!first && built >= 3 && c.on >= 0) { MG.tick = 0; continue; } built++; c.lod[k] = manorChunk(c.x, c.z, [1, 2, 5][k]); }
     c.on = k; c.lod.forEach((m, i) => { if (m) m.visible = i === k; });
   }
+}
+
+/* =====================================================================
+   WIND, UNEVEN GRASS AND DIRT at Brécourt Manor (works together with the light in manor_light.js).
+   One wind blows over the whole map: gusts cross the fields and move grass, bushes and trees as they pass.
+   It is all worked out by the graphics chip while drawing, so nothing is rebuilt. Settings are in CONFIG.manor.nature.
+   ===================================================================== */
+const NT = CB.nature; NT.live = NT.on && CB.light.on;
+const NT_LEAFY = { tuft: 1, bush: 2, crown: 2, bush_far: 2 }, NT_EARTH = { mound: 1, mound_far: 1, bank: 1, bank_far: 1 }; // pieces that sway, and pieces made of earth
+const ntGust = `
+  float mlGust(vec2 p) { float a = dot(p, vec2(.83, .55)) - mlTime * 3.6, b = dot(p, vec2(-.55, .83)); return smoothstep(.15, 1., .5 + .5 * sin(a * .21 + 1.4 * sin(b * .08))) * (.65 + .35 * sin(a * .067 + b * .05)); } // 0 calm .. 1 gust, moving at 3.6 m/s`;
+const ntSwayHead = `uniform float mlOn, mlTime, mlWind, mlSway; uniform vec3 mlFeet;${ntGust}`;
+const ntSway = `
+    if (mlSway > .5 && mlOn > .5 && mlOn < 1.5) {
+      vec3 off = vec3(0.); float gust = mlGust(vMlP.xz) * mlWind;
+      if (mlSway < 1.5) { // grass: the tips bend, the roots stay
+        float h = max(transformed.y, 0.), w = h * h;
+        off = vec3(.83, -.35, .55) * w * (.12 * mlWind + 1.1 * gust) + vec3(.55, 0., -.83) * w * .22 * mlWind * sin(mlTime * 4.6 + vMlP.x * 2.3 + vMlP.z * 1.7);
+        vec2 d = vMlP.xz - mlFeet.xz; float q = 1. - smoothstep(.2, .85, length(d)); off += vec3(normalize(d + .001) * .7, -.55).xzy * q * h;  // it gives way round your feet
+      } else off = vec3(.83, 0., .55) * (.10 * gust) + (.010 * mlWind + .035 * gust) * vec3(sin(mlTime * 3.1 + vMlP.x * 3.7 + vMlP.z * 2.1), sin(mlTime * 4.3 + vMlP.z * 4.1 + vMlP.y * 2.7), cos(mlTime * 2.7 + vMlP.y * 3.9 + vMlP.x));
+      mvPosition.xyz += mat3(viewMatrix) * off; gl_Position = projectionMatrix * mvPosition;
+    }`;
+// the fields: dry straw, darker lush patches, thin spots where earth shows, and a sheen where a gust passes
+const ntGround = NT.live ? `
+    { float p1 = texture2D(earthMap, vGr / 43. + .37).r, p2 = mid, u = p1 * .6 + p2 * .4, fine = texture2D(map, vGr / .9).r;
+      a = mix(a, vec3(.47, .43, .25) * (.6 + .55 * g), ${NT.patchy.toFixed(2)} * .62 * leaf * smoothstep(.73, .86, u));
+      a = mix(a, a * vec3(.78, .85, .74), ${NT.patchy.toFixed(2)} * leaf * smoothstep(.75, .58, u));
+      a = mix(a, earthC * .9, ${NT.patchy.toFixed(2)} * .75 * leaf * smoothstep(.83, .92, p2 * .55 + e * .45));
+      a *= mix(1., .55 + .62 * fine, exp(-dist * .07)); a *= 1. + .16 * leaf * mlWind * mlGust(vMlP.xz); }` : '';
+// earth banks: crumbs and lumps instead of one flat brown, with grass and dust on top
+const ntEarth = NT.live ? `
+    if (mlMuck > .5) {
+      vec3 w = abs(n); vec2 q = w.y > max(w.x, w.z) ? vMlP.xz : w.x > w.z ? vMlP.zy : vMlP.xy;                       // look at the picture square on, so it never smears
+      float t1 = texture2D(mlGrain, q * .27).r, t2 = texture2D(mlGrain, q * .93 + .3).r;
+      a *= mix(1., (.25 + 1.0 * t1) * (.35 + .85 * t2), ${NT.dirt.toFixed(2)}); n = normalize(n + (t2 - .73) * 1.6 * vec3(1., -.6, -1.) + (t1 - .73) * vec3(-1.2, .5, 1.));
+      a = mix(a, vec3(.33, .37, .18) * (.45 + .75 * t2), ${NT.dirt.toFixed(2)} * .7 * smoothstep(.55, .9, n.y) * smoothstep(.70, .80, t1));
+    }` : '';
+// walls: mud splashed up from the ground, streaks where rain runs down, plaster fallen off the stones; roofs: rows of slates, moss
+const ntWallDirt = `
+    { vec3 w = abs(n); vec2 q = w.y > max(w.x, w.z) ? vMlP.xz : vec2(w.x > w.z ? vMlP.z : vMlP.x, vUp); float t1 = texture2D(mlGrain, q / 7.).r, t2 = texture2D(mlGrain, q / 1.3).r, much = ${NT.dirt.toFixed(2)}; vec3 was = a;
+      if (n.y > .3 && vUp > 2.) { vec2 s = vec2(q.x * 2.4 + .5 * floor(vUp * 4.), vUp * 4.); float one = mlHash(vec3(floor(s), 1.)), line = smoothstep(0., .16, fract(s.y)) * (.8 + .2 * smoothstep(0., .1, fract(s.x)));
+        a *= (.75 + .5 * one) * mix(.6, 1., line) * vec3(1.02, 1., .94); a = mix(a, vec3(.36, .37, .18) * (.5 + .7 * t2), .75 * smoothstep(.74, .88, t1)); }
+      else if (max(abs(vMlP.x), -vMlP.z - 20.) > 80.) { // the farm's walls
+        float run = texture2D(mlGrain, vec2(q.x * .17, vUp * .022)).r, p = texture2D(mlGrain, q / 16. + .4).r * .75 + t2 * .25, bare = smoothstep(.80, .815, p) * step(.4, a.r);
+        vec2 s = vec2(q.x * 2.2 + .5 * floor(vUp * 3.6), vUp * 3.6), f = fract(s); vec3 stone = vec3(.44, .39, .32) * (.65 + .6 * mlHash(vec3(floor(s), 3.))) * mix(.55, 1., smoothstep(0., .14, min(f.x, f.y)));
+        a *= mix(1., .80, smoothstep(.72, .90, run)) * (.50 + .42 * t1 + .25 * t2) * mix(vec3(1.), vec3(1.04, .99, .88), t1); a = mix(a, stone, bare); }
+      else a *= .50 + .65 * t2; // sandbags and boxes
+      a = mix(a, vec3(.27, .22, .15) * (.5 + .7 * t2), .62 * smoothstep(1.1, 0., vUp + (t1 - .73) * 4.)); a = mix(was, a, much); }`;
+function ntBag() { // a filled sack instead of a box (a little bigger, so neighbours touch; the cover it gives is unchanged)
+  if (!NT.live) return new THREE.BoxGeometry(0.85, 0.38, 0.5);
+  const g = new THREE.BoxGeometry(2, 2, 2, 4, 3, 2), p = g.attributes.position, sag = rand(0.9, 1.1);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = Math.pow(Math.pow(Math.abs(x), 4) + Math.pow(Math.abs(y), 3) + Math.pow(Math.abs(z), 3), -0.27); p.setXYZ(i, x * k * 0.56, y * k * 0.215 * (1 - 0.18 * x * x * k), z * k * 0.30 * sag); }
+  g.computeVertexNormals(); return g;
+}
+let ntWall = null;
+function ntWallMat() {
+  if (ntWall) return ntWall; ntWall = new THREE.MeshLambertMaterial({ vertexColors: true });
+  ntWall.onBeforeCompile = function (sh) { mlPatch(sh, false, this); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float up; varying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = up;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('/*WALLS*/', ntWallDirt); };
+  return ntWall;
+}
+function ntBuildings(geo) { // called before the shapes are lifted onto the hills: every corner remembers its height above the ground
+  const p = geo.attributes.position, up = new Float32Array(p.count); for (let i = 0; i < p.count; i++) up[i] = p.getY(i); geo.setAttribute('up', new THREE.BufferAttribute(up, 1));
+  const m = new THREE.Mesh(liftGeo(geo), ntWallMat()); m.userData.painted = true; return m;
+}
+
+/* ---------- Long grass: bent blades of different lengths, growing in clumps ---------- */
+function ntTuftGeo() {
+  const P = [], C = [], NR = [], low = [0.15, 0.20, 0.09], mid = [0.31, 0.39, 0.18], tip = [0.47, 0.52, 0.27];
+  for (let k = 0; k < 8; k++) {
+    const r1 = mgHash(k, 1), r2 = mgHash(k, 2), r3 = mgHash(k, 3), a = k * 2.4 + r1, r = 0.03 + r2 * 0.16, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.16 + r3 * r3 * 0.42, lean = (0.12 + r1 * 0.5) * h, w = 0.008 + r2 * 0.006, b = a + r3 * 2, px = -Math.sin(b), pz = Math.cos(b);
+    const at = (t, s) => [x + Math.cos(a) * lean * t * t + px * w * s, -0.05 + (h + 0.05) * t, z + Math.sin(a) * lean * t * t + pz * w * s], v = (q, c) => { P.push(...q); C.push(...c); NR.push(0, 1, 0); };
+    const A = at(0, -1), B = at(0, 1), D = at(0.55, -0.8), F = at(0.55, 0.8), T = at(1, 0); v(A, low); v(B, low); v(D, mid); v(D, mid); v(B, low); v(F, mid); v(D, mid); v(F, mid); v(T, tip);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NR, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
+}
+function ntTufts() {
+  const n = Math.round(NT.grass * DETAIL), mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.userData.piece = 'tuft';
+  const m = new THREE.InstancedMesh(ntTuftGeo(), mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); return m;
+}
+const ntPatch = (x, z, s) => { x /= s; z /= s; const i = Math.floor(x), j = Math.floor(z), u = smooth01(x - i), v = smooth01(z - j); return (mgHash(i, j) * (1 - u) + mgHash(i + 1, j) * u) * (1 - v) + (mgHash(i, j + 1) * (1 - u) + mgHash(i + 1, j + 1) * u) * v; };
+const ntC = new THREE.Color();
+function ntPlant(x0, z0) { // from your feet outward: thick here, thin there, some of it dry
+  mgT.x = x0; mgT.z = z0; const t = MG.tufts, max = Math.round(t.instanceMatrix.count * (quality.level === 'high' ? 1 : quality.level === 'medium' ? 0.75 : 0.5)), R = 23, cell = 0.72, i0 = Math.round(x0 / cell), j0 = Math.round(z0 / cell), W = Math.ceil(R / cell); let n = 0;
+  for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) {
+    const a = i0 + i, b = j0 + j, h1 = mgHash(a, b), h2 = mgHash(b, a + 9), x = (a + h1) * cell, z = (b + h2) * cell, q = Math.hypot(x - x0, z - z0); if (q > R) continue;
+    const clump = ntPatch(x, z, 2.6) * 0.65 + ntPatch(x + 40, z, 9) * 0.35; if (mgHash(a + 5, b) > smooth01((clump - 0.18) / 0.45) + 1 - NT.patchy || mgAt(MG.dirt, x, z) > 0.4 || gridAt(x, z)) continue;
+    const s = (0.55 + h2 * 0.5 + clump * 0.75) * smooth01((R - q) / 6 + 0.1); manorN(x, z, mgT.N); mgT.T.setFromUnitVectors(mgT.up, mgT.N); mgT.Q.setFromAxisAngle(mgT.up, h1 * 40).premultiply(mgT.T);
+    const dry = smooth01((ntPatch(x, z + 70, 6) - 0.5) * 3 + (h2 - 0.6)) * NT.patchy, k = 0.82 + mgHash(a, b + 3) * 0.36; ntC.setRGB(k * (1 + dry * 0.55), k * (1 + dry * 0.12), k * (1 + dry * 0.3)); t.setColorAt(n, ntC);
+    t.setMatrixAt(n++, mgT.M.compose(mgT.P.set(x, manorH(x, z), z), mgT.Q, mgT.S.set(s * 1.25, s, s * 1.25)));
+  }
+  t.count = n; t.instanceMatrix.needsUpdate = t.instanceColor.needsUpdate = true;
+}
+
+/* =====================================================================
+   WALKING at Brécourt Manor: footsteps that fit the ground, gear that rustles, breathing after a run,
+   and a body with some weight. All sounds are made here from noise (no sound files). Top speeds, aiming
+   and how easily you are seen stay the same. Settings are in CONFIG.manor.walk.
+   ===================================================================== */
+const WK = CB.walk, WK_CALM = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })(); // (some people get sick from a moving picture: then the head stays still)
+const wk = { vx: 0, vz: 0, x: 1e9, z: 1e9, ph: 0, amp: 0, feet: 0, tired: 0, breath: 0, inhale: false, yaw: 0, pitch: 0, lagX: 0, lagY: 0, last: '', heard: 0 };
+const walkOn = () => WK.on && mapMode === 'manor';
+
+/* ---------- Sounds ---------- */
+function wkPuff(o) { // one soft burst of noise: at (s from now), up (s to get loud), dur, type, f (pitch), q, vol, pan, to (the pitch it slides to)
+  if (!ac || o.vol < 0.0015) return; const t = ac.currentTime + (o.at || 0), up = o.up || 0.004, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); let out = g;
+  s.buffer = noiseBuf; f.type = o.type; f.frequency.setValueAtTime(o.f, t); if (o.to) f.frequency.linearRampToValueAtTime(o.to, t + o.dur); f.Q.value = o.q || 0.7;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.vol, t + up); g.gain.exponentialRampToValueAtTime(0.0002, t + o.dur);
+  s.connect(f); f.connect(g); if (o.pan && ac.createStereoPanner) { out = ac.createStereoPanner(); out.pan.value = clamp(o.pan, -1, 1); g.connect(out); } out.connect(master); s.start(t, Math.random() * 1.4); s.stop(t + o.dur + 0.03);
+}
+const WK_STEPS = { // heel, then toe, then what the ground does: [type, pitch, q, loudness, length, delay]
+  grass: [['lowpass', 210, 0.8, 0.30, 0.09, 0], ['bandpass', 1500, 0.6, 0.050, 0.13, 0.035], ['highpass', 3800, 0.5, 0.016, 0.16, 0.05]],
+  long: [['lowpass', 190, 0.8, 0.26, 0.09, 0], ['bandpass', 2300, 0.5, 0.070, 0.22, 0.01], ['highpass', 4600, 0.5, 0.034, 0.26, 0.04]],
+  earth: [['lowpass', 260, 1.0, 0.40, 0.08, 0], ['bandpass', 850, 0.8, 0.085, 0.07, 0.045], ['bandpass', 2600, 1.2, 0.026, 0.05, 0.07]],
+  mud: [['lowpass', 170, 0.9, 0.36, 0.12, 0], ['bandpass', 520, 2.2, 0.120, 0.17, 0.03], ['bandpass', 1300, 3.0, 0.045, 0.09, 0.15]],
+};
+function wkGround(x, z) { // what are these boots standing on?
+  if (polyDist(MANOR_DITCH, x, z).d < 1.3) return 'mud'; if (mgAt(MG.dirt, x, z) > 0.42) return 'earth';
+  return ntPatch(x, z, 2.6) * 0.65 + ntPatch(x + 40, z, 9) * 0.35 > 0.56 ? 'long' : 'grass'; // (the same clumps the long grass grows in)
+}
+function wkStep(x, z, loud, pan = 0) {
+  const kind = wkGround(x, z); let v; do v = Math.floor(rand(0, 5)); while (kind + v === wk.last); wk.last = kind + v;                        // five versions of each, never the same one twice running
+  const pitch = (0.90 + v * 0.05) * rand(0.96, 1.04), vol = 2.3 * loud * WK.steps * rand(0.79, 1.26);
+  WK_STEPS[kind].forEach(([type, f, q, l, dur, at], i) => wkPuff({ type, f: f * pitch, q, vol: vol * l * (i ? 0.7 + (v * 7 + i * 3) % 5 * 0.15 : 1), dur: dur * rand(0.9, 1.15), at: at * rand(0.8, 1.3), pan }));
+  return kind;
+}
+function wkGear(loud) { // cloth, webbing, and now and then a buckle
+  wkPuff({ type: 'bandpass', f: rand(1700, 2700), q: 0.8, vol: 0.040 * loud * WK.steps, up: 0.05, dur: rand(0.14, 0.22), at: 0.05 }); if (Math.random() < 0.3 * loud) wkPuff({ type: 'bandpass', f: rand(4200, 5600), q: 14, vol: 0.09 * loud * WK.steps, dur: 0.05, at: rand(0.05, 0.12) });
+}
+
+/* ---------- Moving ---------- */
+function walkEase(vx, vz, dt) { // you gather speed and slow down over a few steps' time instead of all at once
+  if (Math.hypot(player.pos.x - wk.x, player.pos.z - wk.z) > 2) { Object.assign(wk, { vx: 0, vz: 0, amp: 0, tired: 0, lagX: 0, lagY: 0, yaw: foot.yaw, pitch: foot.pitch, feet: manorH(player.pos.x, player.pos.z) }); for (const s of soldiers) s.wkX = undefined; } // (a fresh start somewhere else)
+  const going = Math.hypot(vx, vz) > 0.05, k = WK.weight > 0 ? 1 - Math.exp(-dt / (WK.weight * (going ? 0.13 : 0.08))) : 1; wk.vx += (vx - wk.vx) * k; wk.vz += (vz - wk.vz) * k; if (!going && Math.hypot(wk.vx, wk.vz) < 0.08) wk.vx = wk.vz = 0;
+  return [wk.vx, wk.vz];
+}
+function walkSteps(dt, ox, oz) { // after you have moved
+  wk.x = player.pos.x; wk.z = player.pos.z; if (dt > 0) { wk.vx = Math.abs(player.pos.x - ox) < 1e-6 ? 0 : wk.vx; wk.vz = Math.abs(player.pos.z - oz) < 1e-6 ? 0 : wk.vz; } // (a hedge stops you)
+  const v = foot.speedNow, run = v > 4.2, n = Math.floor(wk.ph / Math.PI); foot.bobPh = 0;
+  if (v > 0.4) { wk.ph += dt * v / (0.55 + 0.2 * v) * Math.PI; if (Math.floor(wk.ph / Math.PI) !== n) { const loud = foot.crouch ? 0.35 : run ? 1.25 : 0.8; wkStep(wk.x, wk.z, loud, n % 2 ? 0.12 : -0.12); wkGear(foot.crouch ? 0.4 : run ? 1.3 : 0.6); wk.heard++; } }
+  else wk.ph += (Math.round(wk.ph / Math.PI) * Math.PI - wk.ph) * Math.min(1, 8 * dt);                                                      // both feet back on the ground
+  wk.amp += ((v > 0.4 ? Math.min(1.35, 0.35 + v * 0.17) : 0) - wk.amp) * Math.min(1, 7 * dt);
+  // breath: running tires you, standing or walking lets you recover
+  wk.tired = clamp(wk.tired + dt * (run ? 1 / WK.tiredAfter : -1 / WK.recover), 0, 1);
+  const rate = 0.24 + 0.42 * wk.tired; wk.breath += dt * rate; const inNow = wk.breath % 1 < 0.42;
+  if (inNow !== wk.inhale) { wk.inhale = inNow; const l = WK.breathing * Math.pow(clamp((wk.tired - 0.3) / 0.7, 0, 1), 0.8), d = (inNow ? 0.40 : 0.52) / rate * rand(0.92, 1.05);
+    if (l > 0) { const p = rand(0.95, 1.05); wkPuff({ type: 'bandpass', f: (inNow ? 1500 : 1050) * p, to: (inNow ? 2100 : 620) * p, q: 1.1, vol: l * (inNow ? 0.36 : 0.52), up: d * (inNow ? 0.55 : 0.22), dur: d }); wkPuff({ type: 'bandpass', f: (inNow ? 3300 : 2500) * p, q: 1.5, vol: l * 0.10, up: d * 0.4, dur: d * 0.9 }); } }
+  // other men's boots, if they are near
+  for (const s of soldiers) { if (!s.alive || s.gone) continue; if (s.wkX === undefined) { s.wkX = s.pos.x; s.wkZ = s.pos.z; s.wkD = rand(0, 1); continue; }
+    s.wkD += Math.min(0.5, Math.hypot(s.pos.x - s.wkX, s.pos.z - s.wkZ)); s.wkX = s.pos.x; s.wkZ = s.pos.z; if (s.wkD < 1.2) continue; s.wkD = 0;
+    const dx = s.pos.x - wk.x, dz = s.pos.z - wk.z, d = Math.hypot(dx, dz); if (d < 16) wkStep(s.pos.x, s.pos.z, 0.75 / (1 + d * 0.32), (dx * Math.cos(foot.yaw) - dz * Math.sin(foot.yaw)) / (d + 2)); }
+}
+function walkCamera(dt) { // after the game has placed your eyes and your gun
+  const g = groundY(player.pos.x, player.pos.z), aim = foot.aim; wk.feet = Math.abs(g - wk.feet) > 1.2 ? g : wk.feet + (g - wk.feet) * (1 - Math.exp(-14 * dt)); // small bumps don't jerk your head
+  const head = WK_CALM ? 0 : WK.headMove * wk.amp * (1 - aim * 0.8), up = -Math.cos(wk.ph * 2) * 0.017 * head, side = Math.sin(wk.ph) * 0.014 * head, sigh = Math.sin(wk.breath * 6.283) * (0.0012 + 0.0055 * wk.tired) * (WK_CALM ? 0 : WK.headMove) * (1 - aim * 0.7);
+  camera.position.y += wk.feet - g + up + sigh; camera.position.x += Math.cos(foot.yaw) * side; camera.position.z -= Math.sin(foot.yaw) * side; camera.rotation.z = -side * 0.22;
+  // the gun has weight too: it trails a little behind when you turn, and swings with your steps
+  let dy = foot.yaw - wk.yaw; if (Math.abs(dy) > 1) dy = 0; const k = 1 - Math.exp(-9 * dt); wk.lagX += (clamp(dy / Math.max(dt, 0.004) * 0.012, -0.045, 0.045) - wk.lagX) * k; wk.lagY += (clamp((foot.pitch - wk.pitch) / Math.max(dt, 0.004) * -0.010, -0.03, 0.03) - wk.lagY) * k; wk.yaw = foot.yaw; wk.pitch = foot.pitch;
+  const h = (1 - aim) * WK.gunMove, p = rifleView.position, r = rifleView.rotation, s = Math.sin(wk.ph) * wk.amp, c = -Math.cos(wk.ph * 2) * wk.amp;
+  p.x += h * (wk.lagX * 0.8 + s * 0.010); p.y += h * (wk.lagY * 0.7 + c * 0.007 + sigh * 0.9); r.y += h * (wk.lagX * 1.6 + s * 0.012); r.x += h * (wk.lagY + c * 0.008); r.z += h * (wk.lagX * -1.2 + s * 0.02);
+}
+
+/* Soldiers' moves, packed small: made from the free human animation library by Quaternius, as shared by Mesh2Motion
+   (github.com/Mesh2Motion/mesh2motion-app). Their licence is CC0: free for any use. Used by manor_men.js.
+   name: [seconds, pictures, data]. Each picture is 60 numbers (x 8192): hips x y z, height off the ground, then how 14 parts are turned. */
+const MEN_MOVES = {
+  idle: [1.917, 30, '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'],
+  walk: [1.292, 20, 'AwBjGKf9IQHZAVT+GQDnH38DdwFJAMYf8gLd/3QCxR8i/TUKkPDzGUzpDRJ6CaMJfRJsBkz/subYFYoGiAGZ6Z37/gHP/6MfYAy7AZ//dR1YBRoB0f+IH+72e/71AKIeA/d6/vYAqR7l++T+2v+3Hxn+cAk+Am8eNwBzGKf9gwDVAWj+WwDoH3cDZgFRAMcf6wLM/30CxR8T/SwKj/D1GUXpDxJrCaAJaxJvBj7/pebnFZQGjAGr6YP9AgLH/9cfbQ21AZn//xyKCBMBtf/SHsr3bP7gAOAe3/dr/uAA5h5y/eP+6P/hHxL+cglGAm4eZgCTGKf9AADUAaH+kwDqH3QDNAFTAMof5AKa/30CxR/9/B8Ki/D1GUDpFhJICaYJLRJlBiT/d+YfFqAGswHp6QD/CAK9/+wfEA60AZD/sRyjCg4Bov8pHk/2R/7KAHAeXPxd/tEAvh+W/+P++v/6Hw7+dAlIAm0eigC8GKf9AADUAf3+uwDsH3YD4gBMAMwf3wJI/3UCxB/j/A0KefDtGUHpKxISCbUJzxFUBgf/MuZwFq0G8wFF6lj+GQKv/+Mf5Q6xAXj/RRyLCg4Bo/8xHvL1NP6bAFIe8v9S/qoA8x8RAOL+///7Hw/+dQlGAmwengDcGKf9AADWAXb/zgDvH30DdwA7AM4f3gLd/mECwx/M/PYJWvDhGUjpShLJCNAJZhE9BvL+5uXHFrMGRAKq6h77MAKM/4wfTg+eAUT/CxxDCBQBtf/lHnr2J/5vAH4eFQJC/oYA4h8RAOL+///7Hxn+dQk5Am4epQDpGKf9AQDZAfz/1QDwH4UDAgAqAM4f3QJp/k4Cvx+u/OQJQvDVGU/pZhKBCOsJ+RAeBuD+mOUfF7AGlgIS69X2OAJM/5Ie7w15AQP/wRxgBRkB0P+HHzv3Hf5NALce6wM0/moAtR8SAOL+///7Hyf+dgknAnAemADYGKf9AADcAYIAxADvH4wDjf8VAMwf2wL1/TYCux+T/NEJJvDHGVnphBI3CAcKlhD/Bdb+U+VuF6YG5QJy66fyFAL7/v4cPgpFAdP+RB77AhsB5v/YHzr4F/40APsezAUv/lcAax8SAOL+AAD7Hzb+dQkQAnMefQC0GKf9AADeAfsAmADtH48DI//3/8of1QKK/RUCth+G/LsJ+++0GWrpqRLoBykKTBDqBdf+IeWuF50GKgPD6zbw3wHR/r8bLgU2AcX+iB/XAB0B+f/4H2v5FP4oAEEffwcw/k0ADh8SAOL+AAD7H0P+dAn1AXYeVwCKGKf9LgDeAV0BXwDqH4wDzf7Y/8cfywI2/fUBsh99/KUJ0e+hGXrpyhKhB0YKHBDaBd3+AOXfF5MGYgME7GHwvQHS/tkbzv9VAcv+8x+P/h4BDgDzH2D6Dv4nAHEfFgk0/k8AoR6TAOL+BAD5H03+cwnaAXgeJABtGKf92QDbAZkBHgDoH4UDmf7D/8YfvwIE/d8BsB9v/JkJte+RGYXp5BJ2B08KAhDKBeX+7uQBGIYGgwMt7EX0mgHt/rUdz/l+Aev+Vx+Z/B8BIADMH9v6B/4rAIYf+wo9/lgAAR7XAuP+GQDaH1H+cwnCAXoe8v9lGKf9CQHYAaoB2v/nH30Div61/8cftQL2/NEBsB9t/JgJq++LGYzp7hJnB1YKARC/Be/+6eQLGHsGkAM57A33hwEQ/6seIfeIARD/sh4Z/BwBJAC+H/b7Av4zAK4fnAxG/mEAWx3+Bej+NABqH1H+cQmvAXwev/94GKf9WgDVAZEBmf/oH3YDoP6t/8cfrwIL/csBsx9z/JsJqO+IGZDp8RJvB1MKFxC+Bfr+9+QDGHQGiQMr7Aj4mAEj//AeHfiaASL/9h7n/R0BFADpH+j9/v07AN4flA1M/mgA7RwcCe7+UACoHk/+cAmlAX0ekv+bGKf9AADTAVABZP/qH3QD2v6t/8sfsgJF/cwBuB9//KUJrO+JGZDp6xKRB0IKRRDDBQj/EuXnF28GcQME7B/2vgE//2EeNf2kATb/1B/M/x0BAwD7HxL/9f1FAOwfMg5M/nQAoBzLCvP+YAAbHk/+bwmjAX0ecf/EGKf9AADUAe4AQP/tH3YDMv+3/80fuwKc/dcBvh+V/LoJw++TGYvp1xLQBzAKgRDNBRX/OOW2F24GRQPC6wb2zwFu/1geawCxAV3/8h8SAB4BAQD7H9v94/1WANsfCg9S/pEAMBw3CvL+WwBPHk/+bgmnAX0eYP/hGKf9AADWAXEAL//vH34Dn//J/84fygII/uwBwx+y/NUJ5++jGYPptxIkCBgKyhDfBSD/auVyF28GCQNr65v22gGY/4gecgLBAYD/2h8RAB4BAQD7H1n6zP19AGofRA9n/sgAERy1B+v+RQAJH03+bQm5AX0eXf/oGKf9AADZAer/Lf/wH4YDFADZ/84f3AJ8/v4Bxh/Y/OoJ/++vGX/pmhJzCAEKJhH6BS3/quUkF3YGwgIM62j35AG4/8QeSATMAZr/qB8SAB4BAAD7H/n1zP3FAEweVA2S/gkBCR3hBOb+LACbH0n+awnRAXsebP/TGKf9AADdAWX/Q//vH4wDiQDw/8wf7ALv/hcCxx/+/AAKIvDAGXbpdRLGCOsJhBEZBjj/7+XNFn0GcgKl6nL46QHQ/wkfJwbRAaz/Wh8SAB4BAAD7H/vx9/0RAawcXAnC/jIBjh6OAuT+FgDhH0T+agntAXkeif+sGKf9AADeAe/+cv/sH48D8AAQAMof9wJW/zgCxx8T/R0KT/DUGWnpSxIaCdAJ3hEzBkL/M+ZwFn4GHQI76qj57QHZ/04fygfQAbT/+x4SAB4BAAD7HwDwKf4yAaAbIwTI/jsBrx9rAOP+AgD6Hzr+awkIAnces/+FGKf9SwDeAZb+rf/qH4wDPwEtAMcf+wKk/1cCxh8e/TIKd/DkGVvpJxJZCbcJMBJMBkn/cuYfFoAG0AHj6XX68wHZ/3UfdAnLAbD/hR7yAB4B+f/4H+XwSf4pASIcwP6i/i8B7B8i/uH+7v/tHy7+bQkhAnQeAwBjGKf9IQHZAVT+GQDnH38DdwFJAMYf8gLd/3QCxR8i/TUKkPDzGUzpDRJ6CaMJfRJsBkz/subYFYoGiAGZ6Z37/gHP/6MfYAy7AZ//dR1YBRoB0f+IH+72e/71AKIeA/d6/vYAqR7l++T+2v+3Hxn+cAk+Am8e'],
+  run: [0.792, 13, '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'],
+  aim: [1.208, 19, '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'],
+  reload: [2.708, 42, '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'],
+  kneel: [1, 1, 'AAB0Dav4AgAsAAAAAAAAIBMEAAAAAL4fWAkpAQ8AlR5kCWMCyPoMHlb75QI7/4QfPwEyCUD2+OIqEJwM0wBx5wICqv5i/LQfhuayAxkA/+yIEAv/lABgG+3nsAEpAfsUm/4hAdL+7R8SAKwB/v/1H8kTXwIwAAkZ'],
+  fallA: [4.583, 70, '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'],
+  fallB: [2, 31, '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'],
+  fallD: [2.167, 34, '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'],
+};
+
+/* =====================================================================
+   HOW SOLDIERS MOVE at Brécourt Manor: real human moves (manor_moves.js) put on the same soldiers.
+   Only the look changes: speeds, aim, sight and how easily a man is hit stay the same. Far-away men are still drawn as one piece.
+   In our figures the parts called "L" are at -x, which is the man's own RIGHT side. Settings are in CONFIG.manor.men.
+   ===================================================================== */
+const MN = CB.men, MN_SPLIT = new Map(), MN_BODIES = [];
+const mnClips = {}; // unpacked when first needed
+function mnClip(k) {
+  if (mnClips[k]) return mnClips[k]; const [d, n, b] = MEN_MOVES[k], raw = atob(b), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
+  const v = new Int16Array(u.buffer), f = new Float32Array(v.length); for (let i = 0; i < v.length; i++) f[i] = v[i] / 8192; return mnClips[k] = { d, n, f };
+}
+// places in a pose: hips x y z, height off the ground, then one turn (4 numbers) for each part
+const MQ = { hips: 4, chest: 8, head: 12, arm0: 16, fore0: 20, arm1: 24, fore1: 28, thigh0: 32, shin0: 36, foot0: 40, thigh1: 44, shin1: 48, foot1: 52, rifle: 56 }, MN_LOW = [0, 1, 2, 3, 4, 5, 6, 7, ...Array.from({ length: 24 }, (_, i) => 32 + i)], MN_UP = Array.from({ length: 24 }, (_, i) => 8 + i).concat([56, 57, 58, 59]);
+function mnNorm(o) { for (let q = 4; q < 60; q += 4) { const l = 1 / Math.hypot(o[q], o[q + 1], o[q + 2], o[q + 3]); o[q] *= l; o[q + 1] *= l; o[q + 2] *= l; o[q + 3] *= l; } }
+function mnMix(a, ai, b, bi, k, out) { // from pose a to pose b
+  for (let i = 0; i < 4; i++) out[i] = a[ai + i] + (b[bi + i] - a[ai + i]) * k;
+  for (let q = 4; q < 60; q += 4) { const s = a[ai + q] * b[bi + q] + a[ai + q + 1] * b[bi + q + 1] + a[ai + q + 2] * b[bi + q + 2] + a[ai + q + 3] * b[bi + q + 3] < 0 ? -k : k; for (let i = q; i < q + 4; i++) out[i] = a[ai + i] * (1 - k) + b[bi + i] * s; }
+  mnNorm(out);
+}
+function mnAt(k, t, loop, out) { // the pose at a moment (0..1) of a move
+  const c = mnClip(k), x = (loop ? t - Math.floor(t) : clamp(t, 0, 1)) * (c.n - 1), i = Math.min(Math.max(0, c.n - 2), Math.floor(x)); mnMix(c.f, i * 60, c.f, Math.min(c.n - 1, i + 1) * 60, x - i, out); return out;
+}
+
+/* ---------- The body ---------- */
+function mnCut(geo, y) { // one shape as two (above and below a line), sharing the same points so it costs no memory
+  if (MN_SPLIT.has(geo)) return MN_SPLIT.get(geo);
+  const p = geo.attributes.position, n = geo.index ? geo.index.count : p.count, at = i => geo.index ? geo.index.getX(i) : i, ix = [[], []];
+  for (let i = 0; i < n; i += 3) { const a = at(i), b = at(i + 1), c = at(i + 2); ix[(p.getY(a) + p.getY(b) + p.getY(c)) / 3 > y ? 0 : 1].push(a, b, c); }
+  const r = ix.map(l => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(l); g.userData.shared = true; return g; }); MN_SPLIT.set(geo, r); return r;
+}
+const menOn = s => MN.on && mapMode === 'manor' && (s.mm || (SG[s.de ? 'de' : 'us'].fore && s.g.children.length >= 6 && s.role !== 'boat' && mnRig(s)));
+function mnRig(s) { // the same pieces, free to move on their own; the old figure stays hidden, for drawing him far away
+  const old = s.g.children.slice(0, 6), mat = old[0].material, g = new THREE.Group(), add = geo => { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; g.add(m); return m; };
+  const [head, body] = mnCut(old[0].geometry, 1.485), arm = old[1].children[0].geometry, thigh = old[3].children[0].geometry, [shin, foot] = mnCut(s.shinL.children[0].geometry, -0.345), fore = SG[s.de ? 'de' : 'us'].fore;
+  s.mm = { g, body: add(body), head: add(head), arm: [add(arm), add(arm)], fore: [add(fore), add(fore)], thigh: [add(thigh), add(thigh)], shin: [add(shin), add(shin)], foot: [add(foot), add(foot)], rifle: add(old[5].geometry),
+    now: new Float32Array(60), from: new Float32Array(60), k: 1, len: 0.25, key: '', want: '', wantT: 0, t: rand(0, 9), ph: Math.random(), v: 0, x: s.pos.x, z: s.pos.z, two: 1, shot: 9, kick: 1, shots: Math.floor(rand(0, 4)), load: 0, loadFor: 1, loadIn: 0, duck: 9, tall: 1.8, kneel: false, dead: false, down: false };
+  for (const o of old) o.visible = false; g.visible = !s.far; s.g.add(g); return true;
+}
+
+const mP = V(), mA = V(), mB = V(), mC = V(), mD = V(), mE = V(), mq = new THREE.Quaternion(), mq2 = new THREE.Quaternion(), mDown = V(0, -1, 0), mX = V(1, 0, 0);
+function mnBody(M, o, two, dying) { // puts every piece in its place for this pose. two = how firmly the left hand holds the gun
+  const q = (m, i) => m.quaternion.set(o[i], o[i + 1], o[i + 2], o[i + 3]), off = (v, x, y, z, m) => v.set(x, y, z).applyQuaternion(m.quaternion); let low = 9; const touch = y => { if (y < low) low = y; };
+  mP.set(o[0], o[1], o[2]); q(M.body, MQ.chest); q(M.head, MQ.head); M.body.position.copy(mP).add(off(mA, 0, -0.84, 0, M.body));
+  mB.copy(mP).add(off(mA, 0, 0.62, 0, M.body)); M.head.position.copy(mB).add(off(mA, 0, -1.46, 0, M.head)); const headY = mB.y + off(mA, 0, 0.13, 0, M.head).y;
+  if (dying) { touch(headY - 0.14); touch(mP.y - 0.13); touch(mP.y + off(mA, 0, 0.4, 0, M.body).y - 0.15); }
+  for (let i = 0; i < 2; i++) {
+    const sx = i ? 1 : -1, a = M.arm[i], f = M.fore[i], t = M.thigh[i], c = M.shin[i], b = M.foot[i];
+    q(a, MQ['arm' + i]); q(f, MQ['fore' + i]); a.position.copy(mP).add(off(mA, sx * 0.215, 0.52, 0, M.body)); f.position.copy(a.position).add(off(mA, 0, -0.3, 0, a));
+    mq.set(o[4], o[5], o[6], o[7]); q(t, MQ['thigh' + i]); q(c, MQ['shin' + i]); q(b, MQ['foot' + i]); t.position.set(sx * 0.1, 0, 0).applyQuaternion(mq).add(mP);
+    c.position.copy(t.position).add(off(mA, 0, -0.44, 0, t)); mB.copy(c.position).add(off(mA, 0, -0.38, 0, c)); b.position.copy(mB).add(off(mA, 0, 0.38, 0, b)); // (the boot turns at the ankle)
+    touch(mB.y + off(mA, 0, -0.07, -0.05, b).y); touch(mB.y + off(mA, 0, -0.07, 0.13, b).y); touch(c.position.y - 0.075); if (dying) touch(f.position.y + off(mA, 0, -0.28, 0, f).y - 0.05);
+  }
+  if (!M.drop) { q(M.rifle, MQ.rifle); M.rifle.position.copy(M.fore[0].position).add(off(mA, 0, -0.28, 0.01, M.fore[0])).add(off(mA, 0, 0.03, 0.02 - 0.05 * M.back, M.rifle)); }
+  if (two > 0.01 && !M.drop) { // the left hand reaches for the gun: shoulder, elbow and hand make a triangle
+    const a = M.arm[1], f = M.fore[1], A = 0.3, B = 0.28; mD.copy(M.rifle.position).add(off(mA, 0, -0.03, 0.3, M.rifle)).sub(a.position); const D = Math.min(mD.length(), A + B - 0.003); mD.normalize();
+    mE.copy(f.position).sub(a.position); mE.addScaledVector(mD, -mE.dot(mD)); if (mE.length() < 0.02) mE.set(0.2, -1, 0); mE.normalize();
+    const ca = clamp((A * A + D * D - B * B) / (2 * A * D), -1, 1); mB.copy(mD).multiplyScalar(A * ca).addScaledVector(mE, A * Math.sqrt(1 - ca * ca)); // the elbow, from the shoulder
+    mq.setFromUnitVectors(mDown, mC.copy(mB).normalize()); mq2.setFromUnitVectors(mDown, mC.copy(mD).multiplyScalar(D).sub(mB).normalize());
+    a.quaternion.slerp(mq, two); f.quaternion.slerp(mq2, two); f.position.copy(a.position).add(off(mA, 0, -0.3, 0, a));
+  }
+  const up = (dying ? 0 : o[3]) - low; for (const m of M.g.children) if (m !== M.rifle || !M.drop) m.position.y += up; M.tall = headY + up + 0.2;
+}
+function mnTip(o, a, from) { mq.setFromAxisAngle(mX, a); for (const i of from) { mq2.set(o[i], o[i + 1], o[i + 2], o[i + 3]).premultiply(mq); o[i] = mq2.x; o[i + 1] = mq2.y; o[i + 2] = mq2.z; o[i + 3] = mq2.w; } } // leans parts forward (+) or back (-)
+const MN_CHEST = [MQ.chest, MQ.head], MN_GUN = [MQ.arm0, MQ.fore0, MQ.arm1, MQ.fore1, MQ.rifle], MN_HEAD = [MQ.head];
+
+/* ---------- Every frame ---------- */
+const mnA = new Float32Array(60), mnB = new Float32Array(60);
+function menAnimate(s, dt) {
+  const M = s.mm, gy = groundY(s.pos.x, s.pos.z); if (!s.alive) return mnFall(s, dt, gy);
+  s.g.position.set(s.pos.x, gy, s.pos.z); s.g.rotation.set(0, s.yaw, 0);
+  const gone = Math.hypot(s.pos.x - M.x, s.pos.z - M.z); M.x = s.pos.x; M.z = s.pos.z; if (dt > 0 && gone < 1) M.v += (gone / dt - M.v) * (1 - Math.exp(-dt / 0.12)); // how fast he really goes
+  M.t += dt; M.shot += dt; M.duck += dt;
+  const fight = !!(s.target && s.seen) || s.role === 'mg'; if (M.loadIn > 0 && (M.loadIn -= dt) <= 0) M.load = M.loadFor; else if (M.load > 0) M.load -= dt;
+  const legs = s.moving > 0.2 ? 'go' : s.crouch ? 'kneel' : fight ? 'aim' : 'idle', up = legs === 'go' ? 'go' : M.load > 0 ? 'reload' : fight || M.shot < 0.8 ? 'aim' : 'idle', key = legs + up;
+  if (key !== M.want) { M.want = key; M.wantT = 0; } else M.wantT += dt; // (a change must last a moment, so nobody twitches)
+  if (key !== M.key && (M.wantT > 0.09 || !M.key)) { const big = M.key && (legs === 'kneel') !== M.kneel; M.from.set(M.now); M.k = M.key ? 0 : 1; M.len = big ? 0.42 : 0.24; M.key = key; M.legs = legs; M.up = up; M.kneel = legs === 'kneel'; }
+  // steps fit the ground he covers, so his boots don't slide
+  const run = clamp((M.v - 1.6) / 1.1, 0, 1), stride = (1.26 + 0.74 * run) * Math.pow(Math.max(1, M.v / (1.2 + 1.33 * run)), 0.6); if (gone < 1) M.ph = (M.ph + gone / stride) % 1;
+  if (s.far) return;
+  if (M.legs === 'go') { mnAt('walk', M.ph, true, mnA); if (run > 0) { mnAt('run', M.ph, true, mnB); mnMix(mnA, 0, mnB, 0, run, mnA); } }
+  else {
+    if (M.legs === 'kneel') mnAt('kneel', 0, false, mnA); else mnAt(M.legs, M.legs === 'aim' ? 0 : M.t / mnClip('idle').d, true, mnA);
+    if (M.up === 'reload') mnAt('reload', 1 - M.load / M.loadFor, false, mnB); else if (M.up === 'aim') mnAt('aim', Math.min(1, M.shot / 1.2), false, mnB); else mnAt('idle', M.t / mnClip('idle').d, true, mnB);
+    for (const i of MN_UP) mnA[i] = mnB[i];
+    if (M.up === 'aim' && s.target) { const t = tpos(s.target), d = Math.hypot(t.x - s.pos.x, t.z - s.pos.z), a = -clamp((groundY(t.x, t.z) - gy) / Math.max(d, 3), -0.4, 0.4); mnTip(mnA, a * 0.5, MN_CHEST); mnTip(mnA, a, MN_GUN); } // up or down the slope
+  }
+  if (M.k < 1) { M.k = Math.min(1, M.k + dt / M.len); const e = M.k * M.k * (3 - 2 * M.k); mnMix(M.from, 0, mnA, 0, e, M.now); } else M.now.set(mnA);
+  M.two += ((M.up === 'reload' ? 0 : 1) - M.two) * (1 - Math.exp(-dt * 9));
+  // the gun kicks, and a close bullet makes him duck (these are added on top, so the pose underneath stays clean)
+  mnB.set(M.now); M.back = M.shot < 0.6 ? Math.exp(-M.shot * 11) * M.kick : 0; if (M.back > 0.01) { mnTip(mnB, -0.05 * M.back, MN_CHEST); mnTip(mnB, -0.09 * M.back, MN_GUN); }
+  if (M.duck < 0.7) { const w = Math.sin(Math.min(1, M.duck / 0.16) * 1.571) * (1 - clamp((M.duck - 0.25) / 0.45, 0, 1)); mnTip(mnB, 0.42 * w, MN_CHEST); mnTip(mnB, 0.3 * w, MN_HEAD); mnTip(mnB, 0.5 * w, MN_GUN); }
+  mnBody(M, mnB, M.two, false);
+}
+function menShot(s, mg) { // called when he fires
+  const M = s.mm; if (!M) return; M.shot = 0; M.kick = mg ? 0.35 : 1; M.load = 0; if (mg) return;
+  if (++M.shots >= (s.de ? 5 : 8) && s.fireT > 2.1) { M.shots = 0; M.loadIn = 0.45; M.loadFor = Math.min(mnClip('reload').d, s.fireT - 0.75); } // a clip is empty: he reloads in the pause he takes anyway
+}
+function menNearMiss(o, dir, far) { // your bullet went close by
+  if (!MN.duck) return; for (const s of soldiers) { const M = s.mm; if (!M || !s.de || !s.alive || M.duck < 1.4) continue; mA.set(s.pos.x, groundY(s.pos.x, s.pos.z) + (s.crouch ? 0.9 : 1.3), s.pos.z).sub(o); const t = mA.dot(dir); if (t > 0 && t < far + 1.5 && mA.addScaledVector(dir, -t).length() < 1.3) M.duck = 0; }
+}
+function menMuzzle(s, out) { // where the flash belongs: the end of the gun he is really holding
+  const M = s.mm; if (!M || s.far || M.up !== 'aim' || M.k < 0.6) return false; out.set(0, 0.05, 0.8).applyQuaternion(M.rifle.quaternion).add(M.rifle.position).applyQuaternion(s.g.quaternion).add(s.g.position); return true;
+}
+
+/* ---------- Falling ---------- */
+const MN_FALLS = { fallA: { from: 0.34, kneel: 0.50, rate: 1.5 }, fallB: { from: 0, rate: 1 }, fallD: { from: 0.05, kneel: 0.42, rate: 1 } };
+function mnLie(s, k) { // where would this fall leave him?
+  const c = mnClip(k), i = (c.n - 1) * 60; mq.set(c.f[i + 8], c.f[i + 9], c.f[i + 10], c.f[i + 11]); mA.set(0, 0.45, 0).applyQuaternion(mq); const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), px = c.f[i], pz = c.f[i + 2], at = (x, z) => [s.pos.x + x * cy + z * sy, s.pos.z - x * sy + z * cy], [hx, hz] = at(px + mA.x, pz + mA.z), [lx, lz] = at(px - mA.x, pz - mA.z);
+  let bad = 0; for (const [x, z] of [[hx, hz], [lx, lz]]) { bad += Math.max(0, Math.abs(groundY(x, z) - groundY(s.pos.x, s.pos.z)) - 0.35); if (gridAt(x, z) === 1) bad += 1; }
+  return { k, bad, x: (hx + lx) / 2, z: (hz + lz) / 2, yaw: Math.atan2(hx - lx, hz - lz) };
+}
+function mnFall(s, dt, gy) {
+  const M = s.mm;
+  if (!M.dead) { // pick one of the falls that leaves him on clear ground
+    M.dead = true; M.from.set(M.key ? M.now : mnAt('idle', 0, true, mnA)); const all = (MN.falls ? Object.keys(MN_FALLS).filter(k => !M.kneel || MN_FALLS[k].kneel) : ['fallD']).map(k => mnLie(s, k)).sort((a, b) => a.bad - b.bad), ok = all.filter(l => l.bad <= all[0].bad + 0.1);
+    M.lie = pick(ok); const f = MN_FALLS[M.lie.k]; M.ft = M.kneel ? f.kneel : f.from; M.rate = f.rate / mnClip(M.lie.k).d; M.t = 0; M.back = 0; M.g.visible = true;
+    M.tilt = new THREE.Quaternion().setFromUnitVectors(shUp, manorN(M.lie.x, M.lie.z, mA)); mA.set(M.lie.x - s.pos.x, 0, M.lie.z - s.pos.z).applyQuaternion(M.tilt); M.dy = groundY(M.lie.x, M.lie.z) - gy - mA.y;
+  }
+  s.deadT += dt; if (M.still) return; M.t += dt; M.ft = Math.min(1, M.ft + dt * M.rate);
+  const e = clamp(M.t / 0.9, 0, 1), k = e * e * (3 - 2 * e); s.g.quaternion.setFromAxisAngle(shUp, s.yaw); mq.identity().slerp(M.tilt, k); s.g.quaternion.premultiply(mq); s.g.position.set(s.pos.x, gy + M.dy * k, s.pos.z); // he ends up lying along the slope
+  mnAt(M.lie.k, M.ft, false, mnA); const w = Math.min(1, M.t / 0.22); mnMix(M.from, 0, mnA, 0, w * w * (3 - 2 * w), M.now);
+  if (!M.drop && M.t > 0.28) { // the gun slips from his hand and lands flat
+    const r = M.rifle; mA.set(0, 0, 1).applyQuaternion(r.quaternion); M.drop = { v: 0.4, q0: r.quaternion.clone(), q1: new THREE.Quaternion().setFromAxisAngle(shUp, Math.atan2(mA.x, mA.z)).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), 1.5)), y0: Math.max(0.1, r.position.y), x: rand(-0.5, -0.2), z: rand(0, 0.4) };
+  }
+  mnBody(M, M.now, 1 - w, true);
+  if (M.drop && !M.drop.done) { const r = M.rifle, D = M.drop; D.v -= 9.8 * dt; r.position.y += D.v * dt; r.position.x += D.x * dt; r.position.z += D.z * dt; if (r.position.y <= 0.045) { r.position.y = 0.045; D.done = true; } r.quaternion.copy(D.q0).slerp(D.q1, D.done ? 1 : clamp(1 - (r.position.y - 0.045) / D.y0, 0, 1)); }
+  M.down = M.tall < 0.75; if (M.ft >= 1 && M.drop && M.drop.done) mnRest(s);
+}
+function mnRest(s) { // he won't move again: melt him into one shape, which is much quicker to draw
+  const M = s.mm, pos = [], nor = [], col = [], n3 = new THREE.Matrix3(); M.still = true;
+  for (const m of M.g.children) { m.updateMatrix(); n3.getNormalMatrix(m.matrix); const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color, N = g.index ? g.index.count : p.count;
+    for (let j = 0; j < N; j++) { const i = g.index ? g.index.getX(j) : j; mA.fromBufferAttribute(p, i).applyMatrix4(m.matrix); pos.push(mA.x, mA.y, mA.z); mA.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); nor.push(mA.x, mA.y, mA.z); col.push(c.getX(i), c.getY(i), c.getZ(i)); } }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); G.userData.shared = true;
+  const mat = M.body.material; M.g.clear(); const one = new THREE.Mesh(G, mat); one.userData.painted = true; M.g.add(one); MN_BODIES.push(G);
+}
+function menClear() { for (const g of MN_BODIES) g.dispose(); MN_BODIES.length = 0; } // a new level: let go of the old shapes
+
+/* =====================================================================
+   REAL LIGHT at Brécourt Manor: a low, slightly warm morning sun, blue light in the shade, a painted sky,
+   haze that glows toward the sun, leaves the sun shines through, and eyes that adjust to sun and shade.
+   The ideas come from studying "Backyard" (github.com/RezAIT00/backyard); the code here is our own.
+   Nothing on this map moves except men, so the shadows of every hedge, tree and bank are worked out ONCE
+   (and again when a model file arrives), not on every frame. Settings are in CONFIG.manor.light.
+   ===================================================================== */
+const ML = CB.light, ML_SUN = V(500, 420, -300).normalize(), mlTouch = matchMedia('(pointer:coarse)').matches;
+const ML_W = 208, ML_H = 144, ML_FAR = 360, ML_MID = V(0, 0, -28); // the patch of land the shadow picture covers, seen from the sun (metres)
+const mlC = c => new THREE.Color(c[0], c[1], c[2]);
+const mlU = { // shared by every material
+  mlOn: { value: 0 }, mlTex: { value: null }, mlSoft: { value: null }, mlM: { value: new THREE.Matrix4() }, mlDir: { value: ML_SUN }, mlTime: { value: 0 }, mlExp: { value: 1 }, mlTaps: { value: 8 },
+  mlSunC: { value: mlC(ML.sunColor).multiplyScalar(ML.sun) }, mlSkyC: { value: mlC(ML.skyColor).multiplyScalar(ML.sky) }, mlHazeD: { value: ML.haze }, mlLeaf: { value: ML.leafGlow },
+  mlWind: { value: NT.live ? NT.wind : 0 }, mlFeet: { value: V(0, -99, 0) }, mlGrain: { value: null },                                                   // (for manor_nature.js)
+};
+const ML_TONE = `
+  vec3 mlHaze(vec3 d, vec3 s) { float k = max(dot(d, s), 0.); return mix(vec3(.42, .54, .70), vec3(1.10, .92, .68), .6 * pow(k, 6.)); }
+  vec3 mlTone(vec3 c) { c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14); return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }`;
+const mlHead = `
+  uniform float mlOn, mlTime, mlExp, mlHazeD, mlLeaf; uniform float mlWind, mlMuck; uniform int mlTaps; uniform sampler2D mlTex, mlSoft, mlGrain; uniform mat4 mlM; uniform vec3 mlDir, mlSunC, mlSkyC; varying vec3 vMlP, vMlN;
+  ${ML_TONE}${ntGust}
+  vec4 mlPack(float v) { vec4 r = vec4(fract(v * vec3(16777216., 65536., 256.)), v); r.yzw -= r.xyz * (1. / 256.); return r * (256. / 255.); }
+  float mlRead(vec2 u) { return dot(texture2D(mlTex, u), (255. / 256.) / vec4(16777216., 65536., 256., 1.)); }
+  float mlHash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float mlShade(vec3 p, vec3 n, float leaf) { // 1 = in the sun, 0 = in the shade
+    if (leaf < .02 && dot(n, mlDir) < 0.) return 0.; // faces away from the sun
+    vec3 u = (mlM * vec4(p + n * mix(.08, .25, leaf), 1.)).xyz * .5 + .5; vec2 m = 1. / vec2(${ML_W}., ${ML_H}.);
+    vec2 e = min(u.xy, 1. - u.xy); float edge = smoothstep(0., .03, min(e.x, e.y)); if (edge <= 0. || u.z > 1.) return 1.;
+    float z = u.z - mix(.10, .45, leaf) / ${ML_FAR}., gap = 0., hits = 0.;                                                  // how far up the thing is that throws the shade
+    for (int i = 0; i < 3; i++) { float a = float(i) * 2.094 + p.x, d = z - mlRead(u.xy + vec2(cos(a), sin(a)) * .28 * m); if (d > 0.) { gap += d; hits += 1.; } }
+    if (hits < .5) return 1.; if (hits > 2.5 && gap * 120. < 2.) return 1. - edge;                                 // clearly in the sun, or clearly in the shade: no need to look closer
+    gap *= ${ML_FAR}. / 3.;
+    u.xy += vec2(sin(mlTime * 1.3 + p.x * .5) + .5 * sin(mlTime * 2.9 + p.z), .6 * sin(mlTime * 1.7 + p.z * .6)) * min(gap, 9.) * .005 * m;   // high leaves stir in the wind
+    vec2 r = m * clamp(.035 + gap * .014, .035, .28);                                                           // shade from high up has softer edges
+    float spin = 6.283 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), lit = 0.; 
+    for (int i = 0; i < 8; i++) { if (i >= mlTaps) break; float a = spin + float(i) * 2.4; lit += step(z, mlRead(u.xy + vec2(cos(a), sin(a)) * r * sqrt((float(i) + .5) / float(mlTaps)))); }
+    return mix(1., lit / float(mlTaps), edge);
+  }`;
+const mlFluff = `
+    #if defined(USE_MAP) && !defined(ALPHATEST)
+      if (leaf > .05) { // the simple far-away hedges and trees: clumps of leaves instead of a stretched picture
+        vec3 plain = pow(max(texture2D(map, vUv, 5.).rgb * diffuse, 0.), vec3(1.));
+        #ifdef USE_COLOR
+          plain *= vColor;
+        #endif
+        vec3 w = abs(n); vec2 q = w.y > max(w.x, w.z) ? vMlP.xz : w.x > w.z ? vMlP.zy : vMlP.xy; float c1 = clamp(texture2D(mlGrain, q * .16).r * 2.2 - 1.1, 0., 1.), c2 = clamp(texture2D(mlGrain, q * .55 + .3).r * 2.2 - 1.1, 0., 1.), k = c1 * .6 + c2 * .4;
+        a = mix(a, plain * (.45 + 1.1 * k), leaf * .9 * step(length(plain) * .3, length(a) + .3)); n = normalize(n + leaf * 1.5 * vec3(c1 - .5, k - .5, c2 - .5));
+      }
+    #endif`;
+const mlEnd = ground => `
+  if (mlOn > 2.5) gl_FragColor = mlPack(clamp((vMlP.y + 4.) / 32., 0., .9999));                                   // (working out the shade under things)
+  else if (mlOn > 1.5) gl_FragColor = mlPack(clamp(gl_FragCoord.z, 0., .9999));                                  // (working out the sun's shadows)
+  else if (mlOn > .5) {
+    vec3 a = diffuseColor.rgb, n = normalize(vMlN), eye = cameraPosition - vMlP; float dist = length(eye); eye /= max(dist, .001);
+    float leaf = ${ground ? '(1. - dd)' : 'smoothstep(.015, .08, a.g - max(a.r, a.b))'};
+    ${ground ? 'a *= mix(1., .74 + .36 * big + .22 * g, leaf);' + ntGround : mlFluff + ntEarth + '/*WALLS*/'}
+    a = mix(a, vec3(dot(a, vec3(.35, .5, .15))) * vec3(1.00, 1.00, .66), leaf * ${ground ? '.40' : '.34'}); a = pow(max(a, 0.), vec3(2.2)) * ${ground ? '.66' : 'mix(1., .72, leaf)'};      // June greens: less neon, more straw
+    float nl = dot(n, mlDir), sh = mlShade(vMlP, n, ${ground ? '0.' : 'leaf'}), toSun = max(dot(-eye, mlDir), 0.);
+    float front = max(nl, 0.), through = ${ground ? '.25 * leaf * pow(toSun, 3.)' : 'leaf * (.35 * max(-nl, 0.) + .22 + .9 * pow(toSun, 4.))'};
+    vec3 light = mlSunC * sh * (mix(front, front * .7 + .12, leaf) + through * mlLeaf * vec3(1.05, 1.1, .45));  // sun on it, and sun coming through it
+    float low = texture2D(mlSoft, (vMlP.xz + vec2(110., 140.)) / 220.).r * (1. - smoothstep(.3, 3.4, vMlP.y - ${ground ? 'vMlP.y' : '0.'}));  // dim close under hedges and trees
+    light += (mix(vec3(.30, .30, .17) * .55, mlSkyC, n.y * .5 + .5) + mlSunC * .05) * (1. - ML_LOW * low);
+    vec3 c = a * light + pow(max(reflectedLight.directDiffuse + totalEmissiveRadiance, 0.), vec3(2.2)) * 2.;      // (fires, flashes and glowing things on top)
+    c = mix(mlHaze(-eye, mlDir), c * mlExp, exp(-pow(dist * mlHazeD, 1.5)));
+    gl_FragColor = vec4(mlTone(c), diffuseColor.a);
+  }`.replace('ML_LOW', ML.underThings.toFixed(2));
+function mlPatch(sh, ground, mat) {
+  for (const k in mlU) sh.uniforms[k] = mlU[k]; const piece = mat && NT.live ? mat.userData.piece : ''; if (!mlU.mlGrain.value) { mlU.mlGrain.value = mgTex(50); mlU.mlGrain.value.anisotropy = 1; }
+  sh.uniforms.mlSway = { value: NT_LEAFY[piece] || 0 }; sh.uniforms.mlMuck = { value: NT_EARTH[piece] || 0 };
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMlP, vMlN;' + ntSwayHead).replace('#include <project_vertex>', `#include <project_vertex>
+    vec4 mlP = vec4(transformed, 1.);
+    #ifdef USE_INSTANCING
+      mlP = instanceMatrix * mlP;
+    #endif
+    vMlP = (modelMatrix * mlP).xyz; vMlN = inverseTransformDirection(transformedNormal, viewMatrix);${ntSway}`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + mlHead).replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + mlEnd(ground));
+}
+if (ML.on) THREE.MeshLambertMaterial.prototype.onBeforeCompile = function (sh) { mlPatch(sh, false, this); };
+
+/* ---------- The sky: clouds are drawn once into a picture ---------- */
+let mlSky = null, mlGlare = null;
+function mlMakeSky() {
+  const rt = new THREE.WebGLRenderTarget(mlTouch ? 1024 : 2048, mlTouch ? 512 : 1024, { depthBuffer: false }); rt.texture.wrapS = THREE.RepeatWrapping;
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { much: { value: ML.clouds }, s: { value: ML_SUN } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `
+    varying vec2 u; uniform float much; uniform vec3 s;
+    float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+    float fb(vec2 p) { float a = .5, v = 0.; for (int i = 0; i < 6; i++) { v += a * n(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.; a *= .5; } return v; }
+    float cl(vec2 q) { return smoothstep(1. - much, 1.35 - much, fb(q + .6 * fb(q * .7)) + .25 * fb(q * .35 + 3.)); }
+    void main() { float a = (u.x - .5) * 6.28318, y = u.y; vec3 d = normalize(vec3(sin(a) * sqrt(1. - y * y), y, cos(a) * sqrt(1. - y * y))); vec2 q = d.xz / (d.y + .16) * 1.25;
+      float c = cl(q), t = cl(q + s.xz * .12); gl_FragColor = vec4(c * smoothstep(.0, .10, d.y), clamp(1. - .75 * t * c, 0., 1.), 0., 1.); }` }));
+  quad.frustumCulled = false; const sc = new THREE.Scene(); sc.add(quad); renderer.setRenderTarget(rt); renderer.render(sc, camera); renderer.setRenderTarget(null);
+  mlSky = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { cl: { value: rt.texture }, s: { value: ML_SUN }, e: mlU.mlExp, t: mlU.mlTime }, vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `
+    varying vec3 d; uniform sampler2D cl; uniform vec3 s; uniform float e, t; ${ML_TONE}
+    void main() { vec3 v = normalize(d); float y = max(v.y, 0.), k = max(dot(v, s), 0.); vec3 hz = mlHaze(v, s);
+      vec3 c = mix(hz, vec3(.13, .29, .62), 1. - exp(-y * 3.2)) + vec3(1.3, 1.05, .7) * (.22 * pow(k, 24.) + .8 * pow(k, 260.));
+      vec4 q = texture2DLodEXT(cl, vec2(atan(v.x, v.z) / 6.28318 + .5 + t * .00012, y), 0.); vec3 w = mix(vec3(.50, .56, .66), vec3(1.02, .98, .92), q.g) * (1. + .5 * pow(k, 6.));
+      c = mix(c, mix(hz, w, smoothstep(.02, .30, y)), q.r * .85) + vec3(30., 26., 20.) * smoothstep(.99985, .99995, k);
+      gl_FragColor = vec4(mlTone(c * mix(1., e, .7)), 1.); }`.replace('texture2DLodEXT(cl, vec2(', 'texture2D(cl, vec2(').replace(', y), 0.)', ', y))') }));
+  mlSky.frustumCulled = false; mlSky.renderOrder = -10; mlSky.userData.painted = true; manorGroup.add(mlSky);
+  mlGlare = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#ffe2b0', fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0, blending: THREE.AdditiveBlending })); mlGlare.renderOrder = 5; manorGroup.add(mlGlare);
+}
+
+/* ---------- Working out the shadows ---------- */
+const mlCam = new THREE.OrthographicCamera(-ML_W / 2, ML_W / 2, ML_H / 2, -ML_H / 2, 0, ML_FAR), mlTop = new THREE.OrthographicCamera(-110, 110, 110, -110, 0, 200);
+mlCam.position.copy(ML_MID).addScaledVector(ML_SUN, ML_FAR / 2); mlCam.lookAt(ML_MID); mlCam.updateMatrixWorld(); mlU.mlM.value.multiplyMatrices(mlCam.projectionMatrix, mlCam.matrixWorldInverse);
+mlTop.position.set(0, 100, -30); mlTop.up.set(0, 0, -1); mlTop.lookAt(0, 0, -30); mlTop.updateMatrixWorld();
+let mlRT = null, mlLow = null, mlGround = null, mlKey = '', mlWait = 0; const ML_LW = 416, ML_LH = 288, ML_T = 256;
+const mlOurs = L => { if (L.ours === undefined) { let o = (L.near[0] || L.far[0] || {}).parent; while (o && o !== manorGroup) o = o.parent; L.ours = !!o; } return L.ours; }; // does this patch of scenery belong to Brécourt Manor?
+function mlBake() {
+  if (!mlRT) { const w = Math.min(ML.shadowDetail, renderer.capabilities.maxTextureSize) >> (mlTouch ? 1 : 0); mlRT = new THREE.WebGLRenderTarget(w, Math.round(w * ML_H / ML_W), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); mlU.mlTex.value = mlRT.texture; }
+  if (!mlGround) { // the lie of the land, only for throwing shadows
+    const g = new THREE.PlaneGeometry(MG.nx - 1, MG.nz - 1, MG.nx - 1, MG.nz - 1).rotateX(-Math.PI / 2).translate(MG.x0 + (MG.nx - 1) / 2, 0, MG.z0 + (MG.nz - 1) / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, manorH(p.getX(i), p.getZ(i)) - 0.03); mlGround = new THREE.Mesh(g, lambert('#808080')); mlGround.userData.painted = true; mlGround.visible = false; mlGround.frustumCulled = false; manorGroup.add(mlGround);
+  }
+  const hid = [], hide = o => { if (o.visible) { o.visible = false; hid.push(o); } }, bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  for (const o of scene.children) if (!o.isLight && o !== manorGroup) hide(o);
+  manorGroup.traverse(o => { if (o === MG.group || o.isSprite || (o.isMesh && (Array.isArray(o.material) || o.material.type !== 'MeshLambertMaterial' || o.material.transparent))) hide(o); });
+  const ours = dressLods.filter(mlOurs); // (the other levels' hedges stay hidden)
+  const lod = on => { for (const L of ours) { const far = L.far.length > 0; for (const m of L.near) m.visible = on || !far; for (const m of L.far) m.visible = !on; } };
+  const shoot = (rt, cam, mode, clear) => { mlU.mlOn.value = mode; renderer.setClearColor(clear, clear ? 1 : 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); };
+  const read = (w, h, cam, mode, clear) => { const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }), b = new Uint8Array(w * h * 4), out = new Float32Array(w * h); shoot(rt, cam, mode, clear); renderer.readRenderTargetPixels(rt, 0, 0, w, h, b); rt.dispose(); for (let i = 0; i < out.length; i++) out[i] = (b[i * 4 + 3] + b[i * 4 + 2] / 256 + b[i * 4 + 1] / 65536) / 256; return out; };
+  scene.background = null; mlGround.visible = true; dressTick = 1e9; // (no near/far swapping while the shadows are drawn)
+  mlU.mlTex.value = null; lod(true); shoot(mlRT, mlCam, 2, 0xffffff); mlU.mlTex.value = mlRT.texture; // (a picture can't be read while it is being drawn)
+  lod(false); mlLow = read(ML_LW, ML_LH, mlCam, 2, 0xffffff);                    // a small copy the game itself can ask: is this spot in the sun?
+  mlGround.visible = false; const top = read(ML_T, ML_T, mlTop, 3, 0x000000);     // seen from straight above: what stands over each spot of ground
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); scene.background = bg; for (const o of hid) o.visible = true; for (const L of ours) L.on = null; dressTick = 0;
+  let a = new Float32Array(ML_T * ML_T); const s = 220 / ML_T; // (row 0 of the picture is the south edge)
+  for (let j = 0; j < ML_T; j++) for (let i = 0; i < ML_T; i++) { const v = top[(ML_T - 1 - j) * ML_T + i]; if (v > 0 && v * 32 - 4 - manorH(-110 + (i + 0.5) * s, -140 + (j + 0.5) * s) > 0.3) a[j * ML_T + i] = 1; }
+  for (let k = 0; k < 4; k++) { const b = new Float32Array(a.length), d = k % 2 ? ML_T : 1; for (let i = 2 * d; i < a.length - 2 * d; i++) b[i] = (a[i - 2 * d] + a[i - d] * 2 + a[i] * 2 + a[i + d] * 2 + a[i + 2 * d]) / 8; a = b; } // softened
+  const px = new Uint8Array(ML_T * ML_T * 4); for (let i = 0; i < a.length; i++) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = a[i] * 255; px[i * 4 + 3] = 255; }
+  if (mlU.mlSoft.value) mlU.mlSoft.value.dispose(); const t = new THREE.DataTexture(px, ML_T, ML_T, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; mlU.mlSoft.value = t;
+}
+const mlP = V();
+function mlLit(x, y, z) { // is this spot in the sun? (1 yes, 0 no)
+  if (!mlLow) return 1; mlP.set(x, y, z).applyMatrix4(mlU.mlM.value); const i = Math.floor((mlP.x * 0.5 + 0.5) * ML_LW), j = Math.floor((mlP.y * 0.5 + 0.5) * ML_LH);
+  return i < 0 || j < 0 || i >= ML_LW || j >= ML_LH || mlP.z * 0.5 + 0.5 < mlLow[j * ML_LW + i] + 0.5 / ML_FAR ? 1 : 0;
+}
+
+/* ---------- Long shadows of men (they move, so each is a soft man-shaped picture laid on the ground) ---------- */
+const mlMen = (() => {
+  const cv = document.createElement('canvas'); cv.width = 24; cv.height = 48; const c = cv.getContext('2d'); c.scale(24 / 64, 48 / 128); c.fillStyle = '#000'; // (a tiny picture, so stretching it makes the edges soft)
+  const e = (x, y, w, h) => { c.beginPath(); c.ellipse(x, y, w, h, 0, 0, 7); c.fill(); };
+  e(32, 15, 9, 9); e(32, 45, 15, 22); e(25, 88, 6.5, 32); e(39, 88, 6.5, 32); c.fillRect(12, 40, 40, 5);                                               // helmet, body, legs, rifle
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, opacity: 0.62, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 41);
+  m.frustumCulled = false; m.renderOrder = 1; m.userData.painted = true; m.visible = false; manorGroup.add(m); return m;
+})();
+function mlMenShadows() {
+  let n = 0; const yaw = Math.atan2(ML_SUN.x, ML_SUN.z), len = Math.hypot(ML_SUN.x, ML_SUN.z) / ML_SUN.y; // (the picture's head end points away from the sun)
+  const put = (x, z, tall) => { if (n > 40 || !mlLit(x, manorH(x, z) + 0.5, z)) return; const L = tall * len, mx = x - Math.sin(yaw) * L / 2, mz = z - Math.cos(yaw) * L / 2; shQ.setFromAxisAngle(shUp, yaw).premultiply(shT.setFromUnitVectors(shUp, manorN(mx, mz, shN))); shP.set(x, manorH(x, z) + 0.05, z); shS.set(0.95, 1, L); shM.compose(shP, shQ, shS); mlMen.setMatrixAt(n++, shM); };
+  for (const s of soldiers) if ((s.alive || (s.mm && !s.mm.down)) && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.mm && !s.far ? s.mm.tall : s.crouch ? 1.1 : 1.8);
+  if (phase === 'foot') put(player.pos.x, player.pos.z, Math.max(0.6, foot.eye + 0.1)); // you have one too
+  mlMen.visible = n > 0; mlMen.count = n; mlMen.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- Every frame ---------- */
+const mlF = V(); let mlSee = 0;
+function updateManorLight(dt) {
+  const on = ML.on && mapMode === 'manor' && !!MG.group; document.body.classList.toggle('sunlit', on);
+  if (!on) { if (mlU.mlOn.value) { mlU.mlOn.value = 0; for (const L of dressLods) L.on = null; dressTick = 0; } return; }
+  if (!mlSky) mlMakeSky();
+  const key = [dressJobs.filter(j => j.done).length, Object.keys(modelReady).length, dressLods.length].join();
+  if (key !== mlKey && (!mlKey || (mlWait += dt) > 0.4)) { mlBake(); mlKey = key; mlWait = 0; } // (models that arrive later get their shadows too)
+  for (const L of dressLods) if (!mlOurs(L)) for (const m of [...L.near, ...L.far]) m.visible = false; // (the near/far swapping can switch other levels' hedges back on)
+  mlU.mlOn.value = 1; mlU.mlTime.value += dt; mlU.mlFeet.value.set(player.pos.x, 0, player.pos.z); mlU.mlTaps.value = quality.level === 'high' ? 8 : quality.level === 'medium' ? 6 : 4;
+  mlSky.position.copy(camera.position); mlGlare.position.copy(camera.position).addScaledVector(ML_SUN, 100);
+  // eyes: open up in the shade, and for a moment too bright when you step back into the sun
+  const e = camera.position; camera.getWorldDirection(mlF); let lit = 2 * mlLit(e.x, e.y, e.z); for (const d of [2, 5, 9, 14]) lit += mlLit(e.x + mlF.x * d, manorH(e.x + mlF.x * d, e.z + mlF.z * d) + 0.4, e.z + mlF.z * d);
+  const sunward = Math.max(0, mlF.dot(ML_SUN)), want = ML.brightness * (1 + ML.eyes * (1 - lit / 6)) * (1 - 0.14 * sunward * sunward), x = mlU.mlExp;
+  x.value += (want - x.value) * (1 - Math.exp(-dt / (want > x.value ? 1.3 : 0.55)));
+  mlSee += (mlLit(e.x, e.y, e.z) - mlSee) * (1 - Math.exp(-dt / 0.12)); mlGlare.material.opacity = ML.glare * mlSee * Math.pow(sunward, 3); mlGlare.scale.setScalar(150);
+  mlMenShadows();
 }
 
 function buildManor() {
@@ -5234,7 +5764,7 @@ function buildManor() {
     .trench(MANOR_DITCH).trench(MANOR_TRENCH).trench(MANOR_CRAWL); for (const [x, z] of MANOR_HOLES) rk.hole(x, z); rk.done();
   manorCraters(); manorGround(G); // craters only where the hedges and banks aren't
   // sandbags in front of the far machine guns, and round each big gun
-  const bag = (x, z, a) => { for (const y of [0.2, 0.58]) parts.push([tf(new THREE.BoxGeometry(0.85, 0.38, 0.5), x, y, z, 0, a, 0), pick(['#7a6e52', '#867a5c'])]); };
+  const bag = (x, z, a) => { for (const y of [0.2, 0.58]) parts.push([tf(ntBag(), x, y, z, 0, a, 0), pick(['#7a6e52', '#867a5c'])]); };
   for (const [x, z] of MANOR_MGS) { for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI, bx = x + Math.cos(a) * 1.9, bz = z + Math.sin(a) * 1.9; bag(bx, bz, Math.PI / 2 - a); gridRect(bx, bz, 0.3, 0.3, 2); } }
   manorGuns.forEach((g, i) => {
     for (let k = 0; k <= 9; k++) { const a = Math.PI + k / 9 * Math.PI, bx = g.x + Math.cos(a) * 3.6, bz = g.z + Math.sin(a) * 3.6; bag(bx, bz, Math.PI / 2 - a); gridRect(bx, bz, 0.3, 0.3, 2); }
@@ -5257,7 +5787,7 @@ function buildManor() {
   house(-30, -122, 26, 8, 10, '#a39a84'); house(-54, -114, 9, 5, 18, '#8f8772'); house(-4, -118, 10, 5, 9, '#948b76'); house(96, 0, 14, 5, 10, '#948b76'); house(-104, 20, 12, 6, 10, '#a39a84');
   for (let k = 0; k < 60; k++) { const a = rand(0, 6.28), r = rand(95, 260), x = Math.cos(a) * r, z = Math.sin(a) * r - 25; if (Math.abs(x + 30) < 32 && z < -100 && z > -135) continue; const h = rand(6, 13), pop = k % 3 === 0; treeSpots.push(spot('trunk', x, h * 0.5 / 2, z, k, 0.28, h * 0.5, 0.28), spot('crown', x, h * 0.72, z, k, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), ...(h > 9 ? [spot('crown', x + 1.5, h * 0.72 - 1.6, z - 1, k + 2, 2, 1.7, 2)] : [])); treeParts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.5, 5), x, h * 0.25, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.72, z, 0, k, 0, pop ? 1.6 : 3.2, pop ? h * 0.5 : 3, pop ? 1.6 : 3.2), pick(['#33481f', '#3d5426', '#2e411d'])]); }
   for (let k = -70; k <= 70; k += 11) for (const [x, z] of [[k, 45], [k + 4, -99], [-73, k * 0.95 - 27], [73, k * 0.95 - 27]]) { const h = rand(7, 11); treeSpots.push(spot('trunk', x, h * 0.7 / 2, z, k, 0.28, h * 0.7, 0.28), spot('crown', x, h * 0.85, z, k, 2.8, 2.7, 2.8), ...(h > 9 ? [spot('crown', x + 1.5, h * 0.85 - 1.6, z - 1, k + 2, 2, 1.7, 2)] : [])); treeParts.push([tf(new THREE.CylinderGeometry(0.2, 0.3, h * 0.7, 5), x, h * 0.35, z), '#4a3a28'], [tf(new THREE.IcosahedronGeometry(1, 0), x, h * 0.85, z, 0, k, 0, 2.8, 2.7, 2.8), '#33481f']); }
-  G.add(new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));
+  G.add(NT.live ? ntBuildings(mergeColored(parts)) : new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));
   const treeMesh = new THREE.Mesh(liftGeo(mergeColored(treeParts)), tColorMat); G.add(treeMesh); dress(treeMesh, 'hedgerow', treeSpots, { cell: 50, vary: 0.16 });
   Object.assign(GRID, keepGrid);
 }
@@ -5273,6 +5803,7 @@ function enterManor() {
   Object.assign(GRID, MANOR_GRID);
   scene.background.set('#a9b6bf'); scene.fog.color.set('#a9b6bf'); scene.fog.density = 0.0034;
   hemi.color.set('#ccd6dc'); hemi.groundColor.set('#5e6244'); hemi.intensity = 0.85; moonLight.color.set('#fff0d4'); moonLight.intensity = 0.75; moonLight.position.set(500, 420, -300);
+  if (ML.on) { hemi.intensity = moonLight.intensity = 0; scene.background.set('#a9bccb'); scene.fog.color.set('#a9bccb'); } // (the sun and sky are worked out in manor.light instead)
 }
 function leaveManor() {
   if (mapMode !== 'manor') return;
@@ -5782,13 +6313,13 @@ function setFar(s, far) {
   if (!!s.far === far) return;
   if (far && !s.farMesh) { s.farMesh = new THREE.Mesh(bakeFar(s), tColorMat); s.farMesh.userData.painted = true; s.farParts = s.g.children.slice(0, 6); s.g.add(s.farMesh); }
   s.far = far; s.farMesh.visible = far;
-  for (const o of s.farParts) o.visible = !far;
+  for (const o of s.farParts) o.visible = !far && !s.mm; if (s.mm) s.mm.g.visible = !far;
 }
 function updateFarSoldiers() {
   const F = POL.farSoldier, cx = camera.position.x, cz = camera.position.z;
   for (const s of soldiers) {
     if (!s.g || s.gone) continue;
-    const ok = F > 0 && !s.crouch && s.role !== 'surrender' && s.role !== 'boat' && s.g.children.length >= 6;
+    const ok = F > 0 && !(s.mm && (!s.alive || s.mm.kneel || (s.moving > 0.2 && Math.hypot(s.pos.x - cx, s.pos.z - cz) < MN.walkersNear))) && !s.crouch && s.role !== 'surrender' && s.role !== 'boat' && s.g.children.length >= 6;
     const d = Math.hypot(s.pos.x - cx, s.pos.z - cz);
     if (!ok) setFar(s, false); else if (d > F + 2) setFar(s, true); else if (d < F) setFar(s, false);
   }
@@ -5810,6 +6341,7 @@ function updateShadows() {
   for (const s of soldiers) {
     if (s.gone || !s.g.visible || Math.hypot(s.pos.x - cx, s.pos.z - cz) > 70) continue;
     if (mapMode === 'beach' && seaLevel(s.pos.x, s.pos.z) > polFeetY(s) + 0.2) continue; // (no shadow for men in the water)
+    if (!s.alive && s.mm) { if (s.mm.down) put(s.mm.lie.x, polFeetY(s), s.mm.lie.z, 0.9, 2.1, s.mm.lie.yaw); continue; }
     if (!s.alive) { if (s.deadT > 0.4) put(s.pos.x - Math.sin(s.yaw) * 0.8, polFeetY(s), s.pos.z - Math.cos(s.yaw) * 0.8, 0.9, 2.1, s.yaw); continue; } // lying down
     put(s.pos.x, polFeetY(s), s.pos.z, s.crouch ? 1.1 : 0.95, s.crouch ? 1.1 : 0.95, s.yaw);
   }
@@ -5829,7 +6361,7 @@ let polishT = 0;
 function updatePolish(dt) { // called once a frame, just before drawing
   updateManorGround(); if (mapMode === 'normandy' && GK_NORM) GK_NORM.update(); if (mapMode === 'beach' && GK_OMAHA) GK_OMAHA.update(); if ((polishT -= dt) <= 0) { polishT = 1; paintScene(); }
   if (phase === 'foot' || phase === 'footDead' || (phase === 'film' && film.back === 'foot')) plane.visible = false; // (your C-47 is long gone)
-  updateFarSoldiers(); updateShadows();
+  updateFarSoldiers(); updateShadows(); updateManorLight(dt);
 }
 
 
