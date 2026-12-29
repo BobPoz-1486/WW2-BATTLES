@@ -158,7 +158,7 @@ body.film #hud,body.film #hurt{visibility:hidden}
     <h1>Stalingrad</h1>
     <p class="date">September 1942 · Stalingrad, Soviet Union</p>
     <p>The German 6th Army has fought its way into Stalingrad and almost reached the Volga. In the city centre, the defenders hold only a thin strip of ruins along the river. Every night, fresh troops cross the water in boats to stop the Germans from taking the bank.</p>
-    <p>You are a soldier of the 13th Guards Rifle Division. <b>Part 1: Across the Volga.</b> Cross the river at night under fire. In the boat, <b>crouch</b> to keep your head below the side. On the bank, fight up the <b>ravine</b>, where a side gully on the left gets you round the machine gun. Clear the <b>ruined street</b> (a burnt house on the right leads round the barricade), take the <b>corner building</b>, and fire the <b>green flare</b> from its back window to bring in the next boats.</p>
+    <p>You are a soldier of the 13th Guards Rifle Division. <b>Part 1: Across the Volga.</b> Cross the river at night under fire. In the boat, <b>crouch</b> to keep your head below the side. On the bank, fight up the <b>ravine</b>, where a side gully on the left gets you round the machine gun. Clear the <b>ruined street</b> (a burnt house on the right leads round the barricade), take the <b>corner building</b>, and fire the <b>green flare</b> from its back window to bring in the next boats. Then <b>hold the building</b> until they land; the medal clock stands still.</p>
     <p><b>Part 2: The House on the Square.</b> Late September. Cross a square of rubble at night and storm a four-storey apartment block, floor by floor (<b>E</b> or USE at the stairs). Then hold it: move between the windows as the Germans attack across the square, and restock at the ammo boxes in the back rooms. At dawn two tanks come. Take the <b>anti-tank rifle</b> and hit them in the <b>side or back</b>, and move when a turret swings onto your window.</p>
     <p><b>Part 3: The Last Push.</b> January 1943, in the snow. The Germans are surrounded. Push down a ruined street with a T-34 tank (go round the machine gun in the old tram through the courtyard), and <b>don't shoot Germans who surrender</b>. Cross the square under a sniper's eye (watch for his scope glinting), or crawl through the <b>sewer</b>. Then storm the department store and go down into the dark basement, where the German headquarters is.</p>
     <p><b>Medals:</b> the clock runs from the start. Finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
@@ -976,7 +976,7 @@ const CONFIG = {
     enemyRifleAccuracy: 0.22, enemyMgAccuracy: 0.05, // chance each shot hits you up close (less far away)
     enemyDamage: 22,
     allyAccuracy: 0.25,      // how well your squad shoots
-    scoring: { kill: 100, shore: 500, ravine: 1000, mg: 1500, building: 2000, healthBonus: 10 },
+    scoring: { kill: 100, shore: 500, ravine: 1000, mg: 1500, building: 2000, held: 1500, healthBonus: 10 },
   },
   // your two weapons (Q or SWAP switches between them)
   weapons: {
@@ -1001,6 +1001,16 @@ const CONFIG = {
     pickupPPSh: 35, pickupMosin: 5, // rounds you get each time
     resupplyPPSh: 71, resupplyMosin: 10, // ammo your squad gives you at each checkpoint
     flareEvery: 15,          // seconds between German flares at night
+    hold: {                  // after your green flare: hold the corner building until the next boats land (the medal clock stands still)
+      on: true,              // false = the part ends with the flare, as it used to
+      seconds: 75,           // how long until the boats land
+      wave1: 7, wave2: 7, wave3: 8, // Germans in each rush across the yard
+      street: 3,             // Germans who come at the front door from the street (0 = none)
+      machineGun: true,      // a German machine gun at the back of the yard, from the second rush
+      guards: 8,             // fresh men who run up from the boats at the end
+      holes: 12,             // shell holes in the yard
+      shells: 0.12,          // shells per second landing in the yard
+    },
     street: {                // the shelled street (street kit). Set holes, fires and smoke to 0 for the old street
       holes: 8,              // shell holes in the street (about half a metre deep)
       rubble: 0.7,           // share of the house fronts with rubble and glass at their foot (0 to 1)
@@ -1661,7 +1671,7 @@ function show(id) { for (const s of ['menu', 'pause', 'end']) { $(s).classList.t
 const GC = CONFIG.ground;
 
 /* ---------- Blocking map: hedges, walls, streams and the gate in 2 m squares (for walking and seeing) ---------- */
-const GRID = { x0: -60, z0: -320, cs: 1, nx: 120, nz: 640 }; // 1 m squares, from the corner building to far out on the river
+const GRID = { x0: -60, z0: -380, cs: 1, nx: 120, nz: 700 }; // 1 m squares, from the corner building to far out on the river
 
 function gridAt(x, z) {
   const i = Math.floor((x - GRID.x0) / GRID.cs), j = Math.floor((z - GRID.z0) / GRID.cs);
@@ -2086,7 +2096,7 @@ const mlTone1 = v => { const k = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59
 const ML_PLACES = {
   volga: { map: 'city', set: { sun: SN.moon, sunColor: SN.moonColor, sky: SN.sky, skyColor: SN.skyColor, haze: SN.haze, clouds: SN.clouds, brightness: SN.brightness, glare: 0, eyes: 0.7, men: 0.35 }, dir: () => MOON_DIR, wide: 330, high: 250, mid: [0, 0, -145], box: [-180, -330, 360],
     haze: [[0.010, 0.014, 0.028], SN.cityGlow.map(v => v * 0.20)], zenith: [0.003, 0.005, 0.014], glow: [0.10, 0.13, 0.20], disc: [1.5, 1.45, 1.25], cloudC: [0.040, 0.044, 0.062], stars: 1,
-    kit: () => ({ x0: -60, z0: -310, nx: 121, nz: 331, group: null }), roots: () => volgaMapObjs },
+    kit: () => ({ x0: -60, z0: -310, nx: 121, nz: 331, group: null }), roots: () => { if (hcYard) hcYard.visible = true; return volgaMapObjs; } },
 };
 // the sky in any direction (for the sky itself and its mirror in the water): haze, dark blue, smoke clouds lit from below by the burning city, moon, stars
 const ML_SKY = `
@@ -2824,6 +2834,86 @@ function cellsRect(x0, x1, z0, z1, v) { // mark whole 1 m squares (whole-number 
   }
 }
 
+/* =====================================================================
+   HOLD THE CORNER BUILDING (the end of Part 1): your green flare has told the boats where to land, and the Germans have seen it too.
+   They come across the yard behind the building, then up the street as well, until the next boats land and fresh Guards run in.
+   The medal clock stands still and dying here costs nothing. Settings: CONFIG.city.hold (on: false = the part ends with the flare)
+   ===================================================================== */
+const HC = CONFIG.city.hold, HC_NEST = V(6, 0, -352), HC_POSTS = { 'Sgt. Orlov': [-1, -299.6], 'Pvt. Belov': [13, -299.6], 'Pvt. Akhmedov': [-1.2, -270] };
+const HC_GAPS = HC.on ? [[-17, -13], [-2, 2], [11, 15]] : [[-17, -13]]; // the back windows
+const HC_HOLES = [[-22, -326], [-9, -321], [1, -329], [15, -318], [22, -329], [-5, -335]], HC_LORRY = V(9, 0, -325); // foxholes the Germans dug, and a burning lorry
+const HC_KEEP = [...HC_HOLES.map(h => [...h, 2.4]), [HC_LORRY.x, HC_LORRY.z, 4], [HC_NEST.x, HC_NEST.z, 4], [-24, -331, 4.5], [10.5, -334, 4], [-31, -341, 5], [-26, -342, 5], [-21, -340, 4], [21, -341, 4], [27, -343, 5], [32, -341, 4]];
+const hcClear = (x, z, r) => HC_KEEP.every(([a, b, c]) => Math.hypot(x - a, z - b) > r + c) && z + r < -305; // room for a shell hole
+var hcYard = null; // (var: the light may ask before it exists)
+function hcBuild() { // the yard behind the building: shell holes, a German trench, walls of burnt-out sheds, a machine gun
+  if (!HC.on) return;
+  const Y = hcYard = new THREE.Group(); scene.add(Y);
+  cellsRect(-34, 34, -372, -303, 0);
+  const bags = []; // sandbags in the back windows: crouch behind them
+  for (const [a, b] of HC_GAPS) {
+    cellsRect(a, b, -303, -301, 3);
+    for (let x = a + 0.4; x < b; x += 0.98) for (const y of [0.22, 0.62]) bags.push(tf(ntBag().scale(1.15, 1.15, 1.15), Math.min(b - 0.4, x + (y > 0.5 ? 0.3 : 0)), y, -301.8 + (x % 2) * 0.05));
+  }
+  for (let k = 0; k <= 8; k++) { const a = -k / 8 * Math.PI, bx = HC_NEST.x + Math.cos(a) * 2.4, bz = HC_NEST.z - Math.sin(a) * 2.4; // round the machine gun, open to the back
+    for (const y of [0.22, 0.64]) bags.push(tf(ntBag().scale(1.1, 1.15, 1.1), bx, y, bz, 0, Math.PI / 2 + a, 0)); cellsRect(bx - 0.4, bx + 0.4, bz - 0.4, bz + 0.4, 3); }
+  Y.add(new THREE.Mesh(mergeGeos(bags), lambert('#6a5e48')));
+  const K = routeKit(Y, { y: (x, z) => SK1.y(x, z), earth: '#4a4038', stone: '#6a6158', tallTint: '#b8aca0', keep: [[HC_NEST.x, HC_NEST.z, 4.5], ...HC_GAPS.map(([a, b]) => [(a + b) / 2, -305, 3])] });
+  K.trench([[-33, -340], [-27, -343], [-21, -340]]).trench([[21, -341], [27, -344], [33, -340]]);
+  for (const [x, z] of HC_HOLES) K.hole(x, z, 1);
+  K.wall('ruin', [-27, -331], [-21, -331]).wall('ruin', [8, -334], [13, -334]);
+  K.done();
+  const old = [], list = []; // burnt-out houses round the yard
+  for (const [x, z, ry, h] of [[-43, -318, 1, 1.1], [-43, -337, 1, 0.8], [-43, -357, 1, 1.2], [43, -320, -1, 0.9], [43, -339, -1, 1.2], [43, -358, -1, 0.8], [-24, -382, 0, 1.1], [-3, -386, 0, 0.75], [20, -382, 0, 1.15]]) {
+    old.push(tf(new THREE.BoxGeometry(ry ? 12 : 16, 11 * h, ry ? 16 : 12), x, 5.5 * h, z)); list.push(spot(pick(['block_a', 'block_b']), x, 0, z, ry * Math.PI / 2, 1.1, h, 1.1)); }
+  for (const [x, z, k] of [[-31, -313, 1.4], [-28, -321, 1.1], [31, -312, 1.3], [30, -324, 1.5], [-31, -350, 1.3], [30, -348, 1.2], [-6, -306, 0.9], [7, -305.5, 0.8], [-16, -366, 1.5], [12, -367, 1.4], [-20, -311, 0.7], [20, -308, 0.8]]) { // fallen brick
+    old.push(tf(new THREE.DodecahedronGeometry(k, 0), x, 0.2, z, 0, 0, 0, 1, 0.5, 1)); list.push(spot('rubble', x, -0.05, z, rand(0, 6), k, k * 0.9, k)); cellsRect(x - k * 0.7, x + k * 0.7, z - k * 0.7, z + k * 0.7, 3); }
+  cellsRect(HC_LORRY.x - 2, HC_LORRY.x + 2, HC_LORRY.z - 2, HC_LORRY.z + 2, 3); Y.add(snOn ? snTruck(HC_LORRY.x, HC_LORRY.z, 0.8) : new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 5.5).rotateY(0.8).translate(HC_LORRY.x, 0.9, HC_LORRY.z), lambert('#26231f')));
+  const M = new THREE.Mesh(mergeGeos(old), lambert('#4a4540')); Y.add(M); dress(M, 'stalingrad', list, { cell: 60, tint: '#a89c92' });
+}
+const hcFree = (x, z) => { // the nearest spot a man can stand on (never a point inside a bank or a wall)
+  for (let r = 0; r < 7; r += 0.5) for (let a = 0; a < 6.2; a += 0.52) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (![[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].some(([u, v]) => gridAt(px + u, pz + v))) return V(px, 0, pz); }
+  return V(x, 0, z);
+};
+const hcOf = n => soldiers.filter(s => s.hcW === n && s.alive && s.role !== 'flee');
+function hcWave(n, count) { // men rushing the back windows in short dashes, from cover to cover
+  germanShout(pick(['Vorwärts! Holt euch das Haus zurück!', 'Los, los! Zum Haus!', 'Angriff! Hurra!']));
+  for (let k = 0; k < count; k++) {
+    let x0 = -19 + 38 * (k + rand(0.2, 0.8)) / count; if (Math.abs(x0 - HC_NEST.x) < 5) x0 = HC_NEST.x + (x0 < HC_NEST.x ? -5 : 5); // (round the machine gun)
+    const to = pick(HC_GAPS), x3 = clamp((to[0] + to[1]) / 2 + rand(-7, 7), -28, 28);
+    const p0 = hcFree(x0, rand(-369, -361)), s = deS('advance', p0.x, p0.z, { wps: [hcFree(x0 + rand(-4, 4), rand(-349, -346)), hcFree((x0 + x3) / 2 + rand(-3, 3), rand(-335, -329)), hcFree(x3, rand(-319, -311))] });
+    s.hcW = n; s.alerted = true; s.waitT = k * 0.45;
+  }
+}
+function hcStreet(count) { // others have slipped through the ruins and come at the front door
+  for (let k = 0; k < count; k++) { const s = deS('advance', -14 - k * 1.6, -238.5, { wps: [V(-4 + k * 1.5, 0, -239), V(-3 + k * 3, 0, -253), V(rand(-1, 1), 0, -266)] }); s.hcW = 'street'; s.alerted = true; s.waitT = k * 0.7; }
+}
+function hcBegin() { // the flare goes up
+  greenFlare.t = 8; foot.hcN = 0; mgs[4].crew = null; mgs[4].burst = 0; mark.on = false; hcYard.visible = true; if (!groundFires.some(f => f.p.z < -310)) addGroundFire(HC_LORRY.x, 1.5, HC_LORRY.z, 2, null);
+  for (const s of soldiers) if (!s.de && s.alive) s.found = true; // (the Germans shoot at all of you)
+  for (const s of soldiers) if (!s.de && s.alive && HC_POSTS[s.name]) { const [x, z] = HC_POSTS[s.name]; s.role = 'hold'; s.home.set(x, 0, z); s.homeYaw = s.name === 'Pvt. Akhmedov' ? 0 : Math.PI; }
+  callout("There it goes! The Germans have seen it too. To the windows! Hold until the boats land!", true, 'Sgt. Orlov');
+  setHint(usingMouse ? 'C crouch behind the sandbags · Q rifle for the far side of the yard' : 'CROUCH behind the sandbags · SWAP to the rifle for the far side of the yard', 9);
+}
+function hcUpdate() { // one frame of the fight
+  const T = HC.seconds, t = foot.stageT, street = hcOf('street').length, said = (k, at) => t >= at && !foot.said[k] && (foot.said[k] = 1);
+  setObjective(`Hold the building: the boats land in ${fmtTime(Math.ceil(Math.max(0, T - t)))}`);
+  mark.on = street > 0; if (street) { mark.p.set(0, 1.5, -262); mark.label = 'Front door'; }
+  if (said('w1', 3)) { hcWave(1, HC.wave1); callout('Here they come! Across the yard!', true, 'Pvt. Belov'); }
+  if (said('w2', T * 0.34)) { hcWave(2, HC.wave2); if (HC.machineGun) { mgs[4].crew = deS('crew', HC_NEST.x, HC_NEST.z - 0.8, { crouch: true }); mgs[4].burst = 0; mgs[4].t = 3; } }
+  if (HC.machineGun && said('mg', T * 0.34 + 4)) callout('Machine gun, back of the yard! Use your rifle!', true, 'Sgt. Orlov');
+  if (HC.street && said('st', T * 0.5)) { hcStreet(HC.street); callout("They're behind us! In the street! Watch the door!", true, 'Pvt. Akhmedov'); }
+  if (said('w3', T * 0.66)) { hcWave(3, HC.wave3); callout("They're coming again! Don't let them reach the wall!", true, 'Sgt. Orlov'); }
+  if (said('gu', T - 13)) { // the men from the boats run up the street
+    for (let k = 0; k < HC.guards; k++) { const s = addSoldier(false, 'hold', -6 + (k % 4) * 3.6, -207 + Math.floor(k / 4) * 4, { yaw: Math.PI }); s.home.set(-7 + (k % 4) * 4.7, 0, k < 4 ? -264.6 : -272.5); s.found = true; }
+    callout("The boats are in! Our men are coming up the street!", true, 'Pvt. Akhmedov'); }
+  if (said('kt', T - 5)) { callout('Katyushas! Get down!', true, 'Sgt. Orlov'); katyusha(Array.from({ length: 16 }, (_, k) => V(-28 + (k % 8) * 8 + rand(-2, 2), 0, k < 8 ? rand(-366, -350) : rand(-346, -330)))); }
+  if (t >= T) {
+    foot.stage = 'won'; foot.stageT = 0; foot.score += GC.scoring.held; mark.on = false; msg('The boats have landed!', 3);
+    for (const s of soldiers) if (s.de && s.alive) { s.role = 'flee'; s.crouch = false; }
+    callout("Ura! They're running! The bank is ours, brothers!", true, 'Sgt. Orlov');
+  }
+}
+
 /* ---------- The river, the east bank behind you, the beach ---------- */
 const cityObjs = {}; // things the mission changes later (the collapsing wall, the signal flare)
 {
@@ -2858,7 +2948,7 @@ const CITY_FIRES = [];
   };
   for (let k = 0; k < 110; k++) {
     const x = rand(-420, 420), z = rand(-40, -520);
-    if (Math.abs(x) < 60 && z > -330) continue; // leave the route itself clear
+    if (Math.abs(x) < 60 && z > (HC.on ? -400 : -330)) continue; // leave the route itself clear
     jagged(x, z, rand(14, 30), rand(10, 20), rand(10, 30));
     if (Math.random() < 0.35) CITY_FIRES.push([x + rand(-6, 6), rand(4, 14), z + rand(-4, 4), rand(3, 6)]);
   }
@@ -3119,6 +3209,7 @@ const segDist = (x, z, pts) => { let m = 1e9; for (let i = 1; i < pts.length; i+
   const C1 = CONFIG.city.street, G1 = new THREE.Group(); scene.add(G1);
   SK1 = streetKit({ paving: '#6a6058', earth: '#0c0a09', hazeColor: '#3a3634', stone: ['#5e5650', '#4f4842', '#6a6058', '#3e3834'], tile: '#4a3a30', wood: '#2c241e', smoke: C1.smoke, wind: [0.3, -0.9] });
   SK1.addHoles(C1.holes, [-7.5, 7.5, -258, -134], (x, z, r) => Math.abs(x) + r < 8.2 && SK1.gridFree(x, z, r + 1.2) && Math.abs(z - STREET_NEST.z) > r + 4 && Math.hypot(x + 4, z + 172) > r + 3 && Math.abs(z + 132) > r + 4);
+  if (HC.on) SK1.addHoles(C1.holes + HC.holes, [-31, 31, -364, -310], hcClear, 1.4, 2.6);
   G1.add(SK1.sheet(-700, 700, -1200, 0, 0, lambert(snOn ? '#5c544b' : '#2e2a26'))); SK1.bowls(G1);
   for (const [a, b] of [[-262, -240], [-235, -146], [-141, -130]]) if (Math.random() < C1.rubble) SK1.skirt(-W, a, b, 1);
   for (const [a, b] of [[-152, -130], [-262, -214], [-206, -160]]) if (Math.random() < C1.rubble) SK1.skirt(W, a, b, -1);
@@ -3127,7 +3218,7 @@ const segDist = (x, z, pts) => { let m = 1e9; for (let i = 1; i < pts.length; i+
   for (const [x, y, z] of [[-W, 5.4, -216.5], [W, 5.4, -145.5], [-W, 8.8, -168.5], [W, 5.4, -235.5]].slice(0, C1.fires)) SK1.fire(x - Math.sign(x) * 0.15, y, z, [-Math.sign(x), 0]);
   SK1.vent(3, -150); SK1.vent(-2, -235);
   { const rails = []; // the tram rails, broken where a shell hole cut them
-    for (const x of [-1.2, 1.2]) { let z0 = -128; const cuts = SK1.holes.filter(h => Math.abs(h.x - x) < h.r).map(h => { const w = Math.sqrt(h.r * h.r - (h.x - x) ** 2); return [h.z + w, h.z - w]; }).sort((a, b) => b[0] - a[0]);
+    for (const x of [-1.2, 1.2]) { let z0 = -128; const cuts = SK1.holes.filter(h => Math.abs(h.x - x) < h.r && h.z > -262).map(h => { const w = Math.sqrt(h.r * h.r - (h.x - x) ** 2); return [h.z + w, h.z - w]; }).sort((a, b) => b[0] - a[0]);
       for (const [a, b] of [...cuts, [-262, -262]]) { if (z0 - a > 0.2) rails.push(tf(new THREE.BoxGeometry(0.1, 0.05, z0 - a), x, 0.03, (z0 + a) / 2)); z0 = b; } }
     G1.add(new THREE.Mesh(mergeGeos(rails), new THREE.MeshBasicMaterial({ color: '#0d0b0a' }))); }
   SK1.build(G1);
@@ -3155,7 +3246,7 @@ const segDist = (x, z, pts) => { let m = 1e9; for (let i = 1; i < pts.length; i+
   walls.push(tf(new THREE.BoxGeometry(0.7, 13, H.z1 - H.z0), H.x0, 10.5, (H.z0 + H.z1) / 2), tf(new THREE.BoxGeometry(0.7, 13, H.z1 - H.z0), H.x1, 10.5, (H.z0 + H.z1) / 2));
   for (let x = H.x0 + 3; x < H.x1 - 1; x += 4.5) for (const y of [6, 10, 14]) dark.push(tf(new THREE.BoxGeometry(1.4, 1.8, 0.1), x, y, H.z1 + 0.37));
   wallZ(H.z1, H.x0, H.x1, [[-1.6, 1.6]]);       // the front, with the doorway the shells blew open
-  wallZ(H.z0, H.x0, H.x1, [[-17, -13]]);        // the back, with a big window toward the river side (the signal window)
+  wallZ(H.z0, H.x0, H.x1, HC_GAPS);        // the back, with a big window toward the river side (the signal window)
   wallX(H.x0, H.z0, H.z1, []); wallX(H.x1, H.z0, H.z1, []);
   wallZ(-276, H.x0, H.x1, [[-12, -9], [-1.6, 1.6], [9, 12]]); // the hall, then rooms behind it
   wallX(-6, -302, -276, [[-292, -288]]); wallX(6, -302, -276, [[-292, -288]]);
@@ -3167,13 +3258,14 @@ const segDist = (x, z, pts) => { let m = 1e9; for (let i = 1; i < pts.length; i+
   for (let k = 0; k < 14; k++) bits.push(tf(new THREE.BoxGeometry(rand(0.4, 1.6), rand(0.2, 0.8), rand(0.4, 1.2)), rand(-18, 18), 0.2, rand(-300, -264), 0, rand(0, 3), 0));
   scene.add(new THREE.Mesh(mergeGeos(bits), lambert('#4a3e32')));
   // the street ends here: block it off beside the building
-  cellsRect(-60, H.x0, -320, -262, 1); cellsRect(H.x1, 60, -320, -262, 1); cellsRect(-60, 60, -320, H.z0, 1);
+  cellsRect(-60, H.x0, -320, -262, 1); cellsRect(H.x1, 60, -320, -262, 1); cellsRect(-60, 60, -380, H.z0, 1);
   cellsRect(H.x0, -9, -262.5, -261, 1); cellsRect(9, H.x1, -262.5, -261, 1);
 }
 // a warm glow over the whole city from the fires (so the streets aren't pitch black)
 scene.add(new THREE.AmbientLight('#6a4030', 0.2));
 
 
+hcBuild();
 const volgaMapObjs = scene.children.slice(preMap); // everything that belongs to Part 1's map
 /* ---------- Soldiers: your squad and the Germans ---------- */
 const DEC = { uni: '#5b5f52', web: '#2a2622', helm: '#4b4e46', boot: '#1a1917', bread: '#6a654e', skin: '#8a6a52' };
@@ -3655,7 +3747,7 @@ function updateSoldiers(dt) {
     if (s.de) {
       if (s.role === 'flee') {
         if (mapMode === 'house') moveSoldier(s, s.pos.x - 60, s.pos.z, 4.6, dt, true); else moveSoldier(s, s.pos.x, s.pos.z - 60, 4.6, dt, true);
-        if (s.pos.z < -320 || s.pos.x < -104 || s.stuckT > 4) { s.alive = false; s.gone = true; s.g.visible = false; continue; }
+        if (s.pos.z < (HC.on && mapMode === 'city' ? -374 : -320) || s.pos.x < -104 || s.stuckT > 4) { s.alive = false; s.gone = true; s.g.visible = false; continue; }
       } else if (s.role === 'sniper') { faceTo(s, player.pos.x, player.pos.z); s.crouch = false; // (his shooting is handled in Part 3's code)
       } else if (s.role === 'crew') { // manning a machine gun (its fire is handled with the guns)
         s.crouch = true; s.yaw += (s.homeYaw - s.yaw) * Math.min(1, dt);
@@ -3966,7 +4058,7 @@ function makeMG(x, z, yaw, beach) {
 }
 let beachBags = null;
 const BEACH_NESTS = [{ x: -9, z: 1 }, { x: 9, z: 1 }];
-const mgs = [...BEACH_NESTS.map(n => makeMG(n.x, n.z, 0, true)), makeMG(RAVINE_NEST.x, RAVINE_NEST.z, 0, false), makeMG(STREET_NEST.x, STREET_NEST.z, 0, false)];
+const mgs = [...BEACH_NESTS.map(n => makeMG(n.x, n.z, 0, true)), makeMG(RAVINE_NEST.x, RAVINE_NEST.z, 0, false), makeMG(STREET_NEST.x, STREET_NEST.z, 0, false), ...(HC.on ? [makeMG(HC_NEST.x, HC_NEST.z, 0, false)] : [])];
 { // sandbags around the beach guns
   const bags = [];
   for (const n of BEACH_NESTS) for (let k = 0; k <= 8; k++) {
@@ -4048,10 +4140,11 @@ function updateImpacts(dt) {
 
 /* ---------- Shells ---------- */
 function updateShells(dt) {
-  const rate = foot.stage === 'boat' ? CS.shellsOnRiver : foot.stage === 'won' ? 0 : foot.part === 'house' ? CONFIG.house.shellsPerSecond : foot.part === 'push' ? CONFIG.push.shellsPerSecond : CS.shellsInCity;
+  const rate = foot.stage === 'boat' ? CS.shellsOnRiver : foot.stage === 'won' ? 0 : foot.stage === 'corner' ? HC.shells : foot.part === 'house' ? CONFIG.house.shellsPerSecond : foot.part === 'push' ? CONFIG.push.shellsPerSecond : CS.shellsInCity;
   if (phase === 'foot' && rate > 0 && (shellT -= dt) <= 0) {
     shellT = rand(0.5, 1.5) / rate;
-    if (foot.part === 'house') { // mortar shells on the square, in front of the house
+    if (foot.stage === 'corner') { const x = rand(-28, 28), z = rand(-366, -318); if (!gridAt(x, z)) { incoming.push({ t: 0.9, x, z }); whistle(); } // in the yard, never on your head
+    } else if (foot.part === 'house') { // mortar shells on the square, in front of the house
       const x = rand(-95, 30), z = rand(4, 80);
       if (!gridAt(x, z) && Math.hypot(x - player.pos.x, z - player.pos.z) > CS.shellMinDist) { incoming.push({ t: 0.9, x, z }); whistle(); }
     } else {
@@ -4205,8 +4298,9 @@ function startPart(cp = 'boat') {
   mgs[0].crew = cp === 'boat' ? deS('crew', BEACH_NESTS[0].x, BEACH_NESTS[0].z - 0.8, { crouch: true }) : null;
   mgs[1].crew = cp === 'boat' ? deS('crew', BEACH_NESTS[1].x, BEACH_NESTS[1].z - 0.8, { crouch: true }) : null;
   if (cp === 'boat' || cp === 'shore') spawnRavine();
-  if (cp !== 'house') spawnStreet();
-  spawnHouse();
+  if (cp !== 'house' && cp !== 'corner') spawnStreet();
+  if (cp !== 'corner') spawnHouse();
+  if (HC.on) { mgs[4].crew = null; mgs[4].burst = 0; hcYard.visible = false; }
   boat.on = cp === 'boat';
   if (cp === 'boat') {
     boat.z = BOAT_START_Z; boats[1].z = BOAT_START_Z + 12; boats[2].z = BOAT_START_Z - 10; boats[3].z = BOAT_START_Z + 40;
@@ -4217,12 +4311,13 @@ function startPart(cp = 'boat') {
     setHint(usingMouse ? 'Click to grab the mouse · C crouch (keep your head down in the boat) · Q switch weapons' : 'Right side: look · CROUCH keeps your head down in the boat · SWAP switches weapons', 12);
   } else {
     for (const b of boats) b.z = BOAT_END_Z + (b === boat ? 0 : 60); updateBoats(0);
-    const P = { shore: [0, 6], street: [0, -132], house: [0, -250] }[cp];
-    clockAdd = { shore: 8, street: 20, house: 32 }[cp];
+    const P = { shore: [0, 6], street: [0, -132], house: [0, -250], corner: [-14, -298] }[cp];
+    clockAdd = { shore: 8, street: 20, house: 32, corner: 40 }[cp];
     player.pos.set(P[0], 0, P[1]); spawnSquad(P[0], P[1]);
     if (cp === 'shore') spawnHolders([[-4, 2], [4, 3], [-8, 6], [7, 8]]);
-    msg({ shore: 'The west bank', street: 'Top of the ravine', house: 'The corner building' }[cp], 2.5);
+    msg({ shore: 'The west bank', street: 'Top of the ravine', house: 'The corner building', corner: 'Hold the building' }[cp], 2.5);
     setHint('', 0);
+    if (cp === 'corner') { for (const s of soldiers) if (HC_POSTS[s.name]) s.pos.set(HC_POSTS[s.name][0], 0, HC_POSTS[s.name][1]); hcBegin(); }
   }
 }
 function hideFootUI() {
@@ -4257,8 +4352,8 @@ function updateGreenFlare(dt) {
 function updateStage(dt) {
   foot.stageT += dt;
   const st = foot.stage, z = player.pos.z, S = GC.scoring;
-  if (st !== 'won') foot.runT += dt;
-  $('phaseName').textContent = ({ house: 'The house · ', push: 'The last push · ' }[foot.part] || 'Stalingrad · ') + fmtTime(foot.runT + run.deaths * CM.deathPenalty);
+  if (st !== 'won' && st !== 'corner') foot.runT += dt;
+  $('phaseName').textContent = ({ house: 'The house · ', push: 'The last push · ' }[foot.part] || 'Stalingrad · ') + fmtTime(foot.runT + run.deaths * CM.deathPenalty) + (st === 'corner' ? ' · clock stopped' : '');
   if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
   if (flare.t <= 0 && flareCool <= 0 && st !== 'won' && st !== 'house' && st !== 'tanks' && foot.part !== 'push') { if (foot.part === 'house') fireFlare(rand(-70, 10), rand(20, 70)); else fireFlare(player.pos.x + rand(-30, 30), player.pos.z - rand(30, 80)); flareCool = CS.flareEvery * rand(0.7, 1.3); }
   updateGreenFlare(dt);
@@ -4270,6 +4365,7 @@ function updateStage(dt) {
   }
   if (foot.part === 'house') { updateHouseStage(dt); return; }
   if (foot.part === 'push') { updatePushStage(dt); return; }
+  if (hcYard) hcYard.visible = z < -225; // (only drawn when you are near)
   if (st === 'boat') {
     boat.z -= CS.boatSpeed * dt; boats[1].z -= CS.boatSpeed * 0.97 * dt; boats[2].z -= CS.boatSpeed * 1.02 * dt; boats[3].z -= CS.boatSpeed * 0.95 * dt;
     player.pos.set(boat.x + 0.5, 0, boat.z + 3.4);
@@ -4329,9 +4425,10 @@ function updateStage(dt) {
     setObjective('Fire the green flare from the back window');
     mark.on = true; mark.p.set(SIGNAL.x, 1.5, SIGNAL.z); mark.label = 'Back window';
     setUse(Math.hypot(player.pos.x - SIGNAL.x, player.pos.z - SIGNAL.z) < 3 ? 'flare' : null);
-  } else if (st === 'won') {
-    setObjective('The next boats are coming in');
-    if (foot.stageT > 6) endPart(true);
+  } else if (st === 'corner') hcUpdate();
+  else if (st === 'won') {
+    setObjective(HC.on ? 'The next boats have landed' : 'The next boats are coming in');
+    if (foot.stageT > (HC.on ? 8 : 6)) endPart(true);
   }
 }
 const USE_LABEL = { flare: 'FIRE THE GREEN FLARE', up: 'GO UPSTAIRS', down: 'GO DOWNSTAIRS', ammo: 'TAKE AMMO AND GRENADES', ptrd: 'TAKE THE ANTI-TANK RIFLE', sewer: 'CLIMB INTO THE SEWER', down3: 'GO DOWN TO THE BASEMENT', accept: 'ACCEPT THE SURRENDER' };
@@ -4346,7 +4443,8 @@ function useAction() {
   const kind = foot.useKind; setUse(null);
   if (foot.part === 'house') { houseUse(kind); return; }
   if (foot.part === 'push') { pushUse(kind); return; }
-  greenFlare.t = 8; noise(0.4, 'bandpass', 900, 0.6); mark.on = false;
+  noise(0.4, 'bandpass', 900, 0.6); if (HC.on) { checkpoint('corner', 'The signal is up!'); hcBegin(); return; }
+  greenFlare.t = 8; mark.on = false;
   foot.stage = 'won'; foot.stageT = 0; msg('The signal is up!', 3);
   callout("There it goes! Hold on, brothers. The boats are coming.", true, 'Sgt. Orlov');
 }
@@ -4366,11 +4464,11 @@ showBest();
 const HISTORY3 = 'On 31 January 1943, Soviet troops of the 64th Army surrounded the Univermag department store on the central square of Stalingrad. The headquarters of the German 6th Army was in its basement. Its commander, Friedrich Paulus, had been promoted to field marshal by Hitler the day before, in the hope that he would kill himself rather than surrender. Instead he gave himself up to a young Soviet lieutenant who came down into the basement. The last Germans in the northern part of the city surrendered on 2 February. About 91,000 Germans were taken prisoner, and only about 5,000 of them ever came home. The battle cost well over a million soldiers their lives or health on both sides, and killed tens of thousands of civilians. It was a turning point of the war. The squad and the fights in this part are made up, but the surrender in the store is real.';
 const HISTORY2 = 'In late September 1942 a few men of the 42nd Guards Rifle Regiment, led by Sergeant Yakov Pavlov, took a four-storey apartment building on what is now Lenin Square, about 300 metres from the Volga. Reinforced to about two dozen men with machine guns, mortars and an anti-tank rifle, they fortified it with mines and barbed wire and dug a trench back to the river for supplies. They beat off German attacks for about two months, until the Soviet counter-offensive in late November. Civilians sheltered in the cellar the whole time. It became known as Pavlov\'s House. The attacks, the tanks and the men in this part are made up, but they are based on that defence.';
 const HISTORY = 'On the night of 14–15 September 1942, the 13th Guards Rifle Division under Major General Alexander Rodimtsev crossed the Volga into Stalingrad in boats, barges and ferries, under German artillery and machine-gun fire, with the city burning in front of them. The Germans had almost reached the river in the centre of the city. The Guards landed near the central ferry landing, fought up the ravines from the bank, and threw the Germans back from the river in days of close fighting around the main railway station and Mamayev Kurgan hill. Their losses were terrible, but they held the river bank. The boat, the squad and the street in this part are made up, but crossings and fights like these happened every night that autumn.';
-const RETRY = { boat: 'Try again from the river', shore: 'Try again on the bank', street: 'Try again at the top of the ravine', house: 'Try again at the corner building', square: 'Try again from the square', hold: 'Try again from the windows', tanks: 'Try again at dawn', snow: 'Try again in the street', plaza: 'Try again at the square', store: 'Try again at the store', cellar: 'Try again in the basement' };
+const RETRY = { boat: 'Try again from the river', shore: 'Try again on the bank', street: 'Try again at the top of the ravine', house: 'Try again at the corner building', corner: 'Try again from the windows', square: 'Try again from the square', hold: 'Try again from the windows', tanks: 'Try again at dawn', snow: 'Try again in the street', plaza: 'Try again at the square', store: 'Try again at the store', cellar: 'Try again in the basement' };
 function endPart(success) {
   phase = 'end'; document.exitPointerLock?.();
   hideFootUI(); camera.fov = 70; camera.updateProjectionMatrix();
-  if (!success) run.deaths++;
+  if (!success && foot.stage !== 'corner') run.deaths++; // (holding the corner building: no penalty)
   const time = foot.runT + run.deaths * CM.deathPenalty;
   const score = foot.score + (success ? Math.round(player.hp * GC.scoring.healthBonus) : 0);
   const P = PARTS[foot.part], p2 = foot.part === 'house', p3 = foot.part === 'push';
@@ -4385,14 +4483,14 @@ function endPart(success) {
     : p2 ? (success ? 'Both tanks are burning and the Germans have pulled back across the square. The house is still yours.' + (newBest ? ' A new best!' : '')
       : st === 'square' ? 'You fell crossing the square.' : st === 'hold' ? 'You were killed holding the house.' : 'You were killed fighting the tanks.')
     : success
-    ? 'The corner building is taken and the green flare is up. The next boats are landing behind you. The Guards have a foothold on the river bank.' + (newBest ? ' A new best!' : '')
-    : st === 'boat' ? 'You were killed on the river, one of many who never reached the bank.' : st === 'shore' ? 'You fell in the ravine.' : st === 'street' ? 'You were cut down in the street.' : 'You fell in the fight for the corner building.';
+    ? (HC.on ? 'The corner building held, and the next boats have landed behind you.' : 'The corner building is taken and the green flare is up. The next boats are landing behind you.') + ' The Guards have a foothold on the river bank.' + (newBest ? ' A new best!' : '')
+    : st === 'boat' ? 'You were killed on the river, one of many who never reached the bank.' : st === 'shore' ? 'You fell in the ravine.' : st === 'street' ? 'You were cut down in the street.' : st === 'corner' ? 'You fell at the window, but the building held.' : 'You fell in the fight for the corner building.';
   const rows = success
     ? [[fmtTime(time), 'Time'], [run.deaths, 'Deaths (+' + CM.deathPenalty + ' s each)'], [score.toLocaleString(), 'Score'], [foot.kills, 'Germans hit'], [foot.shots ? Math.round(foot.hits / foot.shots * 100) + '%' : '—', 'Shots on target'], [best.medal ? MEDALS[best.medal] + ' · ' + fmtTime(best.time) : '—', 'Your best']]
     : [[fmtTime(time), 'Time so far'], [run.deaths, 'Deaths'], [foot.kills, 'Germans hit'], [best.medal ? MEDALS[best.medal] + ' · ' + fmtTime(best.time) : '—', 'Your best']];
   $('endStats').innerHTML = rows.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
   $('endHistory').textContent = success ? (p3 ? HISTORY3 : p2 ? HISTORY2 : HISTORY) : '';
-  $('endNext').textContent = success ? `Gold: under ${fmtTime(P.gold)} with no deaths · Silver: under ${fmtTime(P.silver)}. ` + (p3 ? 'You have finished the Battle of Stalingrad.' : p2 ? 'Next: Part 3, the last push.' : 'Next: Part 2, the house on the square.') : 'Retrying keeps your time so far, plus ' + CM.deathPenalty + ' seconds.';
+  $('endNext').textContent = success ? `Gold: under ${fmtTime(P.gold)} with no deaths · Silver: under ${fmtTime(P.silver)}. ` + (p3 ? 'You have finished the Battle of Stalingrad.' : p2 ? 'Next: Part 3, the last push.' : 'Next: Part 2, the house on the square.') : st === 'corner' ? 'The medal clock is stopped here: trying again costs you nothing.' : 'Retrying keeps your time so far, plus ' + CM.deathPenalty + ' seconds.';
   $('retryBtn').classList.toggle('hide', success); $('nextBtn').classList.toggle('hide', !success || p3); $('nextBtn').textContent = p2 ? 'Part 3: The Last Push' : 'Part 2: The House';
   $('retryBtn').textContent = RETRY[foot.checkpoint] || 'Try again';
   $('hud').classList.add('hide'); setSound(0, 0);
@@ -4406,7 +4504,7 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (stuka.gain) stuka.gain.gain.value = 0; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function restartGame() { show(null); run.deaths++; startPart(foot.checkpoint); }
+function restartGame() { show(null); if (foot.stage !== 'corner') run.deaths++; startPart(foot.checkpoint); }
 function toMenu() {
   if (document.pointerLockElement) document.exitPointerLock();
   if (stuka.osc) { stuka.osc.stop(); stuka.osc = null; } stuka.t = -1; stuka.mesh.visible = false;
