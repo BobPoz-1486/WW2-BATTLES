@@ -114,11 +114,34 @@ rep("  village: {               // the village","""  brains: {                //
   village: {               // the village""")
 rep("function updateSoldiers(dt) {\n",open(os.path.join(H,'german_brains.js'),encoding='utf-8').read()+"function updateSoldiers(dt) {\n  gbTick(dt);\n")
 rep("      if (s.target && s.seen) { // fighting\n","      if (gbMove(s, dt)) { /* running to better cover, or firing blind */ } else if (s.target && s.seen) { // fighting\n")
+# the crossroads flag
+rep("  brains: {                // smarter Germans","""  flag: {                  // the flag at the village crossroads (flag)
+    on: true,              // false = the old way: clear out every German, then wait for dawn
+    radius: 10,            // metres: how close to the pole you must be
+    take: 12,              // seconds to take it on your own
+    mateHelp: 0.25,        // each squad mate near the flag speeds it up by this much (0.25 = 25%)
+    lastChance: 30,        // seconds to win it back if they hold it at dawn
+    // lose: seconds one or two Germans need to bring your flag down · wait: seconds an attacker shoots from cover before his first run · rush: how many run at once
+    easy:   { lose: 40, wait: 16, rush: 1 },
+    normal: { lose: 28, wait: 10, rush: 2 },
+    hard:   { lose: 20, wait: 6,  rush: 3 },
+  },
+  brains: {                // smarter Germans""")
+rep("function gbTick(dt) {",open(os.path.join(H,'village_flag.js'),encoding='utf-8').read()+"function gbTick(dt) {")
+rep("if (gbMove(s, dt)) { /* running to better cover, or firing blind */ }","if (gbMove(s, dt) || flagMove(s, dt)) { /* running to better cover or for the flag, or firing blind */ }")
+rep("  startGlideIn();\n  phase = 'foot'; foot.stage = stage;","  startGlideIn(); flagReset(stage);\n  phase = 'foot'; foot.stage = stage;")
+rep("    foot.stage = 'hold'; foot.stageT = 0;","    flagTaken(); foot.stage = 'hold'; foot.stageT = 0;")
+rep("  } else if (foot.stage === 'assault') {\n    const left = soldiers","  } else if (foot.stage === 'assault') {\n    if (flagAssault(dt)) return;\n    const left = soldiers")
+rep("    setObjective(`Hold the crossroads until dawn: ${","    if (flagHold(dt, left)) { if (phase !== 'foot') return; } else setObjective(`Hold the crossroads until dawn: ${")
+rep("    if ((foot.wave >= waves.length && attackers.length === 0) || foot.stageT >= GC.holdTime) endGround(true);","    if (((foot.wave >= waves.length && attackers.length === 0) || foot.stageT >= GC.holdTime) && !flagBlocksWin()) endGround(true);")
+rep("body.foot #msg{top:30%}","""body.foot #msg{top:30%}
+#flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
+#flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}""")
 rep("  menNearMiss(o, T1, endT);\n","  menNearMiss(o, T1, endT); gbNear(o, T1, endT);\n")
 rep("  s.alive = false; s.deadT = 0; s.crouch = false; s.moving = 0;\n","  s.alive = false; s.deadT = 0; s.crouch = false; s.moving = 0; if (s.de) gbHeat(s.pos.x, s.pos.z, 9, 1);\n")
 rep("for (const h of houses) gridRect(h.x, h.z, h.hw, h.hd, 1);","for (const h of houses) { const k = h.walk === undefined ? 0 : 0.1; gridRect(h.x, h.z, h.hw - k, h.hd - k, 1); }")
 rep("const LANE_PATROLS = [[[-206, -148],","const LANE_PATROLS = [[[-211.5, -152.5],") # (the old point was inside an earth bank, so those two never walked)
-rep("function updateFires(dt) {\n","function updateFires(dt) {\n  vdTick(dt); vwTick();\n")
+rep("function updateFires(dt) {\n","function updateFires(dt) {\n  vdTick(dt); vwTick(); flagTick(dt);\n")
 rep("(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1)) { endT","(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || vdRubbleStops(o.x + T1.x * t, y, o.z + T1.z * t) || vwStops(o.x + T1.x * t, y, o.z + T1.z * t)) { endT")
 rep("        const dest = from === 'east' ? V(","        const dest = vdHide(from, k) || (from === 'east' ? V(")
 rep("V(VX + rand(-4, 4), 0, VZ - 28 - rand(0, 16));","V(VX + rand(-4, 4), 0, VZ - 28 - rand(0, 16)));")
