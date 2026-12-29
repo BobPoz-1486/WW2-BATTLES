@@ -60,6 +60,8 @@ body.touch.foot #ammo b{font-size:22px}
 #fbUse.show{display:block}
 body.foot #hint{bottom:auto;top:calc(130px + env(safe-area-inset-top))}
 body.foot #msg{top:30%}
+#flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
+#flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}
 @media(max-width:600px){#hint{bottom:auto;top:calc(86px + env(safe-area-inset-top));font-size:13px;padding:0 12px}}
 .screen{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,8,12,.55);padding:16px;z-index:5}
 .card{background:var(--olive);border:2px solid var(--line);border-radius:10px;max-width:660px;width:100%;max-height:92vh;overflow:auto;padding:clamp(18px,4vw,32px);box-shadow:0 20px 60px #000a;touch-action:pan-y}
@@ -159,7 +161,7 @@ body.film #hud,body.film #hurt{visibility:hidden}
     <p class="date">10–11 June 1944 · Normandy, France</p>
     <p>Four days after D-Day, the town of Carentan still stands between the American troops from Utah Beach and those from Omaha. The only way in from the north is a single raised road across flooded marshes, with four bridges, and German machine guns at the far end.</p>
     <p>You are a paratrooper of the 101st Airborne. <b>Part 1:</b> cross the causeway at night. On the road you're fast but exposed; down in the <b>ditches</b> beside it you're slower but much safer. Watch out for <b>flares</b>: when one lights the sky, get off the road. At the fourth bridge, squeeze through the gap in the steel gate. At dawn, <b>fix your bayonet</b> and charge the hedgerow and the farm behind the smoke.</p>
-    <p><b>Part 2:</b> 12 June, inside Carentan. A machine gun covers the main street, so go through the <b>houses and back lanes</b> to reach it from the side. Then a <b>sniper</b> opens up from the church tower: when you see his scope <b>glint</b>, get behind a wall. Finally, clear the town hall.</p>
+    <p><b>Part 2:</b> 12 June, inside Carentan. A machine gun covers the main street, so go through the <b>houses and back lanes</b> to reach it from the side. Then a <b>sniper</b> opens up from the church tower: when you see his scope <b>glint</b>, get behind a wall. Raise your <b>flag</b> in the square, hold it when the Germans strike back, and clear the town hall.</p>
     <p><b>Part 3:</b> 13 June. The Germans counterattack with infantry and <b>assault guns</b>. Hold your hedgerow: crouch behind the bank for cover, stand up to shoot over it. When the bazooka team is hit, <b>grab their bazooka</b> and hit the assault guns in the <b>side or back</b>. Hold on until the tanks come.</p>
     <div class="keys">
       <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
@@ -988,6 +990,20 @@ const CONFIG = {
     sniperDamage: 55,
     shellsPerSecond: 0.07,   // mortar shells landing in the streets
     scoring: { mg: 1500, sniper: 1500, hall: 2500 },
+    flag: {                  // the flag in the square, between the sniper and the town hall (town.flag)
+      on: true,              // false = the old way: from the sniper straight to the town hall
+      radius: 10,            // metres: how close to the pole you must be
+      take: 12,              // seconds to take it on your own
+      mateHelp: 0.25,        // each squad mate near the flag speeds it up by this much (0.25 = 25%)
+      warning: 8,            // seconds between taking it and their attack
+      seconds: 120,          // they give up after this long, if the flag is yours
+      allyHelp: 0.25,        // how much your squad's shooting helps during the attack (1 = as much as in the street)
+      scoring: { take: 500, hold: 1500 },
+      // men: how many attack · lose: seconds one or two Germans need to bring your flag down · wait: seconds an attacker shoots from cover before his first run · rush: how many run at once
+      easy:   { men: 6,  lose: 40, wait: 16, rush: 1 },
+      normal: { men: 8,  lose: 28, wait: 10, rush: 2 },
+      hard:   { men: 11, lose: 20, wait: 6,  rush: 3 },
+    },
     dress: {                 // the town, furnished (town.dress)
       on: true,              // false = bare rooms, no shops, an empty square
       rooms: true,           // furniture, wallpaper and windows in the houses you can enter
@@ -1392,6 +1408,7 @@ function addGroundFire(x, y, z, size, light) {
   if (light) { light.position.set(x, y + 6, z); light.intensity = 2.2; }
 }
 function updateFires(dt) {
+  flagTick(dt);
   for (const f of groundFires) {
     f.t -= dt;
     if (f.t <= 0) {
@@ -2639,7 +2656,7 @@ function soldierShot(s, t, mg) {
     const chance = DIFF.hit * (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * coverFactor(s.pos); // the embankment and the smoke give cover
     if (Math.random() < chance) { hit = true; hitPlayerFoot(GC.enemyDamage * (mg ? 0.7 : 1), s.pos); }
     else if (d < 90 && Math.random() < 0.55) sndCrack();
-  } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * (mapMode === 'gulch' ? CG.allyHelp : 1) * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
+  } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * (mapMode === 'gulch' ? CG.allyHelp : foot.stage === 'sqhold' ? FC.allyHelp : 1) * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
   else if (t !== 'P' && s.de && Math.random() < (t.name ? (mapMode === 'gulch' ? 0 : 0.04) : 0.12) * clamp(1.2 - d / 80, 0.25, 1) * (smokeT > 0 ? 0.4 : 1)) killSoldier(t, false); // your squad can be hit too
   if (mg && Math.random() < 0.5) { // machine-gun tracers
     const aim = T4.set(tp.x, hit ? 1.2 : rand(0.3, 2.2), tp.z).add(T3.set(rand(-1, 1), 0, rand(-1, 1)).multiplyScalar(hit ? 0 : 2)).sub(m).normalize();
@@ -2911,6 +2928,57 @@ function gbSpot(s, flank) { // the best free square behind something low, near e
   }
   if (best === null) return null; const route = []; for (let c = best; from[c] !== c; c = from[c]) route.unshift({ x: X(c), z: Z(c) }); return { to: V(X(best), 0, Z(best)), route };
 }
+/* ---------- A flag to take and hold (from D-Day's village_flag.js). Their flag is the plain black, white and red one. ---------- */
+const FC = CONFIG.town.flag, FL = { k: 0, ours: false, x: 8.5, z: -188.5, G: null, cloth: [], name: 'SQUARE', who: 'Sgt. Hollis', near: 0, block: false, falling: false, said: {}, over: 0, t: 0 }; // k: 0 = German flag at the top, 1 = yours
+const flLevel = () => [FC.easy, FC.normal, FC.hard][DIFF.n] || FC.normal;
+function flagCloth(kind) { // painted flags
+  const c = document.createElement('canvas'); c.width = 190; c.height = 100; const g = c.getContext('2d');
+  if (kind === 'de') { ['#17171a', '#d8d3c6', '#a3231f'].forEach((q, i) => { g.fillStyle = q; g.fillRect(0, i * 33.4, 190, 34); }); } else {
+    for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#e6e0d2' : '#a82a30'; g.fillRect(0, i * 100 / 13, 190, 100 / 13 + 1); }
+    g.fillStyle = '#26335c'; g.fillRect(0, 0, 76, 54); g.fillStyle = '#eee9dc'; for (let r = 0; r < 6; r++) for (let q = 0; q < 8; q++) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, s = k % 2 ? 1.2 : 3; g.lineTo(5.5 + q * 9.3 + Math.cos(a) * s, 5 + r * 8.8 + Math.sin(a) * s); } g.fill(); } } // (48 stars, as it was in 1944)
+  return new THREE.CanvasTexture(c);
+}
+function flagBuild(home) {
+  FL.cloth = []; const G = FL.G = new THREE.Group(); G.position.set(FL.x, groundY(FL.x, FL.z), FL.z); home.add(G);
+  const post = new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.05, 0.08, 8.6, 8), 0, 4.3, 0), '#8d8a80'], [tf(new THREE.SphereGeometry(0.12, 8, 6), 0, 8.65, 0), '#a08a4a'], [tf(new THREE.CylinderGeometry(0.75, 0.85, 0.35, 8), 0, 0.17, 0), '#7f7869'], [tf(new THREE.CylinderGeometry(0.45, 0.52, 0.4, 8), 0, 0.5, 0), '#8d8675']]), new THREE.MeshLambertMaterial({ vertexColors: true })); post.userData.painted = true; G.add(post);
+  for (const kind of ['de', 'us']) { const map = flagCloth(kind), m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.35, 10, 3).translate(1.3, 0, 0), new THREE.MeshLambertMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.16, side: THREE.DoubleSide })); m.userData.painted = true; m.frustumCulled = false; m.rotation.y = 0.5; m.userData.rest = m.geometry.attributes.position.array.slice(); G.add(m); FL.cloth.push(m); }
+}
+function flagUse() { if (!FL.G) flagBuild(townGroup); }
+const flOnMap = () => FC.on && mapMode === 'town';
+function flSay(key, text, wait = 25) { if (mt - (FL.said[key] ?? -99) < wait) return; FL.said[key] = mt; callout(text, true, FL.who); }
+function flCount(dt) { // who is near the pole, and which way the flag moves
+  const R = FC.radius, me = Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z) < R && !player.dead; let de = 0, us = 0;
+  for (const s of soldiers) if (s.alive && s.role !== 'leave' && Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < R) { if (s.de) de++; else if (s.found) us++; }
+  const L = flLevel(), was = FL.k; FL.near = de; FL.me = me; FL.block = me && de > 0;
+  if (me && !de) FL.k += dt / FC.take * (1 + Math.min(4, us) * FC.mateHelp); else if (!me && de) FL.k -= dt / L.lose * Math.min(1.6, 0.7 + de * 0.3) * (us ? 0.75 : 1); else if (!me && !de) FL.k += (FL.ours ? 1 : -1) * dt / 40; // (left alone, it drifts back to whoever holds it)
+  FL.k = clamp(FL.k, 0, 1); FL.falling = FL.k < was;
+}
+function flagMove(s, dt) { // true while he is running: away from the village, or in short rushes toward the flag
+  if (!flOnMap()) return false;
+  if (s.role === 'leave') { s.crouch = false; moveSoldier(s, s.dest.x, s.dest.z, 4.2, dt, true); if ((s.fleeT -= dt) < 0 || s.pos.distanceTo(s.dest) < 4 || (Math.hypot(player.pos.x - s.pos.x, player.pos.z - s.pos.z) > 70 && !inView(s.pos))) s.left = true; return true; }
+  if (s.role !== 'attack' || foot.stage !== 'sqhold') return false; if (s.legs && flLegs(s, dt)) return true; const L = flLevel();
+  if (s.rushT === undefined) { s.rushT = -rand(0.8, 1.2) * L.wait; s.goal = null; }
+  if (s.rushT < 0) { if ((s.rushT += dt) < 0) return false; s.rushT = -0.5; // time for the next rush?
+    if (Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < (s.seen ? FC.radius - 1.5 : 3) || soldiers.filter(o => o.alive && o.rushT > 0).length >= L.rush) return false;
+    for (let k = 0; k < 12 && !s.goal; k++) { const a = Math.atan2(s.pos.x - FL.x, s.pos.z - FL.z) + rand(-1, 1), r = rand(3.5, FC.radius - 3), x = FL.x + Math.sin(a) * r, z = FL.z + Math.cos(a) * r; if (!blocked(x, z, 0.5)) s.goal = V(x, 0, z); }
+    if (!s.goal) return false; s.rushT = rand(4, 6); s.stuckT = 0; s.path = null; s.dest = s.goal; }
+  s.crouch = false; moveSoldier(s, s.goal.x, s.goal.z, 3.8, dt, true); s.rushT -= dt; if (s.pos.distanceTo(s.goal) < 0.8) s.rushT = 0;
+  if (s.rushT <= 0) { s.rushT = -rand(2.5, 4.5); s.goal = null; s.path = null; s.fireT = Math.max(s.fireT, rand(0.7, 1.3)); } return true;
+}
+let flBar = null;
+function flagTick(dt) { // the cloth, and the bar at the top of the screen
+  if (!FC.on) return; for (let i = soldiers.length - 1; i >= 0; i--) if (soldiers[i].left) { scene.remove(soldiers[i].g); soldiers.splice(i, 1); } // (men who got away)
+  const show = flOnMap() && phase === 'foot' && (foot.stage === 'square' || foot.stage === 'sqhold');
+  if (!flBar) { flBar = document.createElement('div'); flBar.id = 'flagbar'; flBar.innerHTML = '<b></b><div><i></i></div>'; $('hud').append(flBar); }
+  flBar.style.display = show ? 'block' : 'none'; if (show) { const w = Math.round(FL.k * 100) + '%', t = FL.block ? 'GERMANS AT THE FLAG' : FL.falling && FL.k > 0 ? 'LOSING THE FLAG' : FL.me && FL.k < 1 ? 'RAISING YOUR FLAG' : FL.ours ? FL.name + ': YOURS' : FL.name + ': GERMAN', i = flBar.querySelector('i'), b = flBar.querySelector('b'); if (i.style.width !== w) i.style.width = w; if (b.textContent !== t) b.textContent = t; flBar.className = FL.block || (FL.falling && FL.ours) ? 'bad' : ''; }
+  if (!FL.G || !flOnMap() || Math.hypot(camera.position.x - FL.x, camera.position.z - FL.z) > 160) return; FL.t += dt; const up = Math.abs(FL.k * 2 - 1);
+  FL.cloth.forEach((m, n) => { m.visible = n ? FL.k >= 0.5 : FL.k < 0.5; if (!m.visible) return; m.position.y = 1.7 + 6.05 * up; const p = m.geometry.attributes.position, r = m.userData.rest;
+    for (let i = 0; i < p.count; i++) { const x = r[i * 3], q = x / 2.5; p.setZ(i, Math.sin(x * 2.6 - FL.t * 5) * 0.2 * q + Math.sin(x * 5.1 - FL.t * 8 + r[i * 3 + 1]) * 0.05 * q); p.setY(i, r[i * 3 + 1] - q * q * 0.28); } p.needsUpdate = true; m.geometry.computeVertexNormals(); });
+}
+function flLegs(s, dt) { // out of the alley and up to his first cover, without stopping to shoot in the open
+  if (!s.legs || !s.legs.length || (s.legT -= dt) < 0) { s.legs = null; return false; }
+  const p = s.legs[0]; s.crouch = false; moveSoldier(s, p.x, p.z, 4, dt, true); if (s.pos.distanceTo(p) < 1) { s.legs.shift(); s.path = null; if (!s.legs.length) { s.rushT = -rand(0.3, 0.7) * flLevel().wait; s.goal = null; s.fireT = rand(0.6, 1.4); } } return true;
+}
 function gbTick(dt) { // twice a second: does anybody want to move?
   if (!GB.on || phase !== 'foot') return; if ((gbT -= dt) > 0) return; gbT = 0.5;
   const L = gbLevel(); if (mapMode === 'gulch') return gbRush(L); let moving = soldiers.filter(s => s.alive && s.gbTo).length;
@@ -2971,7 +3039,7 @@ function updateSoldiers(dt) {
             if (Math.hypot(w.x - s.pos.x, w.z - s.pos.z) < 0.7 || s.stuckT > 2) { s.wi++; s.stuckT = 0; s.waitT = s.wi >= s.wps.length ? 999 : rand(3, 7); }
           }
         }
-      } else if (gbMove(s, dt)) { // running to better cover, or firing blind
+      } else if (gbMove(s, dt) || flagMove(s, dt)) { // running to better cover or for the flag, or firing blind
       } else if (s.target && s.seen) { // fighting
         const tp = tpos(s.target); faceTo(s, tp.x, tp.z);
         s.crouch = !s.elev; // (men at upstairs windows stay standing)
@@ -3411,7 +3479,7 @@ function startPart(cp = 'causeway') {
   groundFires.length = 0; fireLights.forEach(l => l.intensity = 0);
   flare.t = 0; flareCool = 7; germanLineT = 0; impacts.length = 0; incoming.length = 0; smokeShells.length = 0; smokeT = 0; shellT = 4;
   mt = 0; shake = 0; hurt = 0; screenFlash = 0; flashScore = 0;
-  const town = cp === 'street' || cp === 'sniper', gulch = GULCH_CPS.includes(cp);
+  const town = TOWN_CPS.includes(cp), gulch = GULCH_CPS.includes(cp);
   setMap(town ? 'town' : gulch ? 'gulch' : 'causeway');
   foot.part = town ? 'town' : gulch ? 'gulch' : 'causeway';
   const s0 = cp === 'causeway' || cp === 'street' || cp === 'line' ? null : saved[cp];
@@ -3572,7 +3640,7 @@ const HISTORY = {
   town: 'In the early hours of 12 June 1944, after a night of American artillery fire, men of the 101st Airborne pushed into Carentan from two sides. Most of the German garrison had slipped away during the night, but rear guards fought on from houses and street corners. By that morning the town was in American hands, finally joining up the Utah and Omaha beachheads. The streets and soldiers in this part are made up, but fights like it, house by house and against snipers in church towers, happened all over Normandy that summer.',
   gulch: 'On 13 June 1944, the day after Carentan fell, German paratroopers and the newly arrived 17th SS Panzergrenadier Division, backed by assault guns, counterattacked south-west of the town. The worn-out paratroopers of the 101st Airborne, short of weapons that could stop armor, were pushed back and their line came close to breaking. That afternoon, tanks and infantry of the US 2nd Armored Division arrived and drove the Germans back. The paratroopers called the place "Bloody Gulch". The hedgerow and the men in this part are made up, but the fight follows what happened there.',
 };
-const RETRY = { causeway: 'Try again from the start', gate: 'Try again at the third bridge', dawn: 'Try again at dawn', street: 'Try again from the edge of town', sniper: 'Try again at the square', line: 'Try again from the start', tank: 'Try again when the assault gun comes', wave3: 'Try again at the last attack' };
+const RETRY = { causeway: 'Try again from the start', gate: 'Try again at the third bridge', dawn: 'Try again at dawn', street: 'Try again from the edge of town', sniper: 'Try again at the square', square: 'Try again at the flag', hall: 'Try again at the town hall', line: 'Try again from the start', tank: 'Try again when the assault gun comes', wave3: 'Try again at the last attack' };
 function endPart(success) {
   phase = 'end'; document.exitPointerLock?.();
   hideFootUI(); camera.fov = 70; camera.updateProjectionMatrix();
@@ -3583,7 +3651,7 @@ function endPart(success) {
   $('endTitle').textContent = success ? (gulch ? 'The line held' : town ? 'Carentan is ours' : 'The farm is taken') : 'Killed in action';
   $('endText').textContent = success
     ? gulch ? 'The tanks of the 2nd Armored Division rolled in just in time. The Germans are falling back, and Carentan stays in American hands.' : (town ? 'The last Germans in the town are dead or gone. Carentan is in American hands.' : 'The Germans are driven out of the hedgerow and the farm. The way into Carentan is open.')
-    : gulch ? (st === 'line' || st === 'lull1' ? 'You fell holding the hedgerow.' : 'You fell fighting the German armor.') : town ? (st === 'street' ? 'You were cut down in the main street.' : st === 'sniper' ? 'The sniper in the church tower got you.' : 'You fell in the last fight for the town hall.')
+    : gulch ? (st === 'line' || st === 'lull1' ? 'You fell holding the hedgerow.' : 'You fell fighting the German armor.') : town ? (st === 'street' ? 'You were cut down in the main street.' : st === 'sniper' ? 'The sniper in the church tower got you.' : st === 'square' || st === 'sqhold' ? 'You fell fighting for the flag in the square.' : 'You fell in the last fight for the town hall.')
     : st === 'causeway' ? 'You fell on the causeway, one of many on "Purple Heart Lane".' : st === 'gate' ? 'You were cut down at the gate on bridge four.' : 'You fell in the charge across the field.';
   const rows = [[score.toLocaleString(), 'Score'], [success ? Math.round(player.hp) + '%' : '—', 'Health left'], [foot.kills, 'Germans hit'], [foot.bayonetKills, 'With the bayonet']];
   rows.push(gulch ? [foot.stugs + ' of 3', 'Assault guns destroyed'] : town ? [foot.shots ? Math.round(foot.hits / foot.shots * 100) + '%' : '—', 'Shots on target'] : [foot.bridges + ' of 4', 'Bridges crossed']);
@@ -3648,7 +3716,7 @@ function updateMenuView(dt) {
    (Same directions as Part 1: north is -z. The main street runs along x = 0 into the square.)
    ===================================================================== */
 const CT = CONFIG.town;
-const TOWN_CPS = ['street', 'sniper'];
+const TOWN_CPS = ['street', 'sniper', 'square', 'hall'];
 const TOWN_GRID = { x0: -60, z0: -262, cs: 1, nx: 120, nz: 302, a: null }; // 1 m squares: rooms and doorways need the detail
 const townGroup = new THREE.Group(); townGroup.visible = false; scene.add(townGroup);
 townGroup.add(new THREE.AmbientLight('#b8b4aa', 0.45)); // soft daylight, so rooms aren't pitch black
@@ -4002,6 +4070,7 @@ function buildTown() {
   stone.push(tf(new THREE.CylinderGeometry(2.2, 2.4, 1, 12), 12, 0.5, -180), tf(new THREE.CylinderGeometry(0.4, 0.5, 2.4, 8), 12, 1.2, -180)); cellsRect(10, 14, -182, -178, 1);
   if (!TD.on || !TD.cover) wood.push(tf(new THREE.BoxGeometry(3, 1, 2), -12.5, 1, -195), tf(new THREE.CylinderGeometry(0.6, 0.6, 0.15, 10).rotateZ(Math.PI / 2), -12.5, 0.6, -193.9)); cellsRect(-14, -11, -196, -194, 1);
   truck.push(tf(new THREE.BoxGeometry(2.4, 2.2, 6), 19.5, 1.1, -167, 0, 0.2, 0)); cellsRect(18, 21, -170, -164, 1);
+  if (FC.on) cellsRect(8, 9, -189, -188, 2); // the flagpole
   // the machine-gun nest in the street
   const bags = [];
   for (let k = 0; k <= 8; k++) {
@@ -4084,7 +4153,7 @@ function townBurst(mg) { // the street gun: fires at you if it can see you, othe
 /* ---------- Starting Part 2 ---------- */
 function startTown(cp) {
   applyDawn(0.9); scene.fog.density = 0.0045 * CT.street.haze; // (dust in the air over the shelled town)
-  clockAdd = 24 * 60 + 7 * 60 - CONFIG.clockStart + (cp === 'sniper' ? 25 : 0); // 7:00 AM on 12 June
+  clockAdd = 24 * 60 + 7 * 60 - CONFIG.clockStart + ({ sniper: 25, square: 32, hall: 40 }[cp] || 0); // 7:00 AM on 12 June
   foot.bayonet = true; bayonetMesh.visible = true; fitBayonet(); // still fixed from the charge
   const mg = townMGs[0]; mg.burst = 0; mg.t = 2; mg.crew = null;
   if (cp === 'street') {
@@ -4102,15 +4171,17 @@ function startTown(cp) {
     $('hint').textContent = '';
   }
   WINDOW_MEN.forEach(([x, z], k) => {
-    if (cp === 'sniper' && k < 5) return;
+    if (cp !== 'street' && k < 5) return;
     const s = addSoldier(true, 'defend', x, z, { yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2 }); s.elev = 3.3;
     if (k === 5) s.final = true;
   });
   for (const [x, z] of [[-20, -166], [-30, -167], [-25, -180], [24, -200], [-6, -207]]) { const s = addSoldier(true, 'defend', x, z, { yaw: 0 }); s.final = true; } // the town hall and the square
+  sqReset(cp); if (cp === 'square' || cp === 'hall') { if (cp === 'hall') { player.pos.set(11.5, 0, -186); soldiers.filter(s => !s.de && s.found).forEach((s, k) => s.pos.set(SQ_POSTS[k % 5][0], 0, SQ_POSTS[k % 5][1])); for (const s of soldiers.filter(s => s.de && s.alive && !s.elev && s.pos.x > -10)) { scene.remove(s.g); soldiers.splice(soldiers.indexOf(s), 1); } } townFires(); if (cp === 'hall') enterHall(true); else enterSquare(true); return; }
   const sn = addSoldier(true, 'sniper', TOWER.x + 0.4, TOWER.z + 4.4, { yaw: 0 }); sn.elev = 14.8; sn.fireT = 2;
-  addGroundFire(12, 8, -78, 3, null); addGroundFire(-30, 7.5, -110, 2.5, null); // burning houses (no extra light in daylight)
+  townFires();
   if (cp === 'sniper') enterSniperStage(true);
 }
+function townFires() { addGroundFire(12, 8, -78, 3, null); addGroundFire(-30, 7.5, -110, 2.5, null); } // burning houses (no extra light in daylight)
 function enterSniperStage(fromCheckpoint) {
   foot.stage = 'sniper'; foot.stageT = 0; foot.checkpoint = 'sniper'; $('hint').textContent = '';
   if (!fromCheckpoint) saved.sniper = snapshot();
@@ -4140,6 +4211,71 @@ function updateSniper(s, dt) {
   }
 }
 
+
+/* =====================================================================
+   THE FLAG IN THE TOWN SQUARE (Part 2): when the sniper is dead you take the flagpole in the square and hold it against one attack that comes
+   from two sides, then you clear the town hall. You can't lose the part here: if they pull your flag down, you take it back.
+   The rules of the flag itself are D-Day's (village_flag.js). Settings: CONFIG.town.flag (`on: false` = straight to the town hall)
+   ===================================================================== */
+const SQ_NORTH = [[-10.5, -240], [-9.2, -232], [-11, -236], [-9.3, -243], [9, -243], [10.8, -236], [9.2, -231], [10.6, -241]]; // where attackers wait out of sight: the two alleys beside the church
+const SQ_SOUTH = [[-3.5, -128], [3.5, -124], [0, -132], [-1.5, -120], [4.5, -134], [-4.5, -136]];                             // ...and the main street you came up
+const SQ_COVER = { north: [[5.5, -203.5], [9.5, -199.5], [18, -194.5], [25.5, -194.5], [-1, -194], [12, -199.5], [27.5, -200], [-1, -199]], south: [[8.5, -162], [19.5, -162], [4, -166], [13, -160], [6, -170], [15, -164]] }; // the first place they shoot from
+const SQ_POSTS = [[11, -193], [5, -194], [14.5, -188], [6.5, -183], [17, -185]]; // where your squad holds
+const sq = { group: 0, men: 0, late: 0, slot: 0 };
+const sqLevel = () => flLevel(), sqMen = () => soldiers.filter(s => s.de && s.alive && s.role === 'attack');
+function sqReset(cp) { // at every start of Part 2
+  if (!FC.on) return; flagUse(); FL.ours = cp === 'hall'; FL.k = FL.ours ? 1 : 0; FL.said = {}; FL.near = 0; FL.block = FL.falling = FL.me = false; Object.assign(sq, { group: 0, men: 0, late: 0, slot: 0 });
+}
+function sqSupply() { foot.spare = Math.max(foot.spare, 48); foot.nades = Math.max(foot.nades, 2); player.hp = Math.max(player.hp, 60); } // a breather between two fights
+function enterSquare(fromCheckpoint) { // the sniper is dead: on to the flag
+  foot.stage = 'square'; foot.stageT = 0; foot.checkpoint = 'square'; $('hint').textContent = ''; sqSupply(); if (!fromCheckpoint) saved.square = snapshot();
+  mark.on = true; mark.p.set(FL.x, 3, FL.z); mark.label = 'Flag'; callout("There's their flag, in the middle of the square. Let's get it down!", true, 'Sgt. Hollis');
+}
+function enterHall(fromCheckpoint) { // the attack is broken, or the flag is switched off
+  foot.stage = 'hall'; foot.stageT = 0; if (FC.on) { foot.checkpoint = 'hall'; sqSupply(); if (!fromCheckpoint) saved.hall = snapshot(); }
+  callout("The last of them are holed up in the town hall. Clear it out!", true, 'Sgt. Hollis'); mark.on = true; mark.p.copy(HALL_DOOR); mark.label = 'Town hall';
+}
+function sqGroup(n, side) { // n men start out from places you can't see; false = nowhere to hide just now
+  const P = player.pos, all = side === 'north' ? SQ_NORTH : SQ_SOUTH, hid = all.filter(([x, z]) => !los(x, z, P.x, P.z) && Math.hypot(x - P.x, z - P.z) > 25);
+  if (!hid.length && sq.late < 8) return false; sq.late = 0; const from = hid.length ? hid : all.slice().sort((a, b) => Math.hypot(b[0] - P.x, b[1] - P.z) - Math.hypot(a[0] - P.x, a[1] - P.z)).slice(0, 2);
+  for (let k = 0; k < n; k++) {
+    const [x0, z0] = from[k % from.length], x = x0 + (k >= from.length ? 1 : 0), z = z0 + (k >= from.length ? 1.2 : 0), c = SQ_COVER[side][sq.slot++ % SQ_COVER[side].length], s = addSoldier(true, 'attack', x, z, { yaw: side === 'north' ? 0 : Math.PI });
+    let to = V(c[0], 0, c[1]); for (let r = 0; r < 12 && blocked(to.x, to.z, 0.4); r++) to = V(c[0] + rand(-2, 2), 0, c[1] + rand(-2, 2));
+    s.alerted = true; s.dest = to; s.legs = [side === 'north' ? V(x < 0 ? -10 : 10, 0, -223.5) : V(rand(8, 10), 0, -151.5), to]; s.legT = 22; sq.men++;
+  }
+  return true;
+}
+function sqBreak() { for (const s of sqMen()) { s.role = 'leave'; s.legs = null; s.gbTo = null; s.path = null; s.stuckT = 0; s.fleeT = 25; s.dest = s.pos.z < FL.z ? V(s.pos.x < 0 ? -10 : 10, 0, -240) : V(0, 0, -122); } } // they give up and run
+function updateSquare(dt) { // stages 'square' (take it) and 'sqhold' (hold it)
+  flCount(dt); const d = Math.round(Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z)), t = foot.stageT, block = `Clear the square: ${FL.near} German${FL.near === 1 ? '' : 's'} near the flag`;
+  mark.on = d > 14; mark.p.set(FL.x, 3, FL.z); mark.label = 'Flag';
+  if (foot.stage === 'square') {
+    setObjective(FL.block ? block : FL.me ? 'Stay by the flag while it goes up' : `Take the flag in the square (${d} m)`);
+    if (FL.block) flSay('block', "Can't raise it yet! There's still Krauts by the flag!"); else if (FL.me && FL.k > 0.02) flSay('raise', 'Get their rag down! Cover the pole!', 60);
+    if (FL.k >= 1) {
+      FL.ours = true; foot.stage = 'sqhold'; foot.stageT = 0; foot.score += FC.scoring.take; msg('The square is yours!', 2.5);
+      soldiers.filter(s => !s.de && s.alive && s.role === 'follow').forEach((s, k) => { const p = SQ_POSTS[k % SQ_POSTS.length]; s.role = 'hold'; s.back = true; s.home.set(p[0], 0, p[1]); });
+      callout("They'll want that back. Get behind something and watch the church!", true, 'Sgt. Hollis');
+    }
+    return;
+  }
+  const was = FL.ours, L = sqLevel(); if (FL.k >= 1) FL.ours = true; else if (FL.k <= 0) FL.ours = false;
+  if (was && !FL.ours) { msg('They have taken the flag!', 3); callout("They've got the flag! Win it back!", true, 'Sgt. Hollis'); } else if (!was && FL.ours) msg('The flag is ours again!', 3);
+  else if (FL.falling && FL.ours && FL.k < 0.85) flSay('falling', "They're at the flag! Get back to the pole!", 14);
+  const n1 = Math.ceil(L.men / 3), n2 = Math.ceil((L.men - n1) / 2), sizes = [n1, n2, L.men - n1 - n2], at = [FC.warning, FC.warning + 24, FC.warning + 48];
+  if (sq.group < 3 && t > at[sq.group]) { // three small groups: the church, the main street, the church again
+    if (sqGroup(sizes[sq.group], sq.group === 1 ? 'south' : 'north')) { sq.group++; if (sq.group === 1) { germanShout('Angriff! Vorwärts!'); callout('Here they come, both sides of the church!', true, 'Cpl. Duarte'); } else callout(sq.group === 2 ? 'Behind us! They are coming up the main street!' : 'More of them by the church!', true, sq.group === 2 ? 'Sgt. Hollis' : 'Cpl. Duarte'); }
+    else sq.late += dt;
+  }
+  const left = Math.max(0, Math.ceil(FC.seconds - t)), alive = sqMen().length;
+  if (FL.ours && !FL.near && sq.group === 3 && (!left || (t > at[2] + 12 && alive <= (L.men > 6 ? 2 : 1)))) {
+    sqBreak(); FL.k = 1; foot.score += FC.scoring.hold; msg('The square is held!', 3); germanShout('Zurück! Alles zurück!');
+    for (const s of soldiers) if (s.back && s.alive) s.role = 'follow';
+    enterHall(false); return;
+  }
+  setObjective(FL.block ? block : !FL.ours ? `Win back the flag (${d} m)` : FL.falling ? `Get back to the flag (${d} m)!` : left ? `Hold the square: ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Clear the last of them out of the square');
+}
+
 /* ---------- The stages of Part 2 ---------- */
 function updateTownStage(dt) {
   const st = foot.stage, S = CT.scoring;
@@ -4160,10 +4296,10 @@ function updateTownStage(dt) {
     const sn = soldiers.find(s => s.role === 'sniper');
     if (!sn || !sn.alive) {
       foot.score += S.sniper; sniperGlint.material.opacity = 0; msg('Sniper down!', 2.5);
-      callout("The last of them are holed up in the town hall. Clear it out!", true, 'Sgt. Hollis');
-      foot.stage = 'hall'; foot.stageT = 0;
-      mark.on = true; mark.p.copy(HALL_DOOR); mark.label = 'Town hall';
+      if (FC.on) enterSquare(false); else enterHall(false);
     }
+  } else if (st === 'square' || st === 'sqhold') {
+    updateSquare(dt);
   } else if (st === 'hall') {
     const left = soldiers.filter(s => s.de && s.alive && s.final).length;
     setObjective(`Clear the town hall and the square: ${left} German${left === 1 ? '' : 's'} left`);
