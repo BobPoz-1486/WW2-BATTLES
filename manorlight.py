@@ -1,4 +1,4 @@
-# step after eight.py: real sun, sky and shadows for Brécourt Manor. Changes the finished dday.html in the folder above/beside it.
+# step after eight.py: real sun, sky and shadows, wind and dirt, walking, and how soldiers move, for Brécourt Manor. Changes the finished dday.html in the folder above/beside it.
 #   python3 manorlight.py [dday.html]     (stops if the page already has the light, or if an earlier step changed the text it looks for)
 import os,sys
 H=os.path.dirname(os.path.abspath(__file__));F=sys.argv[1] if len(sys.argv)>1 else os.path.join(H,'dday.html')
@@ -39,9 +39,15 @@ rep("    ground: {                // the shape of the land (metres). Set hills, 
       headMove: 1.0,         // how much your head moves with your steps (0 = not at all; also off with the device's Reduce Motion)
       gunMove: 1.0,          // how much the gun swings and trails behind (0 = not at all)
     },
+    men: {                   // how the soldiers move at Brécourt Manor (manor.men). Looks only: aim, speed and hits stay the same
+      on: true,              // false = the old stiff soldiers
+      falls: true,           // several ways of falling (false = always the same one)
+      duck: true,            // Germans flinch when your bullet passes close by
+      walkersNear: 60,       // metres: walking men closer than this are drawn moving (standing men use polish.farSoldier)
+    },
     ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground
 """)
-rep("function buildManor() {\n","\n".join(open(os.path.join(H,f),encoding='utf-8').read() for f in ('manor_nature.js','manor_walk.js'))+"\n"+open(os.path.join(H,'manor_light.js'),encoding='utf-8').read()+"\nfunction buildManor() {\n")
+rep("function buildManor() {\n","\n".join(open(os.path.join(H,f),encoding='utf-8').read() for f in ('manor_nature.js','manor_walk.js','manor_moves.js','manor_men.js'))+"\n"+open(os.path.join(H,'manor_light.js'),encoding='utf-8').read()+"\nfunction buildManor() {\n")
 rep("  mgMat.onBeforeCompile = sh => {\n","  mgMat.onBeforeCompile = sh => {\n    if (ML.on) mlPatch(sh, true);\n")
 rep("mat: new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }) });","mat: Object.assign(new THREE.MeshLambertMaterial({ map: m.map || null, vertexColors: true, alphaTest: m.alphaTest || 0 }), { userData: { piece: k } }) });") # each piece knows what it is, so leaves can sway
 rep("  G.add(new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));\n  const treeMesh","  G.add(NT.live ? ntBuildings(mergeColored(parts)) : new THREE.Mesh(liftGeo(mergeColored(parts)), tColorMat));\n  const treeMesh")
@@ -56,4 +62,14 @@ rep("#vignette{position:fixed;","body.sunlit #vignette{opacity:.22}body.sunlit #
 rep("  const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;\n","  let vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed; if (walkOn()) [vx, vz] = walkEase(vx, vz, dt);\n")
 rep("  if (foot.speedNow > 0.4) { // head bob and footsteps\n","  if (walkOn()) walkSteps(dt, ox, oz); else if (foot.speedNow > 0.4) { // head bob and footsteps\n")
 rep("foot.yaw + rand(-1, 1) * shake * 0.006, 0);\n  foot.hitDirs","foot.yaw + rand(-1, 1) * shake * 0.006, 0); if (walkOn()) walkCamera(dt);\n  foot.hitDirs")
+# soldiers: real human moves (only on this map)
+rep("function animateSoldier(s, dt) {\n","function animateSoldier(s, dt) {\n  if (menOn(s)) return menAnimate(s, dt);\n")
+rep("function muzzle(s, out) { return out","function muzzle(s, out) { if (s.mm && menMuzzle(s, out)) return out; return out")
+rep("function soldierShot(s, t, mg) {\n","function soldierShot(s, t, mg) {\n  menShot(s, mg);\n")
+rep("  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n","  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n  if (mapMode === 'manor') menNearMiss(o, T1, endT);\n")
+rep("function clearSoldiers() {\n","function clearSoldiers() {\n  menClear();\n")
+rep("for (const o of s.farParts) o.visible = !far;","for (const o of s.farParts) o.visible = !far && !s.mm; if (s.mm) s.mm.g.visible = !far;")
+rep("    const ok = F > 0 && !s.crouch","    const ok = F > 0 && !(s.mm && (!s.alive || s.mm.kneel || (s.moving > 0.2 && Math.hypot(s.pos.x - cx, s.pos.z - cz) < MN.walkersNear))) && !s.crouch")
+rep("    if (!s.alive) { if (s.deadT > 0.4) put(","    if (!s.alive && s.mm) { if (s.mm.down) put(s.mm.lie.x, polFeetY(s), s.mm.lie.z, 0.9, 2.1, s.mm.lie.yaw); continue; }\n    if (!s.alive) { if (s.deadT > 0.4) put(")
+rep("for (const s of soldiers) if (s.alive && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.crouch ? 1.1 : 1.8);","for (const s of soldiers) if ((s.alive || (s.mm && !s.mm.down)) && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.mm && !s.far ? s.mm.tall : s.crouch ? 1.1 : 1.8);")
 open(F,'w',encoding='utf-8',newline='').write(s);print('manor light ok')
