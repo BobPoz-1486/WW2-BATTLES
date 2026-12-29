@@ -1,9 +1,9 @@
 /* =====================================================================
-   HOW SOLDIERS MOVE in D-Day (Brécourt Manor and the paratrooper level): real human moves (manor_moves.js) put on the same soldiers.
+   HOW SOLDIERS MOVE in D-Day (Brécourt Manor, the paratrooper level and Omaha Beach): real human moves (manor_moves.js) put on the same soldiers.
    Only the look changes: speeds, aim, sight and how easily a man is hit stay the same. Far-away men are still drawn as one piece.
    In our figures the parts called "L" are at -x, which is the man's own RIGHT side. Settings are in CONFIG.men.
    ===================================================================== */
-const MN = CONFIG.men, MN_MAPS = ['manor', 'normandy'], MN_SPLIT = new Map(), MN_BODIES = [];
+const MN = CONFIG.men, MN_MAPS = ['manor', 'normandy', 'beach'], MN_SPLIT = new Map(), MN_BODIES = [];
 const mnClips = {}; // unpacked when first needed
 function mnClip(k) {
   if (mnClips[k]) return mnClips[k]; const [d, n, b] = MEN_MOVES[k], raw = atob(b), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
@@ -71,18 +71,19 @@ function menAnimate(s, dt) {
   const gone = Math.hypot(s.pos.x - M.x, s.pos.z - M.z); M.x = s.pos.x; M.z = s.pos.z; if (dt > 0 && gone < 1) M.v += (gone / dt - M.v) * (1 - Math.exp(-dt / 0.12)); // how fast he really goes
   M.t += dt; M.shot += dt; M.duck += dt;
   const fight = !!(s.target && s.seen) || s.role === 'mg'; if (M.loadIn > 0 && (M.loadIn -= dt) <= 0) M.load = M.loadFor; else if (M.load > 0) M.load -= dt;
-  const calm = s.de && !s.alerted && mapMode === 'normandy', hiding = s.role === 'hide' && !s.found; // (at night, men who suspect nothing take it easy; your lost squad mates keep their heads down)
-  const legs = s.moving > 0.2 && M.v > 0.12 ? (calm ? 'stroll' : 'go') : s.crouch ? 'kneel' : fight ? 'aim' : calm ? 'stand' : 'idle', up = hiding ? 'hide' : legs === 'go' ? 'go' : M.load > 0 ? 'reload' : fight || M.shot < 0.8 ? 'aim' : 'idle', key = legs + up;
+  const calm = s.de && !s.alerted && mapMode === 'normandy', sea = mapMode === 'beach' && !s.de, water = sea ? beachDepth(s.pos.x, s.pos.z) : 0, pinned = sea && (s.role === 'cover' || (s.role === 'wade' && s.waitT > 0)), hiding = (s.role === 'hide' && !s.found) || pinned; // (at night, men who suspect nothing take it easy; your lost squad mates keep their heads down)
+  const legs = s.moving > 0.2 && M.v > 0.12 ? (calm ? 'stroll' : 'go') : s.crouch && water < 0.45 ? 'kneel' : fight ? 'aim' : calm ? 'stand' : 'idle', up = hiding && legs !== 'go' ? 'hide' : legs === 'go' ? (water > 0.3 || (M.up === 'wade' && water > 0.15) ? 'wade' : 'go') : M.load > 0 ? 'reload' : fight || M.shot < 0.8 ? 'aim' : 'idle', key = legs + up;
   if (key !== M.want) { M.want = key; M.wantT = 0; } else M.wantT += dt; // (a change must last a moment, so nobody twitches)
   if (key !== M.key && (M.wantT > 0.09 || !M.key)) { const big = M.key && (legs === 'kneel') !== M.kneel; M.from.set(M.now); M.k = M.key ? 0 : 1; M.len = big ? 0.42 : 0.24; M.key = key; M.legs = legs; M.up = up; M.kneel = legs === 'kneel'; }
   // steps fit the ground he covers, so his boots don't slide
   const run = clamp((M.v - 1.6) / 1.1, 0, 1), stride = (1.26 + 0.74 * run) * Math.pow(Math.max(1, M.v / (1.2 + 1.33 * run)), 0.6); if (gone < 1) M.ph = (M.ph + gone / stride) % 1;
   if (s.far) return;
-  if (M.legs === 'go') { mnAt('walk', M.ph, true, mnA); if (run > 0) { mnAt('run', M.ph, true, mnB); mnMix(mnA, 0, mnB, 0, run, mnA); } }
+  if (M.legs === 'go') { mnAt('walk', M.ph, true, mnA); if (run > 0) { mnAt('run', M.ph, true, mnB); mnMix(mnA, 0, mnB, 0, run, mnA); }
+    if (M.up === 'wade') { mnAt('idle', M.t / mnClip('idle').d, true, mnB); mnTip(mnB, 0.22, MN_CHEST); mnTip(mnB, -0.75 + 0.06 * Math.sin(M.ph * 12.57), MN_GUN); for (const i of MN_UP) mnA[i] = mnB[i]; } } // pushing through the water, rifle held up out of it
   else {
     if (M.legs === 'stroll') mnAt('stroll', M.ph, true, mnA); else if (M.legs === 'kneel' || M.legs === 'stand') mnAt(M.legs, 0, false, mnA); else mnAt(M.legs, M.legs === 'aim' ? 0 : M.t / mnClip('idle').d, true, mnA);
     if (M.up === 'reload') mnAt('reload', 1 - M.load / M.loadFor, false, mnB); else if (M.up === 'aim') mnAt('aim', Math.min(1, M.shot / 1.2), false, mnB); else mnAt('idle', M.t / mnClip('idle').d, true, mnB);
-    if (M.up === 'hide') { mnTip(mnB, 0.5, MN_CHEST); mnTip(mnB, -0.35, MN_HEAD); mnTip(mnB, -0.2, MN_GUN); } // hunched over, eyes up
+    if (M.up === 'hide') { mnTip(mnB, pinned ? 0.62 + 0.12 * Math.sin(M.t * 0.7) : 0.5, MN_CHEST); mnTip(mnB, -0.35, MN_HEAD); mnTip(mnB, -0.2, MN_GUN); } // hunched over, eyes up
     for (const i of MN_UP) mnA[i] = mnB[i];
     if (M.up === 'aim' && s.target) { const t = tpos(s.target), d = Math.hypot(t.x - s.pos.x, t.z - s.pos.z), a = -clamp((groundY(t.x, t.z) - gy) / Math.max(d, 3), -0.4, 0.4); mnTip(mnA, a * 0.5, MN_CHEST); mnTip(mnA, a, MN_GUN); } // up or down the slope
   }
@@ -90,7 +91,7 @@ function menAnimate(s, dt) {
   M.two += ((M.up === 'reload' ? 0 : 1) - M.two) * (1 - Math.exp(-dt * 9));
   // the gun kicks, and a close bullet makes him duck (these are added on top, so the pose underneath stays clean)
   mnB.set(M.now); M.back = M.shot < 0.6 ? Math.exp(-M.shot * 11) * M.kick : 0; if (M.back > 0.01) { mnTip(mnB, -0.05 * M.back, MN_CHEST); mnTip(mnB, -0.09 * M.back, MN_GUN); }
-  if (M.duck < 0.7) { const w = Math.sin(Math.min(1, M.duck / 0.16) * 1.571) * (1 - clamp((M.duck - 0.25) / 0.45, 0, 1)); mnTip(mnB, 0.42 * w, MN_CHEST); mnTip(mnB, 0.3 * w, MN_HEAD); mnTip(mnB, 0.5 * w, MN_GUN); }
+  if (M.duck > 0 && M.duck < 0.7) { const w = Math.sin(Math.min(1, M.duck / 0.16) * 1.571) * (1 - clamp((M.duck - 0.25) / 0.45, 0, 1)); mnTip(mnB, 0.42 * w, MN_CHEST); mnTip(mnB, 0.3 * w, MN_HEAD); mnTip(mnB, 0.5 * w, MN_GUN); }
   mnBody(M, mnB, M.two, false);
 }
 function menShot(s, mg) { // called when he fires
@@ -102,6 +103,10 @@ function menNearMiss(o, dir, far) { // your bullet went close by
 }
 function menMuzzle(s, out) { // where the flash belongs: the end of the gun he is really holding
   const M = s.mm; if (!M || s.far || M.up !== 'aim' || M.k < 0.6) return false; out.set(0, 0.05, 0.8).applyQuaternion(M.rifle.quaternion).add(M.rifle.position).applyQuaternion(s.g.quaternion).add(s.g.position); return true;
+}
+
+function menShellNear(x, z, r) { // a shell bursts: everyone near it ducks
+  if (MN.duck) for (const s of soldiers) if (s.mm && s.alive && s.mm.duck > 1 && Math.hypot(s.pos.x - x, s.pos.z - z) < r) s.mm.duck = rand(-0.15, 0);
 }
 
 /* ---------- Falling ---------- */
@@ -118,6 +123,7 @@ function mnFall(s, dt, gy) {
     M.dead = true; M.from.set(M.key ? M.now : mnAt('idle', 0, true, mnA)); const all = (MN.falls ? Object.keys(MN_FALLS).filter(k => !M.kneel || MN_FALLS[k].kneel) : ['fallD']).map(k => mnLie(s, k)).sort((a, b) => a.bad - b.bad), ok = all.filter(l => l.bad <= all[0].bad + 0.1);
     M.lie = pick(ok); const f = MN_FALLS[M.lie.k]; M.ft = M.kneel ? f.kneel : f.from; M.rate = f.rate / mnClip(M.lie.k).d; M.t = 0; M.back = 0; M.g.visible = true;
     M.tilt = new THREE.Quaternion().setFromUnitVectors(shUp, mnSlope(M.lie.x, M.lie.z, mA)); mA.set(M.lie.x - s.pos.x, 0, M.lie.z - s.pos.z).applyQuaternion(M.tilt); M.dy = groundY(M.lie.x, M.lie.z) - gy - mA.y;
+    if (s.deadT >= 5) { for (let i = 0; i < 150 && !M.still; i++) mnFall(s, 1 / 15, gy); return; } // he fell before you got here: lying still already
   }
   s.deadT += dt; if (M.still) return; M.t += dt; M.ft = Math.min(1, M.ft + dt * M.rate);
   const e = clamp(M.t / 0.9, 0, 1), k = e * e * (3 - 2 * e); s.g.quaternion.setFromAxisAngle(shUp, s.yaw); mq.identity().slerp(M.tilt, k); s.g.quaternion.premultiply(mq); s.g.position.set(s.pos.x, gy + M.dy * k, s.pos.z); // he ends up lying along the slope

@@ -7,11 +7,12 @@ assert 'manor.light' not in s,'this page already has the light'
 def rep(a,b,n=1):
     global s
     assert s.count(a)==n,('MISS',s.count(a),a[:140]); s=s.replace(a,b)
-rep("  polish: { // picture polish","""  men: {                   // how the soldiers move at Brécourt Manor and in the paratrooper level (men). Looks only: aim, speed and hits stay the same
+rep("  polish: { // picture polish","""  men: {                   // how the soldiers move at Brécourt Manor, in the paratrooper level and on Omaha Beach (men). Looks only: aim, speed and hits stay the same
     on: true,              // false = the old stiff soldiers
     falls: true,           // several ways of falling (false = always the same one)
     duck: true,            // Germans flinch when your bullet passes close by
     walkersNear: 60,       // metres: walking men closer than this are drawn moving (standing men use polish.farSoldier)
+    beachNear: 32,         // the same on Omaha Beach, where there are many more men about
   },
   polish: { // picture polish""")
 rep("    ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground\n","""    light: {                 // the morning light at Brécourt Manor (manor.light)
@@ -70,7 +71,7 @@ rep("function soldierShot(s, t, mg) {\n","function soldierShot(s, t, mg) {\n  me
 rep("  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n","  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n  menNearMiss(o, T1, endT);\n")
 rep("function clearSoldiers() {\n","function clearSoldiers() {\n  menClear();\n")
 rep("for (const o of s.farParts) o.visible = !far;","for (const o of s.farParts) o.visible = !far && !s.mm; if (s.mm) s.mm.g.visible = !far;")
-rep("    const ok = F > 0 && !s.crouch","    const ok = F > 0 && !(s.mm && (!s.alive || s.mm.kneel || (s.moving > 0.2 && Math.hypot(s.pos.x - cx, s.pos.z - cz) < MN.walkersNear))) && !s.crouch")
+rep("    const ok = F > 0 && !s.crouch","    const ok = F > 0 && !(s.mm && (!s.alive || s.mm.kneel || (s.moving > 0.2 && Math.hypot(s.pos.x - cx, s.pos.z - cz) < (mapMode === 'beach' ? MN.beachNear : MN.walkersNear)))) && !s.crouch")
 rep("    if (!s.alive) { if (s.deadT > 0.4) put(","    if (!s.alive && s.mm) { if (s.mm.down) put(s.mm.lie.x, polFeetY(s), s.mm.lie.z, 0.9, 2.1, s.mm.lie.yaw); continue; }\n    if (!s.alive) { if (s.deadT > 0.4) put(")
 rep("for (const s of soldiers) if (s.alive && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.crouch ? 1.1 : 1.8);","for (const s of soldiers) if ((s.alive || (s.mm && !s.mm.down)) && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.mm && !s.far ? s.mm.tall : s.crouch ? 1.1 : 1.8);")
 # the D-Day village: real houses, cobbled streets, a church with a clock
@@ -137,6 +138,7 @@ rep("    if ((foot.wave >= waves.length && attackers.length === 0) || foot.stage
 rep("body.foot #msg{top:30%}","""body.foot #msg{top:30%}
 #flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
 #flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}""")
+rep("  if (phase === 'foot' && d < 9) hitPlayerFoot((1 - d / 9) * BC.shellDamage","  menShellNear(x, z, 26);\n  if (phase === 'foot' && d < 9) hitPlayerFoot((1 - d / 9) * BC.shellDamage")
 # holding the bluff at Omaha
 rep("    ground: {                // the shape of the beach","""    hold: {                  // the last stand on top of the bluff, after the bunker (hold)
       on: true,              // false = the level ends at the bunker, like before
