@@ -6,7 +6,7 @@
 const VH = CONFIG.village, VH_WELL = { x: VILLAGE.x + 27, z: VILLAGE.z - 22.5 };
 function dressVillage(walls, roofs) { // walls and roofs: one plain shape per house, the church and its steeple last
   const spire = roofs.pop(); // (kept near and far)
-  vdPlan(); for (let i = houses.length - 1; i >= 0; i--) if (houses[i].ruin) roofs.splice(i, 1);
+  vwPlan(walls, roofs); vdPlan(); for (let i = houses.length - 1; i >= 0; i--) if (houses[i].ruin) roofs.splice(i, 1);
   const G = new THREE.Group(), tiles = [], panes = [], extra = [[spire, '#3f3b42']], glow = [], cols = ['#8f8672', '#857b69', '#988d76', '#7b7362', '#918a7c', '#a0947c', '#867768', '#9a8f80'];
   const plain = new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true })), near = new THREE.Mesh(TINY, lambert('#ffffff')); near.userData.painted = true; near.frustumCulled = false; near.visible = false;
   const inside = (x, z, me) => houses.some(h => h !== me && Math.abs(x - h.x) < h.hw + 0.2 && Math.abs(z - h.z) < h.hd + 0.2);
@@ -18,7 +18,7 @@ function dressVillage(walls, roofs) { // walls and roofs: one plain shape per ho
     roofSpots(tiles, x0, x1, z0, z1, wallH, { corners: true });
     for (const [f, nx, nz, half, out] of [['e', 1, 0, H.hd, H.hw], ['w', -1, 0, H.hd, H.hw], ['s', 0, 1, H.hw, H.hd], ['n', 0, -1, H.hw, H.hd]]) {
       const main = f === front, n = Math.max(1, Math.floor((half * 2 - 1.2) / 2.75)), step = (half * 2 - 1) / n, door = main ? Math.floor(rand(0, n)) : -1;
-      for (const y of floors) for (let i = 0; i < n; i++) {
+      for (const y of floors) if (H.walk === undefined || y > 3) for (let i = 0; i < n; i++) {
         const u = -half + 0.5 + (i + 0.5) * step, x = H.x + nx * (out + 0.03) + (nx ? 0 : u), z = H.z + nz * (out + 0.03) + (nz ? 0 : u);
         if (inside(x + nx * 0.4, z + nz * 0.4, H)) continue;                                       // (a neighbour is built against this wall)
         if (i === door && y < 2) { panes.push(spot('door_a', x, 0, z, Math.atan2(nx, nz))); continue; }
@@ -44,11 +44,11 @@ function dressVillage(walls, roofs) { // walls and roofs: one plain shape per ho
   for (const e of [-1, 1]) extra.push([tf(new THREE.BoxGeometry(0.15, 2.4, 0.15), W.x + e * 0.95, 1.2, W.z), wood], [tf(new THREE.BoxGeometry(2.4, 0.07, 1.1), W.x, 2.62, W.z + e * 0.42, e * 0.7, 0, 0), '#4a3a33']);
   if (VD.ruins.length) vdScars(extra);
   // the walls, each house its own shade; the plaster picture is painted on by the usual polish
-  const wallMesh = new THREE.Mesh(mergeColored(walls.flatMap((g, i) => { const c = i < houses.length ? cols[(i * 5 + Math.floor(rand(0, 3))) % cols.length] : stone; return i < houses.length && houses[i].ruin ? vdWalls(houses[i], c) : [[g, c]]; })), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const wallMesh = new THREE.Mesh(mergeColored(walls.flatMap((g, i) => { const c = i < houses.length ? cols[(i * 5 + Math.floor(rand(0, 3))) % cols.length] : stone; return i < houses.length && houses[i].walk !== undefined ? vwWalls(houses[i], c, extra) : i < houses.length && houses[i].ruin ? vdWalls(houses[i], c) : [[g, c]]; })), new THREE.MeshLambertMaterial({ vertexColors: true }));
   const more = new THREE.Mesh(mergeColored(extra), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); more.userData.painted = true; G.add(wallMesh, more, plain, near);
   if (glow.length) { const g = new THREE.Mesh(mergeGeos(glow), new THREE.MeshBasicMaterial({ color: '#ffb35c', transparent: true, opacity: 0.55, depthWrite: false })); near.add(g); }
   if (VH.cobbles) vhStreets(G);
-  VD.G = G; for (const H of VD.ruins) if (H.ruin.burning) vdFire(H);
+  VD.G = G; for (const H of VD.ruins) if (H.ruin.burning) vdFire(H); vwLamps(G);
   scene.add(G);
   const frames = new THREE.Mesh(TINY, near.material); frames.userData.painted = true; frames.frustumCulled = false; near.add(frames);
   dress(near, 'village', tiles, { cell: 70, tint: '#cfc8be', vary: 0.14 }); dress(frames, 'village', panes, { cell: 36, tint: '#cfc8be', vary: 0.14 });

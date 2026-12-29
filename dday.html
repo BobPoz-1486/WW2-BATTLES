@@ -998,6 +998,8 @@ const CONFIG = {
     on: true,              // false = the old plain houses
     litWindows: 0.07,      // share of windows with a lamp still burning (0 = all dark)
     cobbles: true,         // paved streets
+    inside: true,          // two houses on the west side you can walk through, and the garden lane behind them
+    gardenHint: true,      // the sergeant tells you about them
     damage: 4,             // how many shelled houses (0 to 4)
     burning: true,         // the house on fire is burnt out, with flames in its windows
     rubbleCover: true,     // heaps of rubble are cover for you and the Germans (false = only looks)
@@ -1711,7 +1713,7 @@ function patches(geo, mat, items, matrix, cell, reach, fromAir) { // many far-of
 const VH = CONFIG.village, VH_WELL = { x: VILLAGE.x + 27, z: VILLAGE.z - 22.5 };
 function dressVillage(walls, roofs) { // walls and roofs: one plain shape per house, the church and its steeple last
   const spire = roofs.pop(); // (kept near and far)
-  vdPlan(); for (let i = houses.length - 1; i >= 0; i--) if (houses[i].ruin) roofs.splice(i, 1);
+  vwPlan(walls, roofs); vdPlan(); for (let i = houses.length - 1; i >= 0; i--) if (houses[i].ruin) roofs.splice(i, 1);
   const G = new THREE.Group(), tiles = [], panes = [], extra = [[spire, '#3f3b42']], glow = [], cols = ['#8f8672', '#857b69', '#988d76', '#7b7362', '#918a7c', '#a0947c', '#867768', '#9a8f80'];
   const plain = new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true })), near = new THREE.Mesh(TINY, lambert('#ffffff')); near.userData.painted = true; near.frustumCulled = false; near.visible = false;
   const inside = (x, z, me) => houses.some(h => h !== me && Math.abs(x - h.x) < h.hw + 0.2 && Math.abs(z - h.z) < h.hd + 0.2);
@@ -1723,7 +1725,7 @@ function dressVillage(walls, roofs) { // walls and roofs: one plain shape per ho
     roofSpots(tiles, x0, x1, z0, z1, wallH, { corners: true });
     for (const [f, nx, nz, half, out] of [['e', 1, 0, H.hd, H.hw], ['w', -1, 0, H.hd, H.hw], ['s', 0, 1, H.hw, H.hd], ['n', 0, -1, H.hw, H.hd]]) {
       const main = f === front, n = Math.max(1, Math.floor((half * 2 - 1.2) / 2.75)), step = (half * 2 - 1) / n, door = main ? Math.floor(rand(0, n)) : -1;
-      for (const y of floors) for (let i = 0; i < n; i++) {
+      for (const y of floors) if (H.walk === undefined || y > 3) for (let i = 0; i < n; i++) {
         const u = -half + 0.5 + (i + 0.5) * step, x = H.x + nx * (out + 0.03) + (nx ? 0 : u), z = H.z + nz * (out + 0.03) + (nz ? 0 : u);
         if (inside(x + nx * 0.4, z + nz * 0.4, H)) continue;                                       // (a neighbour is built against this wall)
         if (i === door && y < 2) { panes.push(spot('door_a', x, 0, z, Math.atan2(nx, nz))); continue; }
@@ -1749,11 +1751,11 @@ function dressVillage(walls, roofs) { // walls and roofs: one plain shape per ho
   for (const e of [-1, 1]) extra.push([tf(new THREE.BoxGeometry(0.15, 2.4, 0.15), W.x + e * 0.95, 1.2, W.z), wood], [tf(new THREE.BoxGeometry(2.4, 0.07, 1.1), W.x, 2.62, W.z + e * 0.42, e * 0.7, 0, 0), '#4a3a33']);
   if (VD.ruins.length) vdScars(extra);
   // the walls, each house its own shade; the plaster picture is painted on by the usual polish
-  const wallMesh = new THREE.Mesh(mergeColored(walls.flatMap((g, i) => { const c = i < houses.length ? cols[(i * 5 + Math.floor(rand(0, 3))) % cols.length] : stone; return i < houses.length && houses[i].ruin ? vdWalls(houses[i], c) : [[g, c]]; })), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const wallMesh = new THREE.Mesh(mergeColored(walls.flatMap((g, i) => { const c = i < houses.length ? cols[(i * 5 + Math.floor(rand(0, 3))) % cols.length] : stone; return i < houses.length && houses[i].walk !== undefined ? vwWalls(houses[i], c, extra) : i < houses.length && houses[i].ruin ? vdWalls(houses[i], c) : [[g, c]]; })), new THREE.MeshLambertMaterial({ vertexColors: true }));
   const more = new THREE.Mesh(mergeColored(extra), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); more.userData.painted = true; G.add(wallMesh, more, plain, near);
   if (glow.length) { const g = new THREE.Mesh(mergeGeos(glow), new THREE.MeshBasicMaterial({ color: '#ffb35c', transparent: true, opacity: 0.55, depthWrite: false })); near.add(g); }
   if (VH.cobbles) vhStreets(G);
-  VD.G = G; for (const H of VD.ruins) if (H.ruin.burning) vdFire(H);
+  VD.G = G; for (const H of VD.ruins) if (H.ruin.burning) vdFire(H); vwLamps(G);
   scene.add(G);
   const frames = new THREE.Mesh(TINY, near.material); frames.userData.painted = true; frames.frustumCulled = false; near.add(frames);
   dress(near, 'village', tiles, { cell: 70, tint: '#cfc8be', vary: 0.14 }); dress(frames, 'village', panes, { cell: 36, tint: '#cfc8be', vary: 0.14 });
@@ -1885,6 +1887,82 @@ function vdHide(from, k) { // a German in the dawn attack: up to two of them mak
   if (k) { const q = p.clone(); if (east) q.x += 1.6; else q.z -= 1.6; return blocked(q.x, q.z, 0.5) ? null : q; } return p;
 }
 
+/* =====================================================================
+   HOUSES YOU CAN WALK THROUGH in the D-Day village: two on the west side of the street you fight up. In at the front, out at the
+   back into a walled garden lane, and from there a gate behind the crossroads. Settings: CONFIG.village.inside / gardenHint.
+   Each is 10 m deep and 14 m long, drawn to fit the map's 2 m squares: # wall, w window (you can see and shoot through), . door.
+   ===================================================================== */
+const VW = { on: VH.on && VH.inside, houses: [], lamps: [], said: -1e9 };
+const VW_PLAN = { street: '#ww#.w#', back: '#.###w#' };  // from north to south
+const VW_AT = [26, 60];                                  // where each starts, in metres south of the crossroads
+const VW_X = [-18, -8];                                  // back wall and street wall, from the crossroads
+const VW_GATE = [-26, -24];                              // the gate from the gardens to the west street
+function vwPlan(walls, roofs) { // gives the houses along the garden lane their exact places and sizes
+  if (!VW.on) return; const roofGeo = () => new THREE.CylinderGeometry(1, 1, 1, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2);
+  const fix = (nx, nz, x, z, hw, hd, h) => { // nx, nz: about where it is now
+    let b = -1, bd = 7; houses.forEach((o, i) => { const d = Math.hypot(o.x - VILLAGE.x - nx, o.z - VILLAGE.z - nz); if (d < bd) { bd = d; b = i; } }); if (b < 0) return null;
+    const H = houses[b], X = VILLAGE.x + x, Z = VILLAGE.z + z; Object.assign(H, { x: X, z: Z, hw, hd, h: h + 2 }); walls[b] = tf(new THREE.BoxGeometry(hw * 2, h, hd * 2), X, h / 2, Z);
+    const long = hw > hd; roofs[b] = tf(roofGeo(), X, h + 2.1, Z, 0, long ? 0 : Math.PI / 2, 0, (long ? hw : hd) * 2.08, 4.2, (long ? hd : hw) * 1.24); return H;
+  };
+  for (const z of VW_AT) { const H = fix(-13, z + 7, -13, z + 7, 5, 7, 7); if (H) { H.walk = z; VW.houses.push(H); } }
+  fix(-16, 13, -14, 13, 5.9, 4, 7.4); fix(-33, 13, -34, 13, 5.9, 4, 8.4); // the corner house and the burning one, with room for the gate between them
+}
+const VW_HOLES = { '#': [[0, 2, 0, 3]], w: [[0, 2, 0, 0.95], [0, 2, 2.3, 3], [0, 0.35, 0.95, 2.3], [1.65, 2, 0.95, 2.3]], '.': [[0, 2, 2.25, 3], [0, 0.22, 0, 2.25], [1.78, 2, 0, 2.25]] };
+function vwWalls(H, col, extra) { // the ground floor with its doorways and windows, and the plain upper floor; the furniture goes in 'extra'
+  const out = [], X = VILLAGE.x, z0 = VILLAGE.z + H.walk, x0 = X + VW_X[0], x1 = X + VW_X[1], h = H.h - 2, paper = '#6f6450', wood = '#4a3726', dark = '#2c2219', bx = (list, a, b, y0, y1, c, d, hex) => list.push([tf(new THREE.BoxGeometry(b - a, y1 - y0, d - c), (a + b) / 2, (y0 + y1) / 2, (c + d) / 2), hex]);
+  bx(out, x0, x1, 3, h, z0, z0 + 14, col);
+  const pierced = (plan, x, thick) => { // one long wall in one piece, with the windows and doorways cut out of it
+    const w = new THREE.Shape(); w.moveTo(0, 0); [...plan].forEach((k, i) => { if (k === '.') { const c = i * 2; w.lineTo(c + 0.22, 0); w.lineTo(c + 0.22, 2.25); w.lineTo(c + 1.78, 2.25); w.lineTo(c + 1.78, 0); } }); w.lineTo(14, 0); w.lineTo(14, 3); w.lineTo(0, 3); w.lineTo(0, 0);
+    [...plan].forEach((k, i) => { if (k === 'w') { const c = i * 2, o = new THREE.Path(); o.moveTo(c + 0.35, 0.95); o.lineTo(c + 0.35, 2.3); o.lineTo(c + 1.65, 2.3); o.lineTo(c + 1.65, 0.95); o.lineTo(c + 0.35, 0.95); w.holes.push(o); } });
+    return new THREE.ExtrudeGeometry(w, { depth: thick, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(x + thick, 0, z0);
+  };
+  out.push([pierced(VW_PLAN.street, x1 - 0.32, 0.32), col], [pierced(VW_PLAN.back, x0, 0.32), col]); extra.push([pierced(VW_PLAN.street, x1 - 0.4, 0.08), paper], [pierced(VW_PLAN.back, x0 + 0.32, 0.08), paper]);
+  for (const [plan, face, s] of [[VW_PLAN.street, x1, 1], [VW_PLAN.back, x0, -1]]) [...plan].forEach((k, i) => { const c = z0 + i * 2;
+    const o = d => s > 0 ? [face, face + d] : [face - d, face];
+    if (k === 'w') { bx(extra, ...o(0.14), 0.85, 0.97, c + 0.25, c + 1.75, '#9b937f'); for (const a of [0, 1.68]) bx(extra, ...o(0.06), 0.92, 2.34, c + a, c + a + 0.32, '#3d4a38'); }
+    if (k === '.') { bx(extra, ...o(0.1), 0, 2.36, c + 0.06, c + 0.22, '#9b937f'); bx(extra, ...o(0.1), 0, 2.36, c + 1.78, c + 1.94, '#9b937f'); bx(extra, ...o(0.1), 2.25, 2.42, c + 0.06, c + 1.94, '#9b937f'); bx(extra, ...o(0.5), 0, 0.07, c + 0.1, c + 1.9, '#8b8474');
+      bx(extra, ...(s > 0 ? [face - 1.9, face - 0.42] : [face + 0.42, face + 1.9]), 0.05, 2.2, c + 1.8, c + 1.87, '#5a3b26'); } }); // (the door, standing open)
+  for (const [c, d, p, q] of [[z0, z0 + 0.32, z0 + 0.32, z0 + 0.4], [z0 + 13.68, z0 + 14, z0 + 13.6, z0 + 13.68]]) { bx(out, x0 + 0.32, x1 - 0.32, 0, 3, c, d, col); bx(extra, x0 + 0.4, x1 - 0.4, 0, 3, p, q, paper); }
+  // floor boards, ceiling and beams, and the wall between the two rooms
+  for (let i = 0; i < 23; i++) bx(extra, x0 + 0.4 + i * 0.4, x0 + 0.79 + i * 0.4, 0.03, 0.06, z0 + 0.4, z0 + 13.6, i % 3 ? '#4b3a29' : '#433324'); bx(extra, x0 + 0.4, x1 - 0.4, 2.9, 3, z0 + 0.4, z0 + 13.6, '#5b5344');
+  for (let i = 0; i < 6; i++) bx(extra, x0 + 0.4, x1 - 0.4, 2.7, 2.9, z0 + 1.2 + i * 2.3, z0 + 1.42 + i * 2.3, dark);
+  const m = z0 + 7; bx(extra, x0 + 0.4, X - 13.85, 0, 2.7, m - 0.1, m + 0.1, paper); bx(extra, X - 12.15, x1 - 0.4, 0, 2.7, m - 0.1, m + 0.1, paper); bx(extra, X - 13.85, X - 12.15, 2.2, 2.7, m - 0.1, m + 0.1, paper);
+  for (const a of [-13.93, -12.15]) bx(extra, X + a, X + a + 0.08, 0, 2.2, m - 0.14, m + 0.14, wood);
+  // furniture stands along the walls, out of your way
+  const table = (x, z, w, d) => { bx(extra, x - w / 2, x + w / 2, 0.72, 0.78, z - d / 2, z + d / 2, wood); for (const a of [-1, 1]) for (const b of [-1, 1]) bx(extra, x + a * (w / 2 - 0.08) - 0.04, x + a * (w / 2 - 0.08) + 0.04, 0, 0.72, z + b * (d / 2 - 0.08) - 0.04, z + b * (d / 2 - 0.08) + 0.04, wood); };
+  const chair = (x, z, s) => { bx(extra, x - 0.2, x + 0.2, 0.42, 0.47, z - 0.2, z + 0.2, '#5a4430'); bx(extra, x - 0.2, x + 0.2, 0.47, 0.95, z + s * 0.2 - 0.02, z + s * 0.2 + 0.02, '#5a4430'); for (const a of [-0.17, 0.17]) for (const b of [-0.17, 0.17]) bx(extra, x + a - 0.02, x + a + 0.02, 0, 0.42, z + b - 0.02, z + b + 0.02, '#5a4430'); };
+  const S = z0 + 12.9; table(X - 12.6, S, 1.7, 0.85); chair(X - 14, S, 1); chair(X - 11.2, S + 0.1, 1); for (const [dx, r, hh, c] of [[-0.5, 0.045, 0.28, '#26382a'], [0.35, 0.1, 0.09, '#8f8775'], [0.05, 0.13, 0.03, '#a49c88']]) extra.push([tf(new THREE.CylinderGeometry(r, r, hh, 8), X - 12.6 + dx, 0.78 + hh / 2, S), c]);
+  bx(extra, X - 17.55, X - 17, 0, 2, z0 + 8, z0 + 9.5, '#4f3a27'); bx(extra, X - 17.02, X - 16.98, 0.1, 1.9, z0 + 8.73, z0 + 8.77, dark);                 // a wardrobe
+  bx(extra, X - 11.4, X - 9.6, 0, 0.9, m + 0.12, m + 0.6, '#54402c'); bx(extra, X - 11.4, X - 9.6, 1.2, 2.2, m + 0.12, m + 0.4, '#4a3726'); for (let i = 0; i < 5; i++) bx(extra, X - 11.28 + i * 0.34, X - 11.12 + i * 0.34, 1.52, 1.68, m + 0.4, m + 0.42, '#7d7665'); // a dresser with plates
+  bx(extra, X - 16.6, X - 15.7, 0.1, 0.85, m - 0.85, m - 0.15, '#1d1c1b'); extra.push([tf(new THREE.CylinderGeometry(0.08, 0.08, 1.9, 8), X - 16.15, 1.8, m - 0.35), '#1d1c1b']);                 // a stove and its pipe
+  bx(extra, X - 14.6, X - 12.5, 0.25, 0.45, z0 + 0.5, z0 + 1.45, wood); bx(extra, X - 14.55, X - 12.55, 0.45, 0.62, z0 + 0.52, z0 + 1.43, '#7d7866'); bx(extra, X - 14.55, X - 14.05, 0.62, 0.74, z0 + 0.6, z0 + 1.35, '#99937f'); bx(extra, X - 14.7, X - 14.6, 0, 1.1, z0 + 0.48, z0 + 1.47, wood); // a bed
+  VW.lamps.push(V(X - 12.2, 0.98, S)); return out;
+}
+function vwLamps(G) { for (const p of VW.lamps) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#ffb45a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 })); s.scale.set(1.3, 1.3, 1); s.position.copy(p); G.add(s); const l = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 8), new THREE.MeshBasicMaterial({ color: '#ffd99a' })); l.position.copy(p).setY(0.9); G.add(l); } }
+function vwGardenWalls(wall) { // the walls along the west side: the ones that were there, broken off at the open houses, and one behind the gardens
+  let a = 13; if (VW.on) for (const z of VW_AT) { wall(VX - 13, VZ + a, VX - 13, VZ + z - 0.05); a = z + 14.05; } wall(VX - 13, VZ + a, VX - 13, VZ + ARM - 10);
+  if (!VW.on) return wall(VX - 44, VZ + 13, VX - 13, VZ + 13);
+  wall(VX - 44, VZ + 13, VX + VW_GATE[0] - 0.05, VZ + 13); wall(VX + VW_GATE[1] + 0.05, VZ + 13, VX - 13, VZ + 13);
+  wall(VX - 29, VZ + 17, VX - 29, VZ + 77); wall(VX - 29, VZ + 77, VX - 17, VZ + 77);
+}
+function vwSquares(parts) { // the open houses on the map of squares
+  if (!VW.on) return; const set = (x, z, v) => { GRID.a[Math.floor((VZ + z - GRID.z0) / GRID.cs) * GRID.nx + Math.floor((VX + x - GRID.x0) / GRID.cs)] = v; }, val = { '#': 1, w: 2, '.': 0 };
+  for (const H of VW.houses) for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++) { const x = VW_X[0] + 1 + i * 2, z = H.walk + 1 + j * 2;
+    set(x, z, i === 0 ? val[VW_PLAN.back[j]] : i === 4 ? val[VW_PLAN.street[j]] : j === 0 || j === 6 ? 1 : j === 3 ? (i === 2 ? 0 : 1) : 0); }
+  for (const [kind, x, z] of [['crates', -20, 54], ['logs', -26, 47], ['hay', -26, 34], ['crates', -20, 21]]) placeCover(parts, kind, VX + x, VZ + z);
+}
+function vwStops(x, y, z) { // does the wall round a window or door, or the ceiling, stop a bullet here?
+  if (!VW.on || mapMode !== 'normandy') return false; const lx = x - VILLAGE.x, lz = z - VILLAGE.z; if (lx < VW_X[0] || lx > VW_X[1]) return false;
+  for (const H of VW.houses) { const t = lz - H.walk; if (t < 0 || t >= 14) continue; if (y > 2.95 && y < H.h) return true;
+    const k = lx > VW_X[1] - 0.8 ? VW_PLAN.street : lx < VW_X[0] + 0.8 ? VW_PLAN.back : ''; if (!k) return false; const u = t % 2; return VW_HOLES[k[Math.floor(t / 2)]].some(([a, b, y0, y1]) => u >= a && u <= b && y >= y0 && y <= y1); }
+  return false;
+}
+function vwTick() { // the sergeant points out the way round
+  if (!VW.on || !VH.gardenHint || phase !== 'foot' || mapMode !== 'normandy' || foot.stage !== 'assault' || mt - VW.said < 150) return;
+  if (Math.hypot(player.pos.x - VX + 7, player.pos.z - VZ - VW_AT[1] - 9) > 17 || player.pos.x < VX - 8) return;
+  VW.said = mt; callout('That door on the left is open. Go through the house and get round behind them!', true, 'Sgt. Barnes');
+}
+
 // village: stone houses along the crossroads and a church with a tall steeple
 const houses = [];
 const CHURCH = { x: VILLAGE.x + 34, z: VILLAGE.z - 34, w: 28, d: 13, h: 12 };
@@ -1975,7 +2053,7 @@ function addGroundFire(x, y, z, size, light) {
   if (light) { light.position.set(x, y + 6, z); light.intensity = 2.2; }
 }
 function updateFires(dt) {
-  vdTick(dt);
+  vdTick(dt); vwTick();
   for (const f of groundFires) {
     f.t -= dt;
     if (f.t <= 0) {
@@ -3078,7 +3156,7 @@ function gridRect(cx, cz, hw, hd, v) {
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * GRID.nx + i; if (v === 1 || GRID.a[k] === 0) GRID.a[k] = v; }
 }
 for (const h of hedges) gridRect(h.x, h.z, h.ax ? h.len / 2 : 1.1, h.ax ? 1.1 : h.len / 2, 1);
-for (const h of houses) gridRect(h.x, h.z, h.hw, h.hd, 1);
+for (const h of houses) { const k = h.walk === undefined ? 0 : 0.1; gridRect(h.x, h.z, h.hw - k, h.hd - k, 1); }
 gridRect(CHURCH.x, CHURCH.z, CHURCH.w / 2, CHURCH.d / 2, 1);
 gridRect(STEEPLE.x, STEEPLE.z, STEEPLE.w / 2, STEEPLE.w / 2, 1);
 for (const c of bankCells) gridRect(c.x, c.z, 0.5, 0.5, 1);
@@ -3320,7 +3398,7 @@ function lowCover(from) { // how much of the fire from that side gets past what 
 /* ---------- The lane and the village streets ---------- */
 const LANE_MATES = [[-187, -99], [-124, -98], [-101, -139], [-75, -158], [-219, -158], [-170, -207], [-139, -52], [-64, -114], [-14, -170], [-241, -171]];                                          // where your squad is hiding
 const LANE_POSTS = [[-138, -196, 1.4], [-27, -190, 0.4], [-104, -146, -0.9], [-122, -115, -1.2], [-125, -119, -1.2], [-57, -186, -0.5], [-62, -187, -0.4]];                 // German sentries: x, z, which way they look
-const LANE_PATROLS = [[[-206, -148], [-186, -164]], [[-122, -60], [-98, -72]], [[-164, -118], [-147, -112]], [[-97, -145], [-84, -153]]];                                   // German patrols: from, to
+const LANE_PATROLS = [[[-211.5, -152.5], [-186, -164]], [[-122, -60], [-98, -72]], [[-164, -118], [-147, -112]], [[-97, -145], [-84, -153]]];                                   // German patrols: from, to
 const VILLAGE_GUARDS = [[-7, 32, 0], [7, 47, 0], [-7, 63, 0.3], [9, 8, 0.8], [-9, -8, 2.4], [8, -22, 3]];
 {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -3341,8 +3419,8 @@ const VILLAGE_GUARDS = [[-7, 32, 0], [7, 47, 0], [-7, 63, 0.3], [9, 8, 0.8], [-9
   const stone = [];
   for (const c of lowCells) stone.push(tf(new THREE.BoxGeometry(2.04, rand(0.85, 1.05), 1.9), c.x, 0.45, c.z));
   const wall = (x0, z0, x1, z1) => { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = Math.abs(x1 - x0) || 0.7, d = Math.abs(z1 - z0) || 0.7; stone.push(tf(new THREE.BoxGeometry(w, 2.5, d), cx, 1.25, cz), tf(new THREE.BoxGeometry(w + 0.2, 0.18, d + 0.2), cx, 2.55, cz)); gridRect(cx, cz, w / 2, d / 2, 1); };
-  for (const s of [-1, 1]) wall(VX + s * 13, VZ + 13, VX + s * 13, VZ + ARM - 10);         // the street you fight up
-  for (const s of [-1, 1]) wall(VX - 44, VZ + s * 13, VX - 13, VZ + s * 13);          // west (short: it ends at a barricade)
+  wall(VX + 13, VZ + 13, VX + 13, VZ + ARM - 10); vwGardenWalls(wall);         // the street you fight up
+  wall(VX - 44, VZ - 13, VX - 13, VZ - 13);          // west (short: it ends at a barricade)
   wall(VX + 13, VZ + 13, VX + ARM, VZ + 13); wall(VX + 49, VZ - 13, VX + ARM, VZ - 13); // east
   wall(VX - 13, VZ - ARM, VX - 13, VZ - 13); wall(VX + 13, VZ - ARM, VX + 13, VZ - 36); // north
   wall(VX + 49, VZ - 36, VX + 49, VZ - 13);                                             // behind the church yard
@@ -3366,6 +3444,7 @@ const VILLAGE_GUARDS = [[-7, 32, 0], [7, 47, 0], [-7, 63, 0.3], [9, 8, 0.8], [-9
   for (const [kind, x, z, turn] of [['stone', -4, 104], ['cart', 4, 92], ['logs', -5, 80], ['truck', 3, 70], ['stone', -5, 58], ['crates', 1, 54], ['stone', 5, 43], ['cart', -3, 38], ['bags', -6, 28], ['stone', 5, 25],
     ['bags', 11, -2, true], ['bags', 10, 4, true], ['bags', -2, -13], ['bags', 4, -13], ['cart', 27, 7], ['stone', 34, -7, true], ['truck', 52, 7, true], ['stone', 72, -7, true], ['hay', 92, 7], ['stone', 7, -32], ['cart', -7, -44], ['logs', 7, -60], ['hay', -7, -84]])
     if (!guards.some(g => Math.hypot(g[0] - VX - x, g[1] - VZ - z) < 2.6)) placeCover(parts, kind, VX + x, VZ + z, { turn });
+  vwSquares(parts);
   scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));
   vdStreet(); // rubble from the shelled houses
 
@@ -3974,7 +4053,7 @@ function oneBullet(spread, range, n) { // follow one bullet until it hits a Germ
   camera.getWorldDirection(T1).add(T2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(spread)).normalize();
   const o = camera.position;
   let endT = 300;
-  for (let t = 1; t < 300; t += 0.8) { const y = o.y + T1.y * t; if (y < groundY(o.x + T1.x * t, o.z + T1.z * t) || (y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || vdRubbleStops(o.x + T1.x * t, y, o.z + T1.z * t)) { endT = t; break; } }
+  for (let t = 1; t < 300; t += 0.8) { const y = o.y + T1.y * t; if (y < groundY(o.x + T1.x * t, o.z + T1.z * t) || (y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || vdRubbleStops(o.x + T1.x * t, y, o.z + T1.z * t) || vwStops(o.x + T1.x * t, y, o.z + T1.z * t)) { endT = t; break; } }
   let hit = null, ht = endT;
   const dxz = Math.hypot(T1.x, T1.z);
   for (const s of soldiers) {

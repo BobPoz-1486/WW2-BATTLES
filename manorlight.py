@@ -78,6 +78,8 @@ rep("  polish: { // picture polish","""  village: {               // the village
     on: true,              // false = the old plain houses
     litWindows: 0.07,      // share of windows with a lamp still burning (0 = all dark)
     cobbles: true,         // paved streets
+    inside: true,          // two houses on the west side you can walk through, and the garden lane behind them
+    gardenHint: true,      // the sergeant tells you about them
     damage: 4,             // how many shelled houses (0 to 4)
     burning: true,         // the house on fire is burnt out, with flames in its windows
     rubbleCover: true,     // heaps of rubble are cover for you and the Germans (false = only looks)
@@ -93,12 +95,16 @@ rep("  scene.add(ground);\n","""  scene.add(ground);
   { const pg = new THREE.PlaneGeometry(P.x1 - P.x0, B.z0 - P.z0, 20, 14).rotateX(-Math.PI / 2).translate((P.x0 + P.x1) / 2, 0, (P.z0 + B.z0) / 2), q = pg.attributes.position; for (let i = 0; i < q.count; i++) pg.attributes.uv.setXY(i, q.getX(i) / MAP + 0.5, 0.5 - q.getZ(i) / MAP); scene.add(new THREE.Mesh(pg, ground.material)); }
 """)
 rep("const NORM_BOX = {","const VILLAGE_PATCH = { x0: -190, x1: 70, z0: -460 }; // the village's own piece of ground, north of the box below\nconst NORM_BOX = {")
-rep("// village: stone houses along the crossroads and a church with a tall steeple\n",open(os.path.join(H,'village_houses.js'),encoding='utf-8').read()+"\n"+open(os.path.join(H,'village_damage.js'),encoding='utf-8').read()+"\n// village: stone houses along the crossroads and a church with a tall steeple\n")
+rep("// village: stone houses along the crossroads and a church with a tall steeple\n",open(os.path.join(H,'village_houses.js'),encoding='utf-8').read()+"\n"+open(os.path.join(H,'village_damage.js'),encoding='utf-8').read()+"\n"+open(os.path.join(H,'village_inside.js'),encoding='utf-8').read()+"\n// village: stone houses along the crossroads and a church with a tall steeple\n")
 rep("  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#77705f')));\n  scene.add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true })));\n","  if (VH.on) dressVillage(walls, roofs); else {\n  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#77705f')));\n  scene.add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true }))); }\n")
 rep("for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\n","for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\nif (VH.on) gridRect(VH_WELL.x, VH_WELL.z, 0.9, 0.9, 2); // the well\n")
-rep("  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n\n  // far away: farms","  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n  vdStreet(); // rubble from the shelled houses\n\n  // far away: farms")
-rep("function updateFires(dt) {\n","function updateFires(dt) {\n  vdTick(dt);\n")
-rep("(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1)) { endT","(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || vdRubbleStops(o.x + T1.x * t, y, o.z + T1.z * t)) { endT")
+rep("  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n\n  // far away: farms","  vwSquares(parts);\n  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n  vdStreet(); // rubble from the shelled houses\n\n  // far away: farms")
+rep("  for (const s of [-1, 1]) wall(VX + s * 13, VZ + 13, VX + s * 13, VZ + ARM - 10); ","  wall(VX + 13, VZ + 13, VX + 13, VZ + ARM - 10); vwGardenWalls(wall); ")
+rep("  for (const s of [-1, 1]) wall(VX - 44, VZ + s * 13, VX - 13, VZ + s * 13); ","  wall(VX - 44, VZ - 13, VX - 13, VZ - 13); ")
+rep("for (const h of houses) gridRect(h.x, h.z, h.hw, h.hd, 1);","for (const h of houses) { const k = h.walk === undefined ? 0 : 0.1; gridRect(h.x, h.z, h.hw - k, h.hd - k, 1); }")
+rep("const LANE_PATROLS = [[[-206, -148],","const LANE_PATROLS = [[[-211.5, -152.5],") # (the old point was inside an earth bank, so those two never walked)
+rep("function updateFires(dt) {\n","function updateFires(dt) {\n  vdTick(dt); vwTick();\n")
+rep("(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1)) { endT","(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || vdRubbleStops(o.x + T1.x * t, y, o.z + T1.z * t) || vwStops(o.x + T1.x * t, y, o.z + T1.z * t)) { endT")
 rep("        const dest = from === 'east' ? V(","        const dest = vdHide(from, k) || (from === 'east' ? V(")
 rep("V(VX + rand(-4, 4), 0, VZ - 28 - rand(0, 16));","V(VX + rand(-4, 4), 0, VZ - 28 - rand(0, 16)));")
 rep("  const kind = flat || warm || green ?","  const kind = mat.userData.paint ? mat.userData.paint : flat || warm || green ?")
