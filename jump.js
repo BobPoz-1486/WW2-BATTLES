@@ -4,12 +4,13 @@
 const JP = CONFIG.jump;
 const jumpOn = () => JP.on && JP.maps.includes(mapMode);
 const jumpFresh = () => ({ climb: null, lift: 0, jumpV: 0, dip: 0, jumpWait: 0, tilt: 0, lowT: 0, lowNear: null });
+const noClimb = (x, z) => mapMode === 'xmas' && z > BLOCK_Z; // the roadblock of felled trees in Part 3 is the end of the map
 function climbSpot(dx, dz) { // the free spot behind something low, in this direction (or null)
   const x = player.pos.x, z = player.pos.z, corner = (a, b) => Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => { const v = gridAt(a + i * 0.36, b + j * 0.36); return v === 0 ? 0 : v === 3 ? 1 : 9; }));
   let low = false;
   for (let d = 0.1; d <= JP.climbReach + JP.climbMax; d += 0.1) {
     const v = corner(x + dx * d, z + dz * d); if (v === 9) return null; // a tree or a wall is in the way
-    if (v === 1) low = true; else if (low) return { x: x + dx * d, z: z + dz * d, d }; else if (d > JP.climbReach) return null;
+    if (v === 1) low = true; else if (low) return noClimb(x + dx * d, z + dz * d) ? null : { x: x + dx * d, z: z + dz * d, d }; else if (d > JP.climbReach) return null;
   }
   return null;
 }
@@ -19,7 +20,8 @@ function climbAhead() { // straight ahead first, then a little to the sides
   return best;
 }
 function jump() {
-  if (phase !== 'foot' || !jumpOn() || foot.climb || foot.seated || foot.carry || foot.lift > 0 || foot.jumpWait > 0) return;
+  if (phase === 'foot' && jumpOn() && foot.carry) { msg('Too heavy to jump with this', 1.4); return; }
+  if (phase !== 'foot' || !jumpOn() || foot.climb || foot.seated || foot.lift > 0 || foot.jumpWait > 0) return;
   if (foot.crouch) { foot.crouch = false; $('fbCrouch').classList.remove('on'); }
   const s = climbAhead(); if (s) { climbStart(s); return; }
   foot.jumpV = Math.sqrt(2 * 9.8 * JP.height); foot.lift = 0.001;
@@ -49,7 +51,7 @@ function jumpTick(dt, fwd, str) {
     return;
   }
   if ((foot.lowT -= dt) <= 0) { // the button lights up when there is something to climb; a short reminder the first times it stops you
-    foot.lowT = 0.12; foot.lowNear = foot.seated ? null : climbAhead(); b.classList.toggle('on', !!foot.lowNear);
+    foot.lowT = 0.12; foot.lowNear = foot.seated || foot.carry ? null : climbAhead(); b.classList.toggle('on', !!foot.lowNear);
     if (foot.lowNear && fwd > 0.5 && foot.speedNow < 0.5 && jumpTick.told < 3 && mt - jumpTick.at > 8) { jumpTick.told++; jumpTick.at = mt; msg(document.body.classList.contains('touch') ? 'JUMP: climb over it' : 'Space: climb over it', 1.6); }
     if (mt < jumpTick.at) jumpTick.at = -99;
   }

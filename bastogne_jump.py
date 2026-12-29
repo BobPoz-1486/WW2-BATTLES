@@ -10,7 +10,7 @@ def rep(a,b,n=1):
 rep("  // you, on foot\n  ground: {","""  // jumping, and climbing over low things (Space, or the JUMP button)
   jump: {
     on: true,                // false = no jumping (Space fires again)
-    maps: ['woods'],         // where you can jump: 'woods' = Part 1, 'drop' = Part 2, 'xmas' = Part 3
+    maps: ['woods', 'drop', 'xmas'], // where you can jump: 'woods' = Part 1, 'drop' = Part 2, 'xmas' = Part 3
     height: 0.45,            // how high a hop is, in metres (you carry a heavy pack)
     wait: 0.45,              // seconds between landing and the next jump
     climbTime: 0.85,         // seconds to climb over something low (you can't shoot while you climb)
@@ -26,8 +26,8 @@ rep('<button class="fb" id="fbCrouch">CROUCH</button>','<button class="fb" id="f
 rep("fbtn('fbUse', () => useAction());","fbtn('fbUse', () => useAction()); fbtn('fbJump', () => jump());")
 rep("if (e.code === 'Space' && !e.repeat && phase === 'foot') shoot();","if (e.code === 'Space' && !e.repeat && phase === 'foot') { if (jumpOn()) jump(); else shoot(); }")
 rep("e => { if (e.code === 'Space') foot.trigger = true; }","e => { if (e.code === 'Space' && !jumpOn()) foot.trigger = true; }")
-rep("<b>Move</b><span>WASD · Shift run · C crouch. Touch: drag on the left side</span>","<b>Move</b><span>WASD · Shift run · C crouch. Touch: drag on the left side</span>\n      <b>Jump</b><span>Part 1: Space (or JUMP) hops, and climbs over logs and low banks</span>")
-rep("<span>Click (or Space) to fire;","<span>Click to fire (Space too in Parts 2 and 3);")
+rep("<b>Move</b><span>WASD · Shift run · C crouch. Touch: drag on the left side</span>","<b>Move</b><span>WASD · Shift run · C crouch. Touch: drag on the left side</span>\n      <b>Jump</b><span>Space (or JUMP) hops, and climbs over logs, low walls and banks</span>")
+rep("<span>Click (or Space) to fire;","<span>Click to fire;")
 rep("· Q switches Garand / Thompson · C crouch' :","· Space jump or climb · Q switches Garand / Thompson · C crouch' :")
 rep("'Left side: move · right side: look · SWAP","'Left side: move · right side: look · JUMP also climbs over logs · SWAP")
 # moving
