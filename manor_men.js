@@ -1,9 +1,9 @@
 /* =====================================================================
-   HOW SOLDIERS MOVE at Brécourt Manor: real human moves (manor_moves.js) put on the same soldiers.
+   HOW SOLDIERS MOVE in D-Day (Brécourt Manor and the paratrooper level): real human moves (manor_moves.js) put on the same soldiers.
    Only the look changes: speeds, aim, sight and how easily a man is hit stay the same. Far-away men are still drawn as one piece.
-   In our figures the parts called "L" are at -x, which is the man's own RIGHT side. Settings are in CONFIG.manor.men.
+   In our figures the parts called "L" are at -x, which is the man's own RIGHT side. Settings are in CONFIG.men.
    ===================================================================== */
-const MN = CB.men, MN_SPLIT = new Map(), MN_BODIES = [];
+const MN = CONFIG.men, MN_MAPS = ['manor', 'normandy'], MN_SPLIT = new Map(), MN_BODIES = [];
 const mnClips = {}; // unpacked when first needed
 function mnClip(k) {
   if (mnClips[k]) return mnClips[k]; const [d, n, b] = MEN_MOVES[k], raw = atob(b), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
@@ -28,7 +28,7 @@ function mnCut(geo, y) { // one shape as two (above and below a line), sharing t
   for (let i = 0; i < n; i += 3) { const a = at(i), b = at(i + 1), c = at(i + 2); ix[(p.getY(a) + p.getY(b) + p.getY(c)) / 3 > y ? 0 : 1].push(a, b, c); }
   const r = ix.map(l => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(l); g.userData.shared = true; return g; }); MN_SPLIT.set(geo, r); return r;
 }
-const menOn = s => MN.on && mapMode === 'manor' && (s.mm || (SG[s.de ? 'de' : 'us'].fore && s.g.children.length >= 6 && s.role !== 'boat' && mnRig(s)));
+const menOn = s => MN.on && MN_MAPS.includes(mapMode) && (s.mm || (SG[s.de ? 'de' : 'us'].fore && s.g.children.length >= 6 && s.role !== 'boat' && mnRig(s)));
 function mnRig(s) { // the same pieces, free to move on their own; the old figure stays hidden, for drawing him far away
   const old = s.g.children.slice(0, 6), mat = old[0].material, g = new THREE.Group(), add = geo => { const m = new THREE.Mesh(geo, mat); m.userData.painted = true; g.add(m); return m; };
   const [head, body] = mnCut(old[0].geometry, 1.485), arm = old[1].children[0].geometry, thigh = old[3].children[0].geometry, [shin, foot] = mnCut(s.shinL.children[0].geometry, -0.345), fore = SG[s.de ? 'de' : 'us'].fore;
@@ -71,7 +71,8 @@ function menAnimate(s, dt) {
   const gone = Math.hypot(s.pos.x - M.x, s.pos.z - M.z); M.x = s.pos.x; M.z = s.pos.z; if (dt > 0 && gone < 1) M.v += (gone / dt - M.v) * (1 - Math.exp(-dt / 0.12)); // how fast he really goes
   M.t += dt; M.shot += dt; M.duck += dt;
   const fight = !!(s.target && s.seen) || s.role === 'mg'; if (M.loadIn > 0 && (M.loadIn -= dt) <= 0) M.load = M.loadFor; else if (M.load > 0) M.load -= dt;
-  const legs = s.moving > 0.2 ? 'go' : s.crouch ? 'kneel' : fight ? 'aim' : 'idle', up = legs === 'go' ? 'go' : M.load > 0 ? 'reload' : fight || M.shot < 0.8 ? 'aim' : 'idle', key = legs + up;
+  const calm = s.de && !s.alerted && mapMode === 'normandy', hiding = s.role === 'hide' && !s.found; // (at night, men who suspect nothing take it easy; your lost squad mates keep their heads down)
+  const legs = s.moving > 0.2 && M.v > 0.12 ? (calm ? 'stroll' : 'go') : s.crouch ? 'kneel' : fight ? 'aim' : calm ? 'stand' : 'idle', up = hiding ? 'hide' : legs === 'go' ? 'go' : M.load > 0 ? 'reload' : fight || M.shot < 0.8 ? 'aim' : 'idle', key = legs + up;
   if (key !== M.want) { M.want = key; M.wantT = 0; } else M.wantT += dt; // (a change must last a moment, so nobody twitches)
   if (key !== M.key && (M.wantT > 0.09 || !M.key)) { const big = M.key && (legs === 'kneel') !== M.kneel; M.from.set(M.now); M.k = M.key ? 0 : 1; M.len = big ? 0.42 : 0.24; M.key = key; M.legs = legs; M.up = up; M.kneel = legs === 'kneel'; }
   // steps fit the ground he covers, so his boots don't slide
@@ -79,8 +80,9 @@ function menAnimate(s, dt) {
   if (s.far) return;
   if (M.legs === 'go') { mnAt('walk', M.ph, true, mnA); if (run > 0) { mnAt('run', M.ph, true, mnB); mnMix(mnA, 0, mnB, 0, run, mnA); } }
   else {
-    if (M.legs === 'kneel') mnAt('kneel', 0, false, mnA); else mnAt(M.legs, M.legs === 'aim' ? 0 : M.t / mnClip('idle').d, true, mnA);
+    if (M.legs === 'stroll') mnAt('stroll', M.ph, true, mnA); else if (M.legs === 'kneel' || M.legs === 'stand') mnAt(M.legs, 0, false, mnA); else mnAt(M.legs, M.legs === 'aim' ? 0 : M.t / mnClip('idle').d, true, mnA);
     if (M.up === 'reload') mnAt('reload', 1 - M.load / M.loadFor, false, mnB); else if (M.up === 'aim') mnAt('aim', Math.min(1, M.shot / 1.2), false, mnB); else mnAt('idle', M.t / mnClip('idle').d, true, mnB);
+    if (M.up === 'hide') { mnTip(mnB, 0.5, MN_CHEST); mnTip(mnB, -0.35, MN_HEAD); mnTip(mnB, -0.2, MN_GUN); } // hunched over, eyes up
     for (const i of MN_UP) mnA[i] = mnB[i];
     if (M.up === 'aim' && s.target) { const t = tpos(s.target), d = Math.hypot(t.x - s.pos.x, t.z - s.pos.z), a = -clamp((groundY(t.x, t.z) - gy) / Math.max(d, 3), -0.4, 0.4); mnTip(mnA, a * 0.5, MN_CHEST); mnTip(mnA, a, MN_GUN); } // up or down the slope
   }
@@ -104,6 +106,7 @@ function menMuzzle(s, out) { // where the flash belongs: the end of the gun he i
 
 /* ---------- Falling ---------- */
 const MN_FALLS = { fallA: { from: 0.34, kneel: 0.50, rate: 1.5 }, fallB: { from: 0, rate: 1 }, fallD: { from: 0.05, kneel: 0.42, rate: 1 } };
+const mnSlope = (x, z, out) => out.set(groundY(x - 0.5, z) - groundY(x + 0.5, z), 1, groundY(x, z - 0.5) - groundY(x, z + 0.5)).normalize(); // which way the ground faces
 function mnLie(s, k) { // where would this fall leave him?
   const c = mnClip(k), i = (c.n - 1) * 60; mq.set(c.f[i + 8], c.f[i + 9], c.f[i + 10], c.f[i + 11]); mA.set(0, 0.45, 0).applyQuaternion(mq); const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), px = c.f[i], pz = c.f[i + 2], at = (x, z) => [s.pos.x + x * cy + z * sy, s.pos.z - x * sy + z * cy], [hx, hz] = at(px + mA.x, pz + mA.z), [lx, lz] = at(px - mA.x, pz - mA.z);
   let bad = 0; for (const [x, z] of [[hx, hz], [lx, lz]]) { bad += Math.max(0, Math.abs(groundY(x, z) - groundY(s.pos.x, s.pos.z)) - 0.35); if (gridAt(x, z) === 1) bad += 1; }
@@ -114,7 +117,7 @@ function mnFall(s, dt, gy) {
   if (!M.dead) { // pick one of the falls that leaves him on clear ground
     M.dead = true; M.from.set(M.key ? M.now : mnAt('idle', 0, true, mnA)); const all = (MN.falls ? Object.keys(MN_FALLS).filter(k => !M.kneel || MN_FALLS[k].kneel) : ['fallD']).map(k => mnLie(s, k)).sort((a, b) => a.bad - b.bad), ok = all.filter(l => l.bad <= all[0].bad + 0.1);
     M.lie = pick(ok); const f = MN_FALLS[M.lie.k]; M.ft = M.kneel ? f.kneel : f.from; M.rate = f.rate / mnClip(M.lie.k).d; M.t = 0; M.back = 0; M.g.visible = true;
-    M.tilt = new THREE.Quaternion().setFromUnitVectors(shUp, manorN(M.lie.x, M.lie.z, mA)); mA.set(M.lie.x - s.pos.x, 0, M.lie.z - s.pos.z).applyQuaternion(M.tilt); M.dy = groundY(M.lie.x, M.lie.z) - gy - mA.y;
+    M.tilt = new THREE.Quaternion().setFromUnitVectors(shUp, mnSlope(M.lie.x, M.lie.z, mA)); mA.set(M.lie.x - s.pos.x, 0, M.lie.z - s.pos.z).applyQuaternion(M.tilt); M.dy = groundY(M.lie.x, M.lie.z) - gy - mA.y;
   }
   s.deadT += dt; if (M.still) return; M.t += dt; M.ft = Math.min(1, M.ft + dt * M.rate);
   const e = clamp(M.t / 0.9, 0, 1), k = e * e * (3 - 2 * e); s.g.quaternion.setFromAxisAngle(shUp, s.yaw); mq.identity().slerp(M.tilt, k); s.g.quaternion.premultiply(mq); s.g.position.set(s.pos.x, gy + M.dy * k, s.pos.z); // he ends up lying along the slope

@@ -7,6 +7,13 @@ assert 'manor.light' not in s,'this page already has the light'
 def rep(a,b,n=1):
     global s
     assert s.count(a)==n,('MISS',s.count(a),a[:140]); s=s.replace(a,b)
+rep("  polish: { // picture polish","""  men: {                   // how the soldiers move at Brécourt Manor and in the paratrooper level (men). Looks only: aim, speed and hits stay the same
+    on: true,              // false = the old stiff soldiers
+    falls: true,           // several ways of falling (false = always the same one)
+    duck: true,            // Germans flinch when your bullet passes close by
+    walkersNear: 60,       // metres: walking men closer than this are drawn moving (standing men use polish.farSoldier)
+  },
+  polish: { // picture polish""")
 rep("    ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground\n","""    light: {                 // the morning light at Brécourt Manor (manor.light)
       on: true,              // false = the old flat light
       brightness: 1.0,       // the whole picture
@@ -39,12 +46,6 @@ rep("    ground: {                // the shape of the land (metres). Set hills, 
       headMove: 1.0,         // how much your head moves with your steps (0 = not at all; also off with the device's Reduce Motion)
       gunMove: 1.0,          // how much the gun swings and trails behind (0 = not at all)
     },
-    men: {                   // how the soldiers move at Brécourt Manor (manor.men). Looks only: aim, speed and hits stay the same
-      on: true,              // false = the old stiff soldiers
-      falls: true,           // several ways of falling (false = always the same one)
-      duck: true,            // Germans flinch when your bullet passes close by
-      walkersNear: 60,       // metres: walking men closer than this are drawn moving (standing men use polish.farSoldier)
-    },
     ground: {                // the shape of the land (metres). Set hills, lane, ditch, trench and rise to 0 for flat ground
 """)
 rep("function buildManor() {\n","\n".join(open(os.path.join(H,f),encoding='utf-8').read() for f in ('manor_nature.js','manor_walk.js','manor_moves.js','manor_men.js'))+"\n"+open(os.path.join(H,'manor_light.js'),encoding='utf-8').read()+"\nfunction buildManor() {\n")
@@ -62,14 +63,87 @@ rep("#vignette{position:fixed;","body.sunlit #vignette{opacity:.22}body.sunlit #
 rep("  const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;\n","  let vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed; if (walkOn()) [vx, vz] = walkEase(vx, vz, dt);\n")
 rep("  if (foot.speedNow > 0.4) { // head bob and footsteps\n","  if (walkOn()) walkSteps(dt, ox, oz); else if (foot.speedNow > 0.4) { // head bob and footsteps\n")
 rep("foot.yaw + rand(-1, 1) * shake * 0.006, 0);\n  foot.hitDirs","foot.yaw + rand(-1, 1) * shake * 0.006, 0); if (walkOn()) walkCamera(dt);\n  foot.hitDirs")
-# soldiers: real human moves (only on this map)
+# soldiers: real human moves (here and in the paratrooper level)
 rep("function animateSoldier(s, dt) {\n","function animateSoldier(s, dt) {\n  if (menOn(s)) return menAnimate(s, dt);\n")
 rep("function muzzle(s, out) { return out","function muzzle(s, out) { if (s.mm && menMuzzle(s, out)) return out; return out")
 rep("function soldierShot(s, t, mg) {\n","function soldierShot(s, t, mg) {\n  menShot(s, mg);\n")
-rep("  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n","  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n  if (mapMode === 'manor') menNearMiss(o, T1, endT);\n")
+rep("  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n","  if (hit && (ht < range || Math.random() < range / ht)) { killSoldier(hit, true); return true; }\n  menNearMiss(o, T1, endT);\n")
 rep("function clearSoldiers() {\n","function clearSoldiers() {\n  menClear();\n")
 rep("for (const o of s.farParts) o.visible = !far;","for (const o of s.farParts) o.visible = !far && !s.mm; if (s.mm) s.mm.g.visible = !far;")
 rep("    const ok = F > 0 && !s.crouch","    const ok = F > 0 && !(s.mm && (!s.alive || s.mm.kneel || (s.moving > 0.2 && Math.hypot(s.pos.x - cx, s.pos.z - cz) < MN.walkersNear))) && !s.crouch")
 rep("    if (!s.alive) { if (s.deadT > 0.4) put(","    if (!s.alive && s.mm) { if (s.mm.down) put(s.mm.lie.x, polFeetY(s), s.mm.lie.z, 0.9, 2.1, s.mm.lie.yaw); continue; }\n    if (!s.alive) { if (s.deadT > 0.4) put(")
 rep("for (const s of soldiers) if (s.alive && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.crouch ? 1.1 : 1.8);","for (const s of soldiers) if ((s.alive || (s.mm && !s.mm.down)) && !s.gone && s.g.visible && Math.hypot(s.pos.x - camera.position.x, s.pos.z - camera.position.z) < 60) put(s.pos.x, s.pos.z, s.mm && !s.far ? s.mm.tall : s.crouch ? 1.1 : 1.8);")
+# the D-Day village: real houses, cobbled streets, a church with a clock
+rep("  polish: { // picture polish","""  village: {               // the village in the paratrooper level (village)
+    on: true,              // false = the old plain houses
+    litWindows: 0.07,      // share of windows with a lamp still burning (0 = all dark)
+    cobbles: true,         // paved streets
+    inside: true,          // two houses on the west side you can walk through, and the garden lane behind them
+    gardenHint: true,      // the sergeant tells you about them
+    damage: 4,             // how many shelled houses (0 to 4)
+    burning: true,         // the house on fire is burnt out, with flames in its windows
+    rubbleCover: true,     // heaps of rubble are cover for you and the Germans (false = only looks)
+    windowsFrom: 46,       // metres: windows further away than this are drawn in a simpler shape (faster)
+    drawFrom: 210,         // metres: from further away the houses are drawn plain (faster)
+  },
+  polish: { // picture polish""")
+rep("    hedgerow:      { file: 'hedgerow.glb' },","    village:       { file: 'village.glb' },        // tiled roofs, shuttered windows, doors and chimneys\n    hedgerow:      { file: 'hedgerow.glb' },")
+rep("  hedgerow: (G, root) => libFrom('hedgerow', root), omaha:","  village: (G, root) => libFrom('village', root), hedgerow: (G, root) => libFrom('hedgerow', root), omaha:")
+# (the painted ground is a few enormous triangles, too coarse to lay a street on: the village gets its own finer piece of it)
+rep("hole.lineTo(B.x0, -B.z0); disc.holes.push(hole);","hole.lineTo(B.x0, -B.z0); disc.holes.push(hole);\n  const P = VILLAGE_PATCH; hole.curves.length = 0; hole.moveTo(B.x0, -B.z0); for (const [x, z] of [[B.x0, B.z1], [B.x1, B.z1], [B.x1, B.z0], [P.x1, B.z0], [P.x1, P.z0], [P.x0, P.z0], [P.x0, B.z0], [B.x0, B.z0]]) hole.lineTo(x, -z);")
+rep("  scene.add(ground);\n","""  scene.add(ground);
+  { const pg = new THREE.PlaneGeometry(P.x1 - P.x0, B.z0 - P.z0, 20, 14).rotateX(-Math.PI / 2).translate((P.x0 + P.x1) / 2, 0, (P.z0 + B.z0) / 2), q = pg.attributes.position; for (let i = 0; i < q.count; i++) pg.attributes.uv.setXY(i, q.getX(i) / MAP + 0.5, 0.5 - q.getZ(i) / MAP); scene.add(new THREE.Mesh(pg, ground.material)); }
+""")
+rep("const NORM_BOX = {","const VILLAGE_PATCH = { x0: -190, x1: 70, z0: -460 }; // the village's own piece of ground, north of the box below\nconst NORM_BOX = {")
+rep("// village: stone houses along the crossroads and a church with a tall steeple\n",open(os.path.join(H,'village_houses.js'),encoding='utf-8').read()+"\n"+open(os.path.join(H,'village_damage.js'),encoding='utf-8').read()+"\n"+open(os.path.join(H,'village_inside.js'),encoding='utf-8').read()+"\n// village: stone houses along the crossroads and a church with a tall steeple\n")
+rep("  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#77705f')));\n  scene.add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true })));\n","  if (VH.on) dressVillage(walls, roofs); else {\n  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#77705f')));\n  scene.add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true }))); }\n")
+rep("for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\n","for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\nif (VH.on) gridRect(VH_WELL.x, VH_WELL.z, 0.9, 0.9, 2); // the well\n")
+rep("  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n\n  // far away: farms","  vwSquares(parts);\n  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n  vdStreet(); // rubble from the shelled houses\n\n  // far away: farms")
+rep("  for (const s of [-1, 1]) wall(VX + s * 13, VZ + 13, VX + s * 13, VZ + ARM - 10); ","  wall(VX + 13, VZ + 13, VX + 13, VZ + ARM - 10); vwGardenWalls(wall); ")
+rep("  for (const s of [-1, 1]) wall(VX - 44, VZ + s * 13, VX - 13, VZ + s * 13); ","  wall(VX - 44, VZ - 13, VX - 13, VZ - 13); ")
+# smarter Germans in the village
+rep("  village: {               // the village","""  brains: {                // smarter Germans in the D-Day village (brains)
+    on: true,              // false = they hold one spot, like before
+    runs: 16, leash: 22,   // metres: the furthest one run goes, and how far a man strays from his post
+    // movers: how many run at once · nerve: near misses before he moves (lower = sooner) · flank: chance each half second that he tries your side
+    // rest: seconds between two moves · blind: shots at the place he last saw you
+    easy:   { movers: 1, nerve: 2,   flank: 0,    rest: 14, blind: 1 },
+    normal: { movers: 2, nerve: 1.5, flank: 0.03, rest: 9,  blind: 2 },
+    hard:   { movers: 3, nerve: 0.9, flank: 0.08, rest: 6,  blind: 3 },
+  },
+  village: {               // the village""")
+rep("function updateSoldiers(dt) {\n",open(os.path.join(H,'german_brains.js'),encoding='utf-8').read()+"function updateSoldiers(dt) {\n  gbTick(dt);\n")
+rep("      if (s.target && s.seen) { // fighting\n","      if (gbMove(s, dt)) { /* running to better cover, or firing blind */ } else if (s.target && s.seen) { // fighting\n")
+# the crossroads flag
+rep("  brains: {                // smarter Germans","""  flag: {                  // the flag at the village crossroads (flag)
+    on: true,              // false = the old way: clear out every German, then wait for dawn
+    radius: 10,            // metres: how close to the pole you must be
+    take: 12,              // seconds to take it on your own
+    mateHelp: 0.25,        // each squad mate near the flag speeds it up by this much (0.25 = 25%)
+    lastChance: 30,        // seconds to win it back if they hold it at dawn
+    // lose: seconds one or two Germans need to bring your flag down · wait: seconds an attacker shoots from cover before his first run · rush: how many run at once
+    easy:   { lose: 40, wait: 16, rush: 1 },
+    normal: { lose: 28, wait: 10, rush: 2 },
+    hard:   { lose: 20, wait: 6,  rush: 3 },
+  },
+  brains: {                // smarter Germans""")
+rep("function gbTick(dt) {",open(os.path.join(H,'village_flag.js'),encoding='utf-8').read()+"function gbTick(dt) {")
+rep("if (gbMove(s, dt)) { /* running to better cover, or firing blind */ }","if (gbMove(s, dt) || flagMove(s, dt)) { /* running to better cover or for the flag, or firing blind */ }")
+rep("  startGlideIn();\n  phase = 'foot'; foot.stage = stage;","  startGlideIn(); flagReset(stage);\n  phase = 'foot'; foot.stage = stage;")
+rep("    foot.stage = 'hold'; foot.stageT = 0;","    flagTaken(); foot.stage = 'hold'; foot.stageT = 0;")
+rep("  } else if (foot.stage === 'assault') {\n    const left = soldiers","  } else if (foot.stage === 'assault') {\n    if (flagAssault(dt)) return;\n    const left = soldiers")
+rep("    setObjective(`Hold the crossroads until dawn: ${","    if (flagHold(dt, left)) { if (phase !== 'foot') return; } else setObjective(`Hold the crossroads until dawn: ${")
+rep("    if ((foot.wave >= waves.length && attackers.length === 0) || foot.stageT >= GC.holdTime) endGround(true);","    if (((foot.wave >= waves.length && attackers.length === 0) || foot.stageT >= GC.holdTime) && !flagBlocksWin()) endGround(true);")
+rep("body.foot #msg{top:30%}","""body.foot #msg{top:30%}
+#flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
+#flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}""")
+rep("  menNearMiss(o, T1, endT);\n","  menNearMiss(o, T1, endT); gbNear(o, T1, endT);\n")
+rep("  s.alive = false; s.deadT = 0; s.crouch = false; s.moving = 0;\n","  s.alive = false; s.deadT = 0; s.crouch = false; s.moving = 0; if (s.de) gbHeat(s.pos.x, s.pos.z, 9, 1);\n")
+rep("for (const h of houses) gridRect(h.x, h.z, h.hw, h.hd, 1);","for (const h of houses) { const k = h.walk === undefined ? 0 : 0.1; gridRect(h.x, h.z, h.hw - k, h.hd - k, 1); }")
+rep("const LANE_PATROLS = [[[-206, -148],","const LANE_PATROLS = [[[-211.5, -152.5],") # (the old point was inside an earth bank, so those two never walked)
+rep("function updateFires(dt) {\n","function updateFires(dt) {\n  vdTick(dt); vwTick(); flagTick(dt);\n")
+rep("(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1)) { endT","(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || vdRubbleStops(o.x + T1.x * t, y, o.z + T1.z * t) || vwStops(o.x + T1.x * t, y, o.z + T1.z * t)) { endT")
+rep("        const dest = from === 'east' ? V(","        const dest = vdHide(from, k) || (from === 'east' ? V(")
+rep("V(VX + rand(-4, 4), 0, VZ - 28 - rand(0, 16));","V(VX + rand(-4, 4), 0, VZ - 28 - rand(0, 16)));")
+rep("  const kind = flat || warm || green ?","  const kind = mat.userData.paint ? mat.userData.paint : flat || warm || green ?")
 open(F,'w',encoding='utf-8',newline='').write(s);print('manor light ok')
