@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>WW2: Iwo Jima (the island, first look)</title>
+<title>WW2: Iwo Jima (first look)</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#f3efe3;font:600 15px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -18,7 +18,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </head>
 <body>
 <canvas id="game"></canvas>
-<div id="top">Iwo Jima: the island<small id="speed">...</small><small id="help"></small></div>
+<div id="top">Iwo Jima: first look<small id="speed">...</small><small id="help"></small></div>
 <div id="views"></div>
 <div id="load">Shaping the island...</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -43,6 +43,10 @@ const CONFIG = {
     haze: '#b9c6cf', hazeThick: 0.00042, zenith: '#3f6f9f',
   },
   walk: { speed: 2.6, run: 5.2 }, // metres per second
+  men: {
+    on: true, falls: true, duck: true, // real human moves; several ways of falling; men flinch at near shots
+    near: 11,                  // men closer than this are drawn in full detail, in metres (higher = nicer, slower)
+  },
 };
 /* ===================================================================== */
 const $ = id => document.getElementById(id);
@@ -59,19 +63,22 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true })
 let sharp = Math.min(window.devicePixelRatio || 1, 2); renderer.setPixelRatio(sharp);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.1, 9000); camera.rotation.order = 'YXZ'; scene.add(camera);
 //ISLAND
+//PEOPLE
 /* ---------- Looking round: ready-made spots, then walk where you like ---------- */
 const VIEWS = [
   ['Landing craft', -10, 1.9, 170, 0.18, 0.04, true], ['Beach', 6, 0, -4, 0.62, 0.06], ['Top of the sand', 12, 0, -72, 2.6, -0.06], ['Inland', -60, 0, -150, 1.0, 0.08],
   ['Foot of the volcano', -150, 0, -118, 1.5, 0.16], ['On the path', -268, 0, -140, 0.15, 0.02], ['Summit', -357, 0, -163, -1.42, -0.2], ['From the air', 250, 150, 260, 0.75, -0.3, true],
+  ['Ride in', 0, 0, 0, 0, 0.02, 'ride'], ['Marines', 21.8, 0, -6.2, -0.05, -0.05], ['Japanese soldiers', -155, 0, -73.8, 0.02, -0.07], ['Landing vehicle', 23.6, 0, 4.4, -0.78, -0.03],
 ];
-const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fly: false, jumped: true }, keys = {}, stick = { id: null, x: 0, y: 0, x0: 0, y0: 0 }, look = { id: null, x: 0, y: 0 }; let touch = matchMedia('(pointer:coarse)').matches;
-function go(k) { const [, x, y, z, yaw, pitch, fly] = VIEWS[k]; Object.assign(me, { x, z, yaw, pitch, fly: !!fly, y: fly ? y : iwH(x, z) + 1.65, jumped: true }); document.querySelectorAll('#views button').forEach((b, i) => b.classList.toggle('on', i === k)); }
+const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fly: false, jumped: true }, keys = {}, stick = { id: null, x: 0, y: 0, x0: 0, y0: 0 }, eye = { id: null, x: 0, y: 0 }; let touch = matchMedia('(pointer:coarse)').matches;
+function go(k) { const [, x, y, z, yaw, pitch, fly] = VIEWS[k]; Object.assign(me, { x, z, yaw, pitch, fly: fly === true, ride: fly === 'ride', y: fly === true ? y : iwH(x, z) + 1.65, jumped: true }); document.querySelectorAll('#views button').forEach((b, i) => b.classList.toggle('on', i === k)); }
 VIEWS.forEach(([name], k) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => go(k); $('views').append(b); });
-addEventListener('keydown', e => { keys[e.code] = true; const n = +e.key; if (n >= 1 && n <= VIEWS.length) go(n - 1); }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-$('game').addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; if (touch && e.clientX < innerWidth / 2 && stick.id === null) Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); else Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY }); });
-addEventListener('pointermove', e => { if (e.pointerId === stick.id) { stick.x = clamp((e.clientX - stick.x0) / 60, -1, 1); stick.y = clamp((stick.y0 - e.clientY) / 60, -1, 1); } else if (e.pointerId === look.id) { me.yaw -= (e.clientX - look.x) * 0.005; me.pitch = clamp(me.pitch - (e.clientY - look.y) * 0.004, -1.3, 1.3); look.x = e.clientX; look.y = e.clientY; } });
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; } if (e.pointerId === look.id) look.id = null; });
+addEventListener('keydown', e => { keys[e.code] = true; const n = '1234567890-='.indexOf(e.key); if (n >= 0 && n < VIEWS.length) go(n); }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+$('game').addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; if (touch && e.clientX < innerWidth / 2 && stick.id === null) Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); else Object.assign(eye, { id: e.pointerId, x: e.clientX, y: e.clientY }); });
+addEventListener('pointermove', e => { if (e.pointerId === stick.id) { stick.x = clamp((e.clientX - stick.x0) / 60, -1, 1); stick.y = clamp((stick.y0 - e.clientY) / 60, -1, 1); } else if (e.pointerId === eye.id) { me.yaw -= (e.clientX - eye.x) * 0.005; me.pitch = clamp(me.pitch - (e.clientY - eye.y) * 0.004, -1.3, 1.3); eye.x = e.clientX; eye.y = e.clientY; } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; } if (e.pointerId === eye.id) eye.id = null; });
 function move(dt) {
+  if (me.ride && look.ready) { iwOnLvt(look.ride, 0.05, LV.step + 1.62, 0.86, camera.position); me.x = camera.position.x; me.z = camera.position.z; me.y = camera.position.y; camera.rotation.set(me.pitch, me.yaw, 0); return; } // standing on the step behind the driver
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + stick.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x, m = Math.hypot(f, s); if (keys.ArrowLeft) me.yaw += 1.6 * dt; if (keys.ArrowRight) me.yaw -= 1.6 * dt; if (keys.ArrowUp) me.pitch = Math.min(1.3, me.pitch + dt); if (keys.ArrowDown) me.pitch = Math.max(-1.3, me.pitch - dt);
   if (m > 0.05) { const v = (me.fly ? 24 : keys.ShiftLeft || stick.y > 0.92 ? CONFIG.walk.run : CONFIG.walk.speed) / Math.max(1, m), sx = -Math.sin(me.yaw), sz = -Math.cos(me.yaw), dx = (f * sx - s * sz) * v * dt, dz = (f * sz + s * sx) * v * dt, h = iwH(me.x, me.z), far = Math.hypot(dx, dz) || 1, ahead = iwH(me.x + dx / far, me.z + dz / far); if (me.fly || (ahead - h < 1.05 && ahead > -1.3)) { me.x += dx; me.z += dz; } } // (too steep, or too deep: you stop)
   if (!me.fly) me.y += (Math.max(iwH(me.x, me.z), -1.2) + 1.65 - me.y) * Math.min(1, dt * 12); else me.y = Math.max(me.y, iwH(me.x, me.z) + 2);
@@ -79,8 +86,8 @@ function move(dt) {
 }
 function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } addEventListener('resize', size); size();
 let last = 0, frames = 0, since = 0, ready = false;
-function loop(now) { requestAnimationFrame(loop); if (!ready) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; move(dt); iwUpdate(dt, me.jumped); me.jumped = false; renderer.render(scene, camera); frames++; if (now - since > 1000) { $('speed').textContent = `${Math.round(frames * 1000 / (now - since))} pictures a second`; frames = 0; since = now; } }
-setTimeout(() => { try { iwBuild(scene); go(0); $('help').textContent = touch ? 'Left side: walk · right side: look' : 'WASD walk · Shift run · drag to look · keys 1 to 8'; $('load').remove(); ready = true; since = last = performance.now(); } catch (e) { $('load').textContent = 'The island could not be made: ' + e.message; throw e; } }, 60);
+function loop(now) { requestAnimationFrame(loop); if (!ready) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; lookUpdate(dt); move(dt); iwUpdate(dt, me.jumped); me.jumped = false; renderer.render(scene, camera); frames++; if (now - since > 1000) { $('speed').textContent = `${Math.round(frames * 1000 / (now - since))} pictures a second`; frames = 0; since = now; } }
+setTimeout(() => { try { iwBuild(scene); go(0); iwLoadShapes(['iwojima.glb', 'ww2weapons.glb']).then(() => { lookBuild(); if (location.hash === '#men') go(9); }, e => { $('help').textContent = 'The soldiers could not be loaded: ' + e.message; }); $('help').textContent = touch ? 'Left side: walk · right side: look' : 'WASD walk · Shift run · drag to look · number keys for the places'; $('load').remove(); ready = true; since = last = performance.now(); } catch (e) { $('load').textContent = 'The island could not be made: ' + e.message; throw e; } }, 60);
 requestAnimationFrame(loop);
 </script>
 </body>

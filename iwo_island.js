@@ -4,8 +4,8 @@
    you land, the narrow neck of the island ahead, the airfield and the rocky north on your right.
    About a quarter of the real size, the volcano a bit taller for its width.
    Needs from the page: THREE, scene, camera, V, rand, pick, clamp, tf, mergeColored, DETAIL and CONFIG.island.
-     iwoBuild(group)   makes everything        iwoH(x, z)      height of the ground
-     iwoUpdate(dt)     every frame             iwoDepth(x, z)  how deep the sea is there (0 on land)
+     iwBuild(group)    makes everything        iwH(x, z)      height of the ground
+     iwUpdate(dt)      every frame             iwDepth(x, z)  how deep the sea is there (0 on land)
    ===================================================================== */
 const IW = CONFIG.island;
 const iwHash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -104,10 +104,10 @@ function iwGrain(seed) { // a repeating picture: red = soft patches, green = gra
 /* ---------- Colours shared by land, sea and sky ---------- */
 const iwU = { // one set of numbers for every shader, so the haze always matches the horizon
   time: { value: 0 }, sun: { value: IW_SUN }, sunC: { value: new THREE.Color(IW.sunColour).multiplyScalar(IW.sunPower) }, skyC: { value: new THREE.Color(IW.shadeColour).multiplyScalar(IW.shadePower) },
-  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, isle: { value: null }, grain: { value: null }, box: { value: new THREE.Vector4(IW_MAP.x0, IW_MAP.z0, 1 / IW_MAP.w, 1 / IW_MAP.d) },
+  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, isle: { value: null }, grain: { value: null }, box: { value: new THREE.Vector4(IW_MAP.x0, IW_MAP.z0, 1 / IW_MAP.w, 1 / IW_MAP.d) },
 };
 const IW_COMMON = `
-  uniform float time, haze; uniform vec3 sun, sunC, skyC, hazeC, zenC; uniform sampler2D isle, grain; uniform vec4 box; varying vec3 vW;
+  uniform float time, haze; uniform vec3 sun, sunC, skyC, hazeC, zenC; uniform sampler2D isle, grain; uniform vec4 box, dry; varying vec3 vW;
   vec3 hazed(vec3 c, float d, float y) { vec3 to = normalize(vW - cameraPosition); float k = 1. - exp(-d * haze * mix(1., .55, clamp(y / 90., 0., 1.))); return mix(c, hazeC + sunC * .05 * pow(max(dot(to, sun), 0.), 6.), k); }`;
 const iwShader = (vertex, fragment, o = {}) => new THREE.ShaderMaterial(Object.assign({ uniforms: iwU, vertexShader: `varying vec3 vW; ${o.attr || ''} ${o.vary || ''} void main() { ${vertex} }`, fragmentShader: `${IW_COMMON} ${o.vary || ''} ${o.head || ''} void main() { ${fragment} }`, extensions: { derivatives: true } }, o.more || {}));
 
@@ -177,7 +177,8 @@ function iwLandUpdate(all) { // which squares to show from here; a few new ones 
 /* ---------- The sea: deep blue-green, pale over the shallows, surf running up the sand, the sun on the waves ---------- */
 function iwSea() {
   const g = new THREE.PlaneGeometry(2, 2, 1, 1).rotateX(-Math.PI / 2), mat = iwShader('vec4 w = vec4(position.x * 9000., 0., position.z * 9000., 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
-    vec2 p = vW.xz, uv = (p - box.xy) * box.zw; float d = distance(vW, cameraPosition), on = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
+    vec2 p = vW.xz, uv = (p - box.xy) * box.zw, dp = p - dry.xy, dl = vec2(dp.x * dry.w - dp.y * dry.z, dp.x * dry.z + dp.y * dry.w); if (abs(dl.x) < 1.05 && dl.y > -3.62 && dl.y < 1.3) discard; // (no water inside the landing vehicle)
+    float d = distance(vW, cameraPosition), on = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
     float deep = mix(8., 8. - texture2D(isle, uv).b * 16., on); vec3 V = normalize(cameraPosition - vW);
     float t = time; vec2 r1 = vec2(p.x * .82 - p.y * .57, p.x * .57 + p.y * .82), r2 = vec2(p.x * .34 + p.y * .94, p.x * -.94 + p.y * .34);
     #define WV(u, s, m) (texture2D(grain, (u) / s + t * m).rg - .5)
@@ -191,7 +192,7 @@ function iwSea() {
     float gl = pow(max(dot(N, normalize(V + sun)), 0.), 160.); c += sunC * gl * (.5 + 1.2 * c2.g);
     // surf: lines of white that run in, break and slide up the black sand
     float run = deep + (a.r - .5) * .55 + sin(p.x * .017 + t * .1) * .12, wave = fract(run * .62 + t * .11), line = smoothstep(.72, .97, wave) * (1. - smoothstep(.97, 1., wave)) * (1. - smoothstep(.9, 2.6, deep)) * step(0., deep);
-    float lace = smoothstep(.42, .75, a.g * .5 + c2.r * .6 + .12), foam = line * (.45 + .75 * lace) + (1. - smoothstep(.02, .55, deep + (c2.r - .5) * .35)) * (.35 + .55 * lace) + smoothstep(.8, .93, a.r * .5 + b.r * .6) * .22 * smoothstep(3., 9., deep) * calm;
+    float lace = smoothstep(.42, .75, a.g * .5 + c2.r * .6 + .12), foam = line * (.12 + .95 * smoothstep(.44, .7, a.g * .4 + c2.g * .7)) + (1. - smoothstep(.0, .34, deep + (c2.r - .5) * .4)) * (.12 + .75 * smoothstep(.45, .7, a.g * .4 + c2.g * .7)) + smoothstep(.8, .93, a.r * .5 + b.r * .6) * .22 * smoothstep(3., 9., deep) * calm;
     c = mix(c, vec3(.86, .88, .87) * (skyC * .62 + sunC * .5), clamp(foam, 0., .93));
     gl_FragColor = vec4(hazed(c, d, 0.), 1.);`);
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = -1; return m;
