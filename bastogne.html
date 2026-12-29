@@ -1062,7 +1062,7 @@ const CONFIG = {
     },
   },
   look: { touchSensitivity: 1 },
-  light: {                 // the winter sun in the woods (Part 1) and over the supply drop (Part 2). Part 3 keeps its own light
+  light: {                 // the winter sun in the woods (Part 1) over the supply drop (Part 2), and moon, fire and sunset in Part 3
     on: true,              // false = the old grey woods
     woods: {
       sunSide: -80, sunHeight: 23,   // degrees: where the sun stands (0 = straight ahead up the trail, 90 = on your left, -90 = on your right) and how high
@@ -1086,6 +1086,17 @@ const CONFIG = {
       haze: 0.0019, mist: 0, clouds: 0.3, glare: 0.3, men: 0.5, wind: 0.6,
       moving: 0.55,        // how dark the shadows of planes, parachutes and half-tracks are (0 = none)
       stoneWalls: true,    // walls of real stones and rounded hay ricks (false = the old blocks)
+    },
+    xmas: {                // Part 3
+      on: true,            // false = the old light and village
+      night: { sunSide: 50, sunHeight: 31,       // Christmas morning before dawn: here the "sun" is the moon
+        brightness: 1.0, sun: 0.66, sunColor: [0.68, 0.78, 1], sky: 0.17, skyColor: [0.42, 0.60, 1.1],
+        haze: 0.0085, mist: 0.12, clouds: 0.35, glare: 0.06, men: 0.5, wind: 0.5 },
+      day: { sunSide: 164, sunHeight: 15,        // the 26th, late afternoon, the sun going down over the road south
+        brightness: 0.85, sun: 3.4, sunColor: [1, 0.70, 0.42], sky: 0.55, skyColor: [0.50, 0.60, 1],
+        haze: 0.0045, mist: 0.12, clouds: 0.5, glare: 0.3, men: 0.5, wind: 0.6 },
+      litWindows: 0.55,    // share of the windows with a light on (0 = none)
+      tankLamps: true,     // a small blacked-out lamp on the front of each German tank
     },
     pinesNear: 24,         // metres: pines closer than this are drawn in full, others as a photo of the same tree (bigger = slower)
     pines: true,           // better pines with snow along the twigs (false = the old ones)
@@ -2058,7 +2069,7 @@ const ML_SKY = `
     return mix(c, mix(hz, w, smoothstep(.02, .30, y)), q.r * .85) + disc * smoothstep(.99985, .99995, k) * (1. - .7 * q.r * stars); }`;
 let mlPlace = null, mlH = () => 0; const mlBg = new THREE.Color(), mlHidden = [];
 const mlN = (x, z, out) => groundN(x, z, out);
-const mlWhere = () => !ML.on ? null : mapMode === 'woods' ? ML_PLACES.woods : mapMode === 'drop' && ML.drop.on ? ML_PLACES.drop : null;
+const mlWhere = () => !ML.on ? null : mapMode === 'woods' ? ML_PLACES.woods : mapMode === 'drop' && ML.drop.on ? ML_PLACES.drop : mapMode === 'xmas' && ML.xmas.on ? (brDay ? ML_PLACES.south : ML_PLACES.eve) : null;
 function mlGo(p) { // the light moves to another place: another sun, another sky
   const s = p.set, h = (s.sunHeight || 0) * Math.PI / 180, a = (s.sunSide || 0) * Math.PI / 180; mlPlace = p; mlH = groundY; mlKey = ''; mlWait = 0;
   ML_SUN.set(-Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h)); if (p.dir) ML_SUN.copy(p.dir()); ML_MID.set(...p.mid); mlMen.material.opacity = s.men || 0.62; mlU.mlMist.value = s.mist; if (mlU.mlWind) mlU.mlWind.value = s.wind;
@@ -2067,12 +2078,12 @@ function mlGo(p) { // the light moves to another place: another sun, another sky
   Object.assign(mlCam, { left: -p.wide / 2, right: p.wide / 2, top: p.high / 2, bottom: -p.high / 2 }); mlCam.updateProjectionMatrix(); mlCam.position.copy(ML_MID).addScaledVector(ML_SUN, ML_FAR / 2); mlCam.lookAt(ML_MID); mlCam.updateMatrixWorld(); mlU.mlM.value.multiplyMatrices(mlCam.projectionMatrix, mlCam.matrixWorldInverse);
   const [bx, bz, bs] = p.box; Object.assign(mlTop, { left: -bs / 2, right: bs / 2, top: bs / 2, bottom: -bs / 2 }); mlTop.updateProjectionMatrix(); mlTop.position.set(bx + bs / 2, 100, bz + bs / 2); mlTop.up.set(0, 0, -1); mlTop.lookAt(bx + bs / 2, 0, bz + bs / 2); mlTop.updateMatrixWorld();
   if (mlRT) { mlRT.dispose(); mlRT = null; } if (mlSky) { mlSky.material.uniforms.cl.value.dispose(); mlSky.geometry.dispose(); scene.remove(mlSky, mlGlare); mlSky = null; }
-  mlMakeSky(s.clouds, p); if (!mlMen.parent) scene.add(mlMen);
+  mlMakeSky(s.clouds, p); mlSky.material.uniforms.stars.value = p.stars || 0; for (const l of fireLights) l.color.set('#ffb678'); if (!mlMen.parent) scene.add(mlMen);
   for (const [o, was] of mlHidden) o.visible = was; mlHidden.length = 0; const look = o => { if (o === mlSky || o === mlGlare) return; if ((o.isPoints && o !== snow) || (o.isSprite && o.position.y > 200 && o.scale.x > 200)) mlHidden.push([o, o.visible]); }; // the old grey clouds, the moon and the stars
   for (const o of scene.children) { look(o); if (p.roots().includes(o)) o.children.forEach(look); }
 }
-function mlLeave() { mlPlace = null; mlU.mlOn.value = 0; for (const [o, was] of mlHidden) o.visible = was; mlHidden.length = 0; if (mlSky) mlSky.visible = mlGlare.visible = false; mlMen.visible = false; for (const L of dressLods) L.on = null; dressTick = 0; }
-const mlOurs = L => { if (L.map === undefined) { let o = (L.near[0] || L.far[0] || {}).parent; while (o && o.parent && o.parent !== scene) o = o.parent; L.map = woodsMapObjs.includes(o) ? 'woods' : o === dropGroup ? 'drop' : 'other'; } return !!mlPlace && mlPlace === ML_PLACES[L.map]; }; // does this patch of scenery belong to the place you are in?
+function mlLeave() { mlPlace = null; for (const l of fireLights) l.color.set('#ff7a2a'); mlU.mlOn.value = 0; for (const [o, was] of mlHidden) o.visible = was; mlHidden.length = 0; if (mlSky) mlSky.visible = mlGlare.visible = false; mlMen.visible = false; for (const L of dressLods) L.on = null; dressTick = 0; }
+const mlOurs = L => { if (L.map === undefined) { let o = (L.near[0] || L.far[0] || {}).parent; while (o && o.parent && o.parent !== scene) o = o.parent; L.map = woodsMapObjs.includes(o) ? 'woods' : o === dropGroup ? 'drop' : o === xmasGroup ? 'xmas' : 'other'; } return !!mlPlace && (mlPlace.map === L.map || mlPlace === ML_PLACES[L.map]); }; // does this patch of scenery belong to the place you are in?
 const brTreeSpots = [];                                    // [x, z, height] of every pine
 
 /* ---------- Branches and twigs: there are so many layers of them that their light is worked out at the corners of each shape, not at every dot (about three times faster) ---------- */
@@ -2200,7 +2211,7 @@ function brOrder() { // draw what is nearest first: whatever it hides then costs
 }
 function brWoods(dt) { // every frame in the woods
   if (--brOrderT < 0) { brOrderT = 12; brOrder(); }
-  if (mapMode === 'drop') return brDropShade();
+  if (mapMode === 'drop') return brDropShade(); if (mapMode === 'xmas') return brXmas();
   if (ML.woods.sift && phase === 'foot' && (brSiftT -= dt) <= 0) { brSiftT = rand(1.2, 3.4) / ML.woods.sift; camera.getWorldDirection(T2); const list = brTreeSpots.filter(t => { const dx = t[0] - camera.position.x, dz = t[1] - camera.position.z, d = Math.hypot(dx, dz); return d > 4 && d < 26 && (dx * T2.x + dz * T2.z) / d > 0.4; }); if (list.length) { const t = pick(list); brSift(t[0] + rand(-1, 1), groundY(t[0], t[1]) + t[2] * rand(0.4, 0.75), t[1] + rand(-1, 1), 6, 0.7); } }
   let moved = false; brChips.forEach((c, i) => { if (!c.on) return; moved = true; c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); c.r.addScaledVector(c.w, dt); const gy = groundY(c.p.x, c.p.z) + 0.03; if (c.p.y < gy) { c.p.y = gy; c.on = 0; c.r.x = 0.1; } brChipMesh.setMatrixAt(i, brM.compose(c.p, brQ.setFromEuler(brE.set(c.r.x, c.r.y, 0)), brS.setScalar(c.s))); }); if (moved) brChipMesh.instanceMatrix.needsUpdate = true;
 }
@@ -3901,7 +3912,7 @@ const GK_DROP = groundKit({ x0: -120, z0: -240, nx: 241, nz: 321, holes: DROP_DU
 } });
 const gkSpotFlat = spot; // (the usual way of placing a piece)
 function buildDrop() {
-  if (dropBuilt) return; dropBuilt = true; GK_DROP.heights(); brMap = brDropOn(); const stones = brWalls(), wallParts = [], wallSpots = [], rickParts = [], rickSpots = [], newHoles = brDropOn() && LIB.brhole_a;
+  if (dropBuilt) return; dropBuilt = true; GK_DROP.heights(); brMap = brDropOn(); const stones = brDropOn() && brWalls(), wallParts = [], wallSpots = [], rickParts = [], rickSpots = [], newHoles = brDropOn() && LIB.brhole_a;
   const spot = (n, x, y, z, ...r) => gkSpotFlat(n, x, y + GK_DROP.h(x, z), z, ...r), L = GK_DROP.lift; // (everything stands on the ground)
   Object.assign(GRID, DROP_GRID);
   const roofs = [], wins = [], homes = [], shells = [], broken = [], drifts = [], wood = [], woodSpots = [], holeParts = [], holeSpots = [], G = dropGroup, parts = [], dark = [];
@@ -3976,7 +3987,7 @@ ML_PLACES.drop = { set: ML.drop, wide: 316, high: 200, mid: [0, 0, -70], box: [-
   kit: () => GK_DROP, roots: () => [dropGroup], skip: () => [...planes.map(p => p.m), ...p47s.map(p => p.m), ...halftracks.map(h => h.g), ...bundles.map(b => b.g), jeepG] }; // (skip: things that move, so their shadows are drawn separately)
 const brDropOn = () => ML.on && ML.drop.on;
 function brWalls() { // two metres of dry-stone wall in three versions, a plain one for far off, and a rick of hay
-  if (!brDropOn() || !ML.drop.stoneWalls || LIB.brwall_a) return brDropOn() && !!LIB.brwall_a;
+  if (!ML.on || !ML.drop.stoneWalls || LIB.brwall_a) return ML.on && !!LIB.brwall_a;
   const lamb = (geo, piece) => { geo.userData.shared = true; const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.userData.piece = piece; return { geo, mat }; }, greys = ['#7d776b', '#8b8475', '#6a665e', '#948b78', '#736c60', '#5f5c56'];
   const cap = (seed, nx, nz) => { // snow lying along the top
     const g = new THREE.PlaneGeometry(2.04, 0.94, nx, nz).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), e = Math.abs(z) / 0.47, end = gkSmooth((1.02 - Math.abs(x)) * 5); p.setXYZ(i, x, 0.93 + 0.15 * Math.sqrt(Math.max(0, 1 - e * e)) + 0.07 * (gkNoise(x * 2.2 + seed * 9 + 9, z * 3 + 5) - 0.5) * end - 0.05 * e * gkHash(Math.round(x * 9) + seed, z > 0 ? 1 : 2) * end, z * (0.88 + 0.16 * gkNoise(x * 2.5 + 30, seed + (z > 0 ? 3 : 8)) * end)); } g.computeVertexNormals(); return g; };
@@ -4003,8 +4014,10 @@ function brWalls() { // two metres of dry-stone wall in three versions, a plain 
 
 // the shadows of things that move: each is a dark blue shape laid on the ground where the sun throws it
 let brShade = null;
+const brShadeMat = map => new THREE.MeshBasicMaterial({ map, color: '#0c1f48', transparent: true, depthWrite: false, fog: false, opacity: ML.drop.moving, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -40 });
+const brShadeBox = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); c.filter = 'blur(5px)'; c.fillStyle = '#fff'; c.fillRect(9, 9, 46, 46); return new THREE.CanvasTexture(cv); };
 function brMakeShade() {
-  const draw = f => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.translate(64, 64); c.filter = 'blur(2px)'; f(c); return new THREE.CanvasTexture(cv); }, mat = map => new THREE.MeshBasicMaterial({ map, color: '#0c1f48', transparent: true, depthWrite: false, fog: false, opacity: ML.drop.moving, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -40 });
+  const draw = f => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.translate(64, 64); c.filter = 'blur(2px)'; f(c); return new THREE.CanvasTexture(cv); }, mat = brShadeMat;
   const e = (c, x, y, w, h) => { c.beginPath(); c.ellipse(x, y, w, h, 0, 0, 7); c.fill(); };
   // 128 dots = 32 m, nose up: a C-47 seen from above
   const plane = draw(c => { e(c, 0, -3, 5.2, 38); c.beginPath(); c.moveTo(-58, -4); c.lineTo(-20, -14); c.lineTo(20, -14); c.lineTo(58, -4); c.lineTo(57, 0); c.lineTo(20, 2); c.lineTo(-20, 2); c.lineTo(-57, 0); c.fill(); e(c, -20, -14, 3.2, 9); e(c, 20, -14, 3.2, 9); e(c, 0, 33, 20, 4.5); });
@@ -4364,10 +4377,12 @@ const GK_XMAS = groundKit({ x0: -120, z0: -200, nx: 241, nz: 401, tufts: CXG.tuf
   const w = gkSmooth((-2 - x) / 6) * gkSmooth((x + 84) / 6) * gkSmooth((-12 - z) / 8) * gkSmooth((z + 172) / 6); // only out in the fields
   let y = (CXG.hills * gkHills(x, z) - CXG.hollows * (Math.exp(-Math.pow((z + 72 + 4 * Math.sin(x / 13)) / 6, 2)) + Math.exp(-Math.pow((z + 128 + 5 * Math.sin(x / 17 + 1)) / 7, 2)))) * w;
   for (const [fx, fz, fr] of XMAS_FLATS) { const q = Math.hypot(fx - x, fz - z); if (q < fr * 1.9) y *= 1 - gkSmooth((fr * 1.9 - q) / (fr * 0.9)); } // level spots
-  return [y, 0];
+  if (!brXmasOn()) return [y, 0];
+  const n = gkNoise(x / 3 + 40, z / 3 + 9), street = x > -66 && x < 66 ? gkSmooth((5 - Math.abs(z - 20)) / 2.5) : 0, road = z > 36 ? gkSmooth((4.2 - Math.abs(x)) / 2) : 0; // trodden, dirty snow along the street and the road
+  return [y, Math.max(street, road) * (0.26 + 0.34 * n)];
 } });
 function buildXmas() {
-  if (xmasBuilt) return; xmasBuilt = true; GK_XMAS.heights();
+  if (xmasBuilt) return; xmasBuilt = true; GK_XMAS.heights(); const nw = brXmasOn(); brMap = nw; const stones = nw && brWalls(), wallParts = [], wallSpots = [], rickParts = [], rickSpots = [], newHoles = nw && LIB.brhole_a;
   const spot = (n, x, y, z, ...r) => gkSpotFlat(n, x, y + GK_XMAS.h(x, z), z, ...r), L = GK_XMAS.lift; // (everything stands on the ground)
   Object.assign(GRID, XMAS_GRID);
   const roofs = [], wins = [], homes = [], shells = [], broken = [], drifts = [], wood = [], woodSpots = [], holeParts = [], holeSpots = [], G = xmasGroup, parts = [], dark = [];
@@ -4397,6 +4412,7 @@ function buildXmas() {
       homes.push(spot('door_s', x, 0, zf, f === 's' ? 0 : Math.PI)); for (const k of [-1, 1]) homes.push(windowSpot(x + k * w * 0.3, 1.6, zf, f, true));
       for (const k of [-1, 0, 1]) homes.push(windowSpot(x + k * w * 0.3, h - 1.6, zf, f, true), windowSpot(x + k * w * 0.3, h - 1.6, zb, bk, true));
       for (const e of [-1, 1]) for (const y of [1.6, h - 1.6]) homes.push(windowSpot(x + e * w / 2, y, z + rand(-1, 1), e > 0 ? 'e' : 'w', true)); }
+    if (nw) for (const k of [-1, 0, 1]) { const zf = z < 20 ? z + d / 2 : z - d / 2, back = z >= 20; if (k) brRooms.push([x + k * w * 0.3, 1.6, zf, back]); brRooms.push([x + k * w * 0.3, h - 1.6, zf, back]); }
     for (let k = 0; k < 5; k++) { const e = k % 4, t = rand(-0.4, 0.4); drifts.push(spot('mound_snow', e === 0 ? x - w / 2 : e === 1 ? x + w / 2 : x + t * w, -0.1, e < 2 ? z + t * d : z + (e === 2 ? -d / 2 : d / 2), rand(0, 6), rand(0.9, 1.7), rand(0.35, 0.7), rand(0.6, 1))); } // snow blown up against the walls
   };
   const NORTH = [[50, 10, 10, 9, 6], [36, 8, 9, 10, 5.5], [8, 9, 12, 9, 6.5], [-8, 10, 9, 9, 6], [-28, 9, 11, 9, 6], [-48, 10, 10, 9, 6]];
@@ -4409,17 +4425,17 @@ function buildXmas() {
   for (let k = -2; k <= 2; k++) parts.push([tf(new THREE.BoxGeometry(0.7, 0.35, 0.45), CP_SPOT.x + k * 0.72, 0.18 + (k % 2 ? 0.35 : 0), CP_SPOT.z + 1.2), '#8a7a58']);
   parts.push([tf(new THREE.CylinderGeometry(0.02, 0.02, 7, 4), CP_SPOT.x + 4, 9.5, CP_SPOT.z + 4), '#2a2a28']);
   // stone walls and a few carts along the street (low cover)
-  for (const [x0, x1, z] of [[-60, -54, 15], [56, 64, 25], [57, 63, 15], [26, 30, 25]]) { parts.push([tf(new THREE.BoxGeometry(x1 - x0, 1, 0.6), (x0 + x1) / 2, 0.5, z), '#6a665e'], [tf(new THREE.BoxGeometry(x1 - x0, 0.1, 0.65), (x0 + x1) / 2, 1.03, z), '#eef1f4']); cellsRect(x0, x1, z - 0.3, z + 0.3, 3); }
+  for (const [x0, x1, z] of [[-60, -54, 15], [56, 64, 25], [57, 63, 15], [26, 30, 25]]) { if (stones) for (let x = x0 + 1; x < x1; x += 2) wallSpots.push(spot('brwall_' + pick(['a', 'b', 'c']), x, 0, z, 0, 1, 1.03, 1)); (stones ? wallParts : parts).push([tf(new THREE.BoxGeometry(x1 - x0, 1, 0.6), (x0 + x1) / 2, 0.5, z), '#6a665e'], [tf(new THREE.BoxGeometry(x1 - x0, 0.1, 0.65), (x0 + x1) / 2, 1.03, z), '#eef1f4']); cellsRect(x0, x1, z - 0.3, z + 0.3, 3); }
   for (const [x, z] of [[40, 17], [-34, 23]]) { parts.push([tf(new THREE.BoxGeometry(2.6, 0.9, 1.5), x, 0.9, z), '#4a3a2a'], ...[-1, 1].map(s => [tf(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 10).rotateX(Math.PI / 2), x, 0.55, z + s * 0.8), '#2a2420'])); cellsRect(x - 1.3, x + 1.3, z - 0.8, z + 0.8, 3); }
   // garden walls and barricades: the street, the back gardens to the north and the lane to the south are three ways to the command post
-  routeKit(G, { snow: true, y: GK_XMAS.h, stone: '#7a7468', keep: [[56, 20, 6], [CP_SPOT.x, CP_SPOT.z, 5], [44, 2, 4], [0, 2, 3], [-38, 2, 4], [44, 18, 3], [7, -14, 5], [ROCKET_CART.x, ROCKET_CART.z, 3]] })
+  routeKit(G, { snow: true, y: GK_XMAS.h, heap: nw && LIB.brheap ? 'brheap' : '', heapWide: nw && LIB.brheap ? 1.5 : 0, stone: '#7a7468', keep: [[56, 20, 6], [CP_SPOT.x, CP_SPOT.z, 5], [44, 2, 4], [0, 2, 3], [-38, 2, 4], [44, 18, 3], [7, -14, 5], [ROCKET_CART.x, ROCKET_CART.z, 3]] })
     .wall('ruin', [24, 15], [24, 21]).wall('ruin', [12, 26], [12, 21]).wall('ruin', [-9, 15], [-9, 21]).wall('ruin', [-24, 26], [-24, 21])
     .wall('ruin', [56, 3], [50, 3]).wall('ruin', [30, 4], [30, -1]).wall('ruin', [16, -5], [16, 0]).wall('ruin', [-16, 4], [-16, -2])
     .wall('ruin', [43, 37], [43, 40]).wall('ruin', [26, 42], [26, 38]).wall('ruin', [-6, 36], [-6, 39]).wall('ruin', [-34, 42], [-34, 38])
     .hole(38, -3).hole(8, -3).hole(-28, 1).hole(0, 40).hole(-60, 24, 1).done();
   // the edge of the woods: a ditch line of foxholes, logs, and the rocket cart
-  for (const [x, z] of XMAS_HOLES) { holeSpots.push(spot('foxhole', x, 0, z, 0));
-    dark.push(tf(new THREE.CircleGeometry(0.95, 10).rotateX(-Math.PI / 2), x, 0.02, z));
+  for (const [x, z] of XMAS_HOLES) { holeSpots.push(spot(newHoles ? 'brhole_' + pick(['a', 'b', 'c']) : 'foxhole', x, 0, z, 0));
+    dark.push(tf(new THREE.CircleGeometry(newHoles ? 1.02 : 0.95, newHoles ? 20 : 10).rotateX(-Math.PI / 2), x, 0.02, z));
     for (let k = 0; k < 9; k++) { const a = Math.PI + Math.PI * (-0.65 + k / 8 * 1.3), px = x + Math.cos(a) * 1.45, pz = z + Math.sin(a) * 1.45; holeParts.push([tf(new THREE.DodecahedronGeometry(0.55, 0), px, 0.15, pz, 0, rand(0, 3), 0, 1.3, 0.55, 1), '#4e4034'], [tf(new THREE.DodecahedronGeometry(0.45, 0), px, 0.38, pz, 0, rand(0, 3), 0, 1.3, 0.3, 1), '#e4e8ec']); }
   }
   for (const z of [-34, -50, -66, -82, -98]) { parts.push([tf(new THREE.CylinderGeometry(0.3, 0.3, 4, 7).rotateX(Math.PI / 2), 5.5, 0.3, z), '#4a3a2c']); cellsRect(5, 6, z - 2, z + 2, 3); }
@@ -4427,16 +4443,18 @@ function buildXmas() {
   for (let k = 0; k < 4; k++) parts.push([tf(new THREE.BoxGeometry(0.25, 0.25, 0.9), ROCKET_CART.x + 0.75 + (k % 2) * 0.3, 1.1 + Math.floor(k / 2) * 0.26, ROCKET_CART.z), '#5a5a3a']);
   cellsRect(ROCKET_CART.x + 0.4, ROCKET_CART.x + 1.6, ROCKET_CART.z - 0.9, ROCKET_CART.z + 0.9, 1);
   // haystacks and a few lone trees out in the fields
-  for (const [x, z] of [[-30, -60], [-60, -95], [-18, -120], [-48, -40], [-70, -150]]) { parts.push([tf(new THREE.CylinderGeometry(1.6, 2, 2.6, 8), x, 1.3, z), '#8a7448'], [tf(new THREE.ConeGeometry(2.1, 1.4, 8), x, 3.2, z), '#eef1f4']); cellsRect(x - 2, x + 2, z - 2, z + 2, 1); }
+  for (const [x, z] of [[-30, -60], [-60, -95], [-18, -120], [-48, -40], [-70, -150]]) { if (stones) rickSpots.push(spot('brrick', x, 0, z, rand(0, 6))); (stones ? rickParts : parts).push([tf(new THREE.CylinderGeometry(1.6, 2, 2.6, 8), x, 1.3, z), '#8a7448'], [tf(new THREE.ConeGeometry(2.1, 1.4, 8), x, 3.2, z), '#eef1f4']); cellsRect(x - 2, x + 2, z - 2, z + 2, 1); }
   for (const [x, z] of [[-40, -110], [-66, -60], [-24, -30]]) { pine(x, z, 1.1); cellsRect(x - 0.5, x + 0.5, z - 0.5, z + 0.5, 1); }
   // the southern road: ruts, and the German roadblock of felled trees
-  for (const s of [-1.1, 1.1]) parts.push([tf(new THREE.BoxGeometry(0.35, 0.02, 160), s, 0.015, 120), '#b4b0a6']); // wheel ruts in the snow
+  if (!nw) for (const s of [-1.1, 1.1]) parts.push([tf(new THREE.BoxGeometry(0.35, 0.02, 160), s, 0.015, 120), '#b4b0a6']); // wheel ruts in the snow
   for (const [x, a] of [[-8, 0.15], [-1, -0.1], [7, 0.08]]) parts.push([tf(new THREE.CylinderGeometry(0.4, 0.45, 9, 7).rotateZ(Math.PI / 2), x, 0.45, BLOCK_Z + 2, 0, a, 0), '#3e3026'], [tf(new THREE.ConeGeometry(1.6, 3, 6).rotateZ(Math.PI / 2), x + 4.8, 1, BLOCK_Z + 2, 0, a, 0), '#24321f']);
   cellsRect(-13, 13, BLOCK_Z + 1, BLOCK_Z + 3, 3);
   for (const dx of [-1.4, 0, 1.4]) parts.push([tf(new THREE.BoxGeometry(1.2, 0.4, 0.5), xmasMG.home.x + dx, 0.2, BLOCK_Z - 0.6), '#8a7a58'], [tf(new THREE.BoxGeometry(1.2, 0.4, 0.5), xmasMG.home.x + dx, 0.6, BLOCK_Z - 0.6), '#7a6c4e']);
   GK_XMAS.craters(CXG.craters, [-80, -4, -168, -16], (x, z, r) => !XMAS_FLATS.some(([fx, fz, fr]) => Math.hypot(fx - x, fz - z) < fr * 1.9 + r)); GK_XMAS.build(G); // (craters once the walls are on the grid)
-  G.add(new THREE.Mesh(L(mergeColored(parts)), tColorMat), new THREE.Mesh(L(mergeGeos(dark)), new THREE.MeshBasicMaterial({ color: '#16120e' })));
+  G.add(new THREE.Mesh(L(mergeColored(parts)), tColorMat), new THREE.Mesh(L(mergeGeos(dark)), newHoles ? lambert('#2e2219') : new THREE.MeshBasicMaterial({ color: '#16120e' })));
   const woodMesh = new THREE.Mesh(L(mergeColored(wood)), tColorMat), holeMesh = new THREE.Mesh(L(mergeColored(holeParts)), tColorMat); G.add(woodMesh, holeMesh); dress(woodMesh, 'bulge', woodSpots, { cell: 40 }); dress(holeMesh, 'bulge', holeSpots);
+  for (const [list, spots, cell] of [[wallParts, wallSpots, 10], [rickParts, rickSpots, 60]]) if (list.length) { const m = new THREE.Mesh(L(mergeColored(list)), tColorMat); G.add(m); dress(m, 'bulge', spots, { cell }); }
+  brMap = false;
   const roofMesh = new THREE.Mesh(mergeColored(roofs), tColorMat), winMesh = new THREE.Mesh(mergeGeos(wins), new THREE.MeshBasicMaterial({ color: '#16120e' })); G.add(roofMesh, winMesh);
   dress([roofMesh, winMesh], 'village', homes, { cell: 60, tint: '#dcdce0' });
   if (broken.length) { const m = new THREE.Mesh(mergeColored(broken), tColorMat); G.add(m); dress(m, 'stalingrad', shells, { cell: 60, tint: '#c8c4c0' }); }
@@ -4446,11 +4464,12 @@ const xmasMG = makeMG(-6, BLOCK_Z - 1.4, 0); mgs.push(xmasMG); // the roadblock 
 
 /* ---------- Light: a cold, clear night before dawn, then the afternoon of the 26th ---------- */
 function xmasNight() {
+  brDay = false;
   applyDawn(0.42); scene.fog.density = CX.fog; moon.visible = true; moonHalo.visible = true;
   hemi.intensity = 0.75; moonLight.intensity = 0.75; moonLight.color.set('#b8c8ea');
   for (const k of skyClouds) { k.c.material.color.set('#2a3448'); k.c.material.opacity = k.op * 0.5; }
 }
-function xmasDay() { clearSky(); moon.visible = false; moonHalo.visible = false; }
+function xmasDay() { brDay = true; clearSky(); moon.visible = false; moonHalo.visible = false; }
 
 /* ---------- The German tanks (several at once this time) ---------- */
 const xtanks = [];
@@ -4671,6 +4690,65 @@ function startTanksSection() {
   for (const [x, z] of [XMAS_HOLES[0], XMAS_HOLES[4], XMAS_HOLES[5]]) { const s = addSoldier(false, 'hold', x, z, { yaw: -Math.PI / 2 }); s.home.set(x, 0, z); s.homeYaw = -Math.PI / 2; }
   startXTanks(); td.used = false; foot.tanksStarted = true;
   for (let k = 0; k < CX.walkers; k++) { const x = rand(-70, -6), z = rand(-176, -165); const s = deW('advance', x, z, { wps: [V(x, 0, -100 + rand(-10, 10)), V(x * 0.8, 0, -40), V(x * 0.6, 0, -12)] }); s.alerted = true; s.waitT = rand(4, 40); } // (they wait their turn in the trees)
+}
+
+/* ---------- Part 3: Christmas morning by moonlight and firelight, and the road south at sunset ---------- */
+const brXmasOn = () => ML.on && ML.xmas.on; let brDay = false; // (brDay: true on the 26th)
+{ const same = { map: 'xmas', kit: () => GK_XMAS, roots: () => [xmasGroup], skip: () => [...xtanks.map(t => t.g), ...shermans.map(s => s.m), td.g, ...(brTracks ? [brTracks.g] : [])] };
+  ML_PLACES.eve = { ...same, set: ML.xmas.night, wide: 290, high: 176, mid: [0, 0, -66], box: [-150, -225, 300], pale: 0.45, stars: 1, haze: [[0.042, 0.062, 0.112], [0.085, 0.115, 0.185]], zenith: [0.010, 0.018, 0.045], glow: [0.13, 0.17, 0.26], disc: [6, 6.4, 7], cloudC: [0.07, 0.085, 0.12] };
+  ML_PLACES.south = { ...same, set: ML.xmas.day, wide: 230, high: 90, mid: [0, 0, 98], box: [-110, -10, 220], pale: 0.35, haze: [[0.46, 0.46, 0.58], [1.5, 0.82, 0.42]], zenith: [0.13, 0.20, 0.42], glow: [1.3, 0.72, 0.36], disc: [15, 10, 6], cloudC: [1.15, 0.86, 0.76] }; }
+
+// lit rooms: behind each lit window the picture is worked out as a real room (back wall, floor, side walls, a table with a candle, a Christmas tree), so it shifts as you walk past
+const brRooms = [];                                        // [x, y, z, turned]
+let brRoomMesh = null, brPools = null;
+function brMakeRooms() {
+  const lit = brRooms.filter((r, i) => gkHash(i * 3 + 1, 7) < (r[1] < 2.5 ? ML.xmas.litWindows : ML.xmas.litWindows * 0.6)); if (!lit.length) return;
+  const g = new THREE.PlaneGeometry(1.02, 1.24), seed = new Float32Array(lit.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(); lit.forEach((r, i) => seed[i] = gkHash(i, 3)); g.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 1));
+  brRoomMesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ uniforms: { t: mlU.mlTime, eye: mlU.mlEye, mlHazeD: mlU.mlHazeD, mlHzA: mlU.mlHzA, mlHzB: mlU.mlHzB, mlDir: mlU.mlDir }, vertexShader: `
+    attribute float seed; uniform vec3 eye; varying vec3 p, d, w; varying float sd; void main() { mat4 m = modelMatrix * instanceMatrix; vec4 q = m * vec4(position, 1.); w = q.xyz; p = position; d = transpose3(mat3(m)) * (q.xyz - eye); sd = seed; gl_Position = projectionMatrix * viewMatrix * q; }`.replace('void main()', 'mat3 transpose3(mat3 a) { return mat3(a[0].x, a[1].x, a[2].x, a[0].y, a[1].y, a[2].y, a[0].z, a[1].z, a[2].z); }\n    void main()'), fragmentShader: `
+    uniform float t, mlHazeD; uniform vec3 eye, mlDir; varying vec3 p, d, w; varying float sd; ${ML_TONE}
+    float box(vec2 q, vec2 a, vec2 b) { vec2 s = step(a, q) * step(q, b); return s.x * s.y; }
+    void main() { // the room: 3.4 m wide, floor 1.5 m under the middle of the window, ceiling 1.0 m over it, 3 m deep
+      vec3 v = normalize(d); v.z = min(v.z, -.02); float side = fract(sd * 7.3) - .5; vec3 o = vec3(p.x + side * 1.2, p.y, 0.);
+      float tz = -3. / v.z, tx = ((v.x > 0. ? 1.7 : -1.7) - o.x) / (abs(v.x) < .001 ? .001 : v.x), ty = ((v.y > 0. ? 1. : -1.5) - o.y) / (abs(v.y) < .001 ? .001 : v.y), k = min(tz, min(tx, ty)); vec3 h = o + v * k, c, paper = sd < .33 ? vec3(.50, .36, .20) : sd < .66 ? vec3(.34, .40, .26) : vec3(.52, .27, .20);
+      if (k == ty) c = v.y > 0. ? vec3(.5, .42, .32) * (.7 + .3 * step(.12, fract(h.x * 1.1))) : vec3(.26, .15, .08) * (.7 + .3 * step(.06, fract(h.x * 5.)));
+      else { float u = k == tz ? h.x : h.z; c = paper * (.82 + .18 * step(.5, fract(u * 4.))); c = mix(c, vec3(.20, .12, .07), step(h.y, -.75)); if (k == tz) { c = mix(c, vec3(.13, .08, .05), box(h.xy, vec2(-1.35, -1.5), vec2(-.6, .5))); c = mix(c, vec3(.55, .42, .18), box(h.xy, vec2(.0, -.1), vec2(.75, .5))); c = mix(c, vec3(.12, .17, .20) + .1 * h.y, box(h.xy, vec2(.06, -.04), vec2(.69, .44))); } }
+      vec3 lamp = vec3(side * .8, -.35, -1.5); float fl = .88 + .12 * sin(t * 9. + sd * 40.) * sin(t * 5.3 + sd * 9.); c *= 3.4 * fl / (1. + 1.1 * dot(h - lamp, h - lamp));
+      if (fract(sd * 13.) > .45) { vec2 q = (o + v * (-2.3 / v.z)).xy - vec2(1.0, -1.5); float hgt = q.y / 1.95, wd = .62 * (1. - hgt) * (.72 + .28 * fract(-hgt * 5.)); if (q.y > .18 && hgt < 1. && abs(q.x) < wd && k * -v.z > 2.3) { c = vec3(.03, .10, .035) * (1.3 - abs(q.x) / wd * .6) * 1.6; vec2 e = floor(q * 9.); float n = fract(sin(dot(e, vec2(12.9, 78.2))) * 437.5); c += step(.78, n) * smoothstep(.45, .1, length(fract(q * 9.) - .5)) * (n > .9 ? vec3(1.6, .3, .1) : vec3(1.7, 1.2, .4)); } }
+      { vec2 q = (o + v * (-1.5 / v.z)).xy - vec2(lamp.x, 0.); if (k * -v.z > 1.5) { float tb = max(box(q, vec2(-.75, -.82), vec2(.75, -.74)), max(box(q, vec2(-.68, -1.5), vec2(-.6, -.8)), box(q, vec2(.6, -1.5), vec2(.68, -.8)))); c = mix(c, vec3(.30, .17, .08) * 1.2 * fl, tb); c = mix(c, vec3(.9, .8, .6), box(q, vec2(-.025, -.74), vec2(.025, -.52))); c = mix(c, vec3(.05, .09, .05), box(q, vec2(.3, -.74), vec2(.38, -.45))); } c += vec3(1.7, .85, .28) * fl * (.9 * exp(-90. * dot(q - vec2(0., -.46), (q - vec2(0., -.46)) * vec2(1.6, .7))) + .22 * exp(-7. * dot(q - vec2(0., -.46), q - vec2(0., -.46)))); }
+      c *= vec3(1., .80, .56) * (.75 + .25 * smoothstep(.0, .09, min(.51 - abs(p.x), .62 - abs(p.y)))); float D = distance(w, eye); // frost in the corners of the glass
+      c += vec3(.30, .26, .2) * smoothstep(.55, .85, length(p.xy * vec2(1.25, 1.05))) * .7;
+      gl_FragColor = vec4(mlTone(mix(mlHaze(normalize(w - eye), mlDir), c, exp(-pow(D * mlHazeD, 1.5)))), 1.); }` }), lit.length);
+  lit.forEach((r, i) => brRoomMesh.setMatrixAt(i, m4.compose(V(r[0], r[1], r[2] + (r[3] ? -0.05 : 0.05)), q.setFromAxisAngle(shUp, r[3] ? Math.PI : 0), V(1, 1, 1))));
+  // the light they throw on the snow outside
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const c = cv.getContext('2d'); c.filter = 'blur(7px)'; c.fillStyle = '#fff'; c.beginPath(); c.moveTo(22, 14); c.lineTo(42, 14); c.lineTo(52, 104); c.lineTo(12, 104); c.fill(); c.globalCompositeOperation = 'source-atop'; const gr = c.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#222'); c.filter = 'none'; c.fillStyle = gr; c.fillRect(0, 0, 64, 128);
+  const low = lit.filter(r => r[1] < 2.5); brPools = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 4.6).rotateX(-Math.PI / 2).translate(0, 0, 2.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: '#8a5522', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), Math.max(1, low.length)); brPools.count = low.length;
+  low.forEach((r, i) => brPools.setMatrixAt(i, m4.compose(V(r[0], 0.06 + groundY(r[0], r[2]), r[2]), q.setFromAxisAngle(shUp, r[3] ? Math.PI : 0), V(1, 1, 1))));
+  for (const m of [brRoomMesh, brPools]) { m.frustumCulled = false; m.userData.painted = true; xmasGroup.add(m); } brPools.renderOrder = 1;
+}
+
+// tracks pressed into the snow behind every tank, and the ruts of the road south
+let brTracks = null;
+function brMakeTracks() {
+  const paint = road => { // worn grooves with soft, broken edges; behind a tank also the bite of every track plate
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const c = cv.getContext('2d'), im = c.createImageData(64, 256);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 64; x++) { const e = Math.min(x, 63 - x) / 32, n = gkHash(x, y) * 0.5 + gkHash(x >> 2, y >> 3) * 0.5, in1 = gkSmooth((e - 0.16 - n * 0.14) / 0.2), lip = gkSmooth(e / 0.12) * (1 - in1), bar = road ? 0.12 : 0.55 * gkSmooth(Math.abs(((y / 256 * 14) % 1) - 0.5) * 4 - 0.6), i = (y * 64 + x) * 4;
+      const v = road ? 118 + n * 60 - bar * 40 : 150 + n * 30 - bar * 74, w = in1 / Math.max(0.001, in1 + lip * 0.5); im.data[i] = v * w * (road ? 1 : 0.95) + 226 * (1 - w); im.data[i + 1] = v * w * (road ? 0.93 : 0.97) + 232 * (1 - w); im.data[i + 2] = v * w * (road ? 0.86 : 1.02) + 242 * (1 - w); im.data[i + 3] = 255 * Math.min(1, in1 * (road ? 0.45 + n * 0.45 : 0.85) + lip * 0.5); }
+    c.putImageData(im, 0, 0); const map = new THREE.CanvasTexture(cv); map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4; return new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 }); };
+  const matRoad = paint(true), matTank = paint(false), g = new THREE.Group();
+  const strip = (lines, z0, z1, wide, mat) => { const P = [], N = [], U = [], I = [], n = Math.round(z1 - z0); for (let i = 0; i <= n; i++) for (const x of lines) for (const e of [-1, 1]) { P.push(x + e * wide / 2, groundY(x + e * wide / 2, z0 + i) + 0.04, z0 + i); N.push(0, 1, 0); U.push((e + 1) / 2, i * 0.42); } const w = lines.length * 2; for (let i = 0; i < n; i++) for (let l = 0; l < lines.length; l++) { const a = i * w + l * 2; I.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); }
+    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); b.setIndex(I); const m = new THREE.Mesh(b, mat); m.userData.painted = true; m.renderOrder = 1; g.add(m); return m; };
+  brTracks = { g, lanes: LANES.map(x => strip([x - 1.5, x + 1.5], -178, 0, 0.62, matTank)), road: strip([-1.35, 1.35], 40, 199, 0.8, matRoad) }; xmasGroup.add(g);
+}
+let brXBox = null, brLamps = null;
+function brXmas() { // every frame in Part 3
+  if (!brTracks) { brMakeTracks(); brMakeRooms(); brXBox = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), brShadeMat(brShadeBox()), 14); brXBox.frustumCulled = false; brXBox.renderOrder = 1; brXBox.userData.painted = true; xmasGroup.add(brXBox);
+    brLamps = xtanks.map(() => { const s = glowSprite('#ffd9a0', 0.9); xmasGroup.add(s); return s; }); }
+  if (brRoomMesh) brRoomMesh.visible = brPools.visible = !brDay;
+  xtanks.forEach((t, k) => { const on = t.state === 'off' || t.state === 'wait' ? 0 : Math.max(0, Math.floor(t.pos.z - 1.5 + 178)), m = brTracks.lanes[k]; m.visible = on > 0; m.geometry.setDrawRange(0, Math.min(178, on) * 12);
+    const l = brLamps[k]; l.visible = ML.xmas.tankLamps && !brDay && tankAlive(t); if (l.visible) { l.position.set(-1.05, 1.75, 3.1).applyMatrix4(t.g.matrix); l.material.opacity = 0.5; } }); // the little blacked-out lamp on the front
+  let n = 0; const sx = ML_SUN.x / ML_SUN.y, sz = ML_SUN.z / ML_SUN.y, cot = Math.hypot(sx, sz), yaw = Math.atan2(ML_SUN.x, ML_SUN.z), turn = Math.abs(Math.cos(yaw)), put = (o, tall) => { const x = o.x - sx * tall / 2, z = o.z - sz * tall / 2; shQ.setFromAxisAngle(shUp, yaw).premultiply(shT.setFromUnitVectors(shUp, groundN(x, z, shN))); shP.set(x, groundY(x, z) + 0.1, z); shS.set(4.2 + 2.4 * (1 - turn), 1, 4.2 + 2.4 * turn + tall * cot); shM.compose(shP, shQ, shS); brXBox.setMatrixAt(n++, shM); };
+  for (const t of xtanks) if (t.g.visible) put(t.pos, 2.4); for (const s of shermans) if (s.m.visible) put(s.m.position, 2.6); if (td.g.visible) put(td.g.position, 2.3); brXBox.count = n; brXBox.instanceMatrix.needsUpdate = true;
 }
 
 /* ---------- Things you can use ---------- */
