@@ -78,6 +78,9 @@ rep("  polish: { // picture polish","""  village: {               // the village
     on: true,              // false = the old plain houses
     litWindows: 0.07,      // share of windows with a lamp still burning (0 = all dark)
     cobbles: true,         // paved streets
+    damage: 4,             // how many shelled houses (0 to 4)
+    burning: true,         // the house on fire is burnt out, with flames in its windows
+    rubbleCover: true,     // heaps of rubble are cover for you and the Germans (false = only looks)
     windowsFrom: 46,       // metres: windows further away than this are drawn in a simpler shape (faster)
     drawFrom: 210,         // metres: from further away the houses are drawn plain (faster)
   },
@@ -90,8 +93,13 @@ rep("  scene.add(ground);\n","""  scene.add(ground);
   { const pg = new THREE.PlaneGeometry(P.x1 - P.x0, B.z0 - P.z0, 20, 14).rotateX(-Math.PI / 2).translate((P.x0 + P.x1) / 2, 0, (P.z0 + B.z0) / 2), q = pg.attributes.position; for (let i = 0; i < q.count; i++) pg.attributes.uv.setXY(i, q.getX(i) / MAP + 0.5, 0.5 - q.getZ(i) / MAP); scene.add(new THREE.Mesh(pg, ground.material)); }
 """)
 rep("const NORM_BOX = {","const VILLAGE_PATCH = { x0: -190, x1: 70, z0: -460 }; // the village's own piece of ground, north of the box below\nconst NORM_BOX = {")
-rep("// village: stone houses along the crossroads and a church with a tall steeple\n",open(os.path.join(H,'village_houses.js'),encoding='utf-8').read()+"\n// village: stone houses along the crossroads and a church with a tall steeple\n")
+rep("// village: stone houses along the crossroads and a church with a tall steeple\n",open(os.path.join(H,'village_houses.js'),encoding='utf-8').read()+"\n"+open(os.path.join(H,'village_damage.js'),encoding='utf-8').read()+"\n// village: stone houses along the crossroads and a church with a tall steeple\n")
 rep("  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#77705f')));\n  scene.add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true })));\n","  if (VH.on) dressVillage(walls, roofs); else {\n  scene.add(new THREE.Mesh(mergeGeos(walls), lambert('#77705f')));\n  scene.add(new THREE.Mesh(mergeGeos(roofs), new THREE.MeshLambertMaterial({ color: '#2e2c30', flatShading: true }))); }\n")
 rep("for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\n","for (const c of lowCells) gridRect(c.x, c.z, 0.5, 0.5, 2);\nif (VH.on) gridRect(VH_WELL.x, VH_WELL.z, 0.9, 0.9, 2); // the well\n")
+rep("  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n\n  // far away: farms","  scene.add(new THREE.Mesh(mergeColored(parts), tColorMat));\n  vdStreet(); // rubble from the shelled houses\n\n  // far away: farms")
+rep("function updateFires(dt) {\n","function updateFires(dt) {\n  vdTick(dt);\n")
+rep("(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1)) { endT","(y < 6 && gridAt(o.x + T1.x * t, o.z + T1.z * t) === 1) || vdRubbleStops(o.x + T1.x * t, y, o.z + T1.z * t)) { endT")
+rep("        const dest = from === 'east' ? V(","        const dest = vdHide(from, k) || (from === 'east' ? V(")
+rep("V(VX + rand(-4, 4), 0, VZ - 28 - rand(0, 16));","V(VX + rand(-4, 4), 0, VZ - 28 - rand(0, 16)));")
 rep("  const kind = flat || warm || green ?","  const kind = mat.userData.paint ? mat.userData.paint : flat || warm || green ?")
 open(F,'w',encoding='utf-8',newline='').write(s);print('manor light ok')
