@@ -60,6 +60,8 @@ body.touch.foot #ammo b{font-size:22px}
 #fbUse.show{display:block}
 body.foot #hint{bottom:auto;top:calc(130px + env(safe-area-inset-top))}
 body.foot #msg{top:30%}
+#flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
+#flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}
 @media(max-width:600px){#hint{bottom:auto;top:calc(86px + env(safe-area-inset-top));font-size:13px;padding:0 12px}}
 .screen{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,8,12,.55);padding:16px;z-index:5}
 .card{background:var(--olive);border:2px solid var(--line);border-radius:10px;max-width:660px;width:100%;max-height:92vh;overflow:auto;padding:clamp(18px,4vw,32px);box-shadow:0 20px 60px #000a;touch-action:pan-y}
@@ -160,7 +162,7 @@ body.film #hud,body.film #hurt{visibility:hidden}
     <p>The Germans have broken through the American lines in the snowy Ardennes forest: the Battle of the Bulge. The 101st Airborne has been rushed to the crossroads town of Bastogne to hold it, and now the paratroopers are surrounded, short of ammunition and freezing in their foxholes.</p>
     <p>You are a paratrooper of the 101st Airborne. <b>Part 1: The Foxhole Line.</b> Come back from a patrol down a trail through the pines (a German machine gun waits on it: work round it through the trees). At the line, German <b>artillery</b> starts. When you hear shells <b>whistling in</b>, get into a <b>foxhole</b> and crouch: shells bursting in the treetops throw splinters everywhere. In the quiet between salvos, run to the next hole and take a box of ammo to the machine gun at the far end. Then hold the line as the Germans attack out of the fog, with a tank.</p>
     <p><b>Part 2: The Supply Drop.</b> 23 December: the sky clears at last. Run out and mark the drop zone with orange smoke under mortar fire. C-47s drop hundreds of parachutes (red ones are ammo): carry <b>bundles</b> back to the jeep. You can't shoot while carrying, and firing drops the bundle. When German half-tracks come for the supplies, get close and throw <b>red smoke</b> on them for the P-47 fighter-bombers. Then fetch the medical supplies (the white chute) from right by the German line.</p>
-    <p><b>Part 3: Christmas Day.</b> Before dawn, German tanks and infantry in white snow suits break into a farm village. Fight through the burning street to the command post and take a <b>bazooka</b> (Q / SWAP to switch). Then hide at the edge of the woods and <b>let the tanks pass</b>: hits on the front glance off, so hit them in the side or the back. On 26 December, clear the German roadblock on the southern road so Patton's tanks can break through.</p>
+    <p><b>Part 3: Christmas Day.</b> Before dawn, German tanks and infantry in white snow suits break into a farm village. Fight through the burning street to the command post and take a <b>bazooka</b> (Q / SWAP to switch). Hold the post when they try to take it back, then hide at the edge of the woods and <b>let the tanks pass</b>: hits on the front glance off, so hit them in the side or the back. On 26 December, clear the German roadblock on the southern road so Patton's tanks can break through.</p>
     <p><b>Medals:</b> the clock runs from the start. Finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
     <div class="keys">
       <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
@@ -1052,6 +1054,21 @@ const CONFIG = {
     walkers: 8,              // German infantry crossing the fields on foot behind the tanks
     rockets: 5,              // bazooka rockets you carry (the cart refills them)
     rocketsLinkup: 2,        // rockets left for the 26th
+    post: {                  // holding the command post, between the bazooka and the tanks. The clock for the medals stands still meanwhile
+      on: true,              // false = the old way: from the door straight to the tanks
+      radius: 9,             // metres: how close to the post you must be
+      take: 8,               // seconds to win it back on your own
+      mateHelp: 0.25,        // each squad mate near it speeds that up by this much (0.25 = 25%)
+      warning: 7,            // seconds before their first group comes
+      gap: 18,               // seconds from one group to the next (sooner if you beat one quickly)
+      seconds: 90,           // they give up after this long, if the post is yours
+      allyHelp: 0.12,        // how much your squad's shooting helps here (1 = as much as elsewhere)
+      score: 1500,
+      // men: how many attack, in three groups · lose: seconds one or two Germans need to take the post · wait: seconds an attacker shoots from cover before his first run · rush: how many run at once
+      easy:   { men: 6, lose: 40, wait: 12, rush: 1 },
+      normal: { men: 9, lose: 28, wait: 7,  rush: 2 },
+      hard:   { men: 12, lose: 20, wait: 5,  rush: 3 },
+    },
     scoring: { tank: 1200, tanksDone: 2000, roadblock: 2000, linkup: 3000 },
     medals: { gold: 4.5 * 60, silver: 6.5 * 60 },
     ground: {                // the shape of the fields north of the village (metres). Set them all to 0 for flat fields
@@ -1397,6 +1414,7 @@ function addGroundFire(x, y, z, size, light) {
   if (light) { light.position.set(x, y + 6, z); light.intensity = 2.2; }
 }
 function updateFires(dt) {
+  flagTick(dt);
   for (const f of groundFires) {
     f.t -= dt;
     if (f.t <= 0) {
@@ -2716,7 +2734,7 @@ function soldierShot(s, t, mg) {
     const chance = DIFF.hit * (mg ? GC.enemyMgAccuracy : GC.enemyRifleAccuracy) * clamp(1.15 - d / 100, 0.15, 1) * (foot.crouch ? 0.6 : 1) * (foot.speedNow > 4.5 ? 0.7 : 1) * coverFactor(s.pos); // walls, and the side of the boat, give cover
     if (Math.random() < chance) { hit = true; hitPlayerFoot(GC.enemyDamage * (mg ? 0.7 : 1), s.pos); }
     else if (d < 90 && Math.random() < 0.55) sndCrack();
-  } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
+  } else if (t !== 'P' && !s.de && Math.random() < GC.allyAccuracy * (foot.stage === 'cphold' ? CPH.allyHelp : 1) * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false);
   else if (t !== 'P' && s.de && !t.name && Math.random() < 0.12 * clamp(1.2 - d / 80, 0.25, 1)) killSoldier(t, false); // other soldiers can be hit (your squad mates are lucky)
   if (mg && Math.random() < 0.5) { // machine-gun tracers
     const aim = T4.set(tp.x, groundY(tp.x, tp.z) + (hit ? 1.2 : rand(0.3, 2.2)), tp.z).add(T3.set(rand(-1, 1), 0, rand(-1, 1)).multiplyScalar(hit ? 0 : 2)).sub(m).normalize();
@@ -2988,6 +3006,42 @@ function gbSpot(s, flank) { // the best free square behind something low, near e
   }
   if (best === null) return null; const route = []; for (let c = best; from[c] !== c; c = from[c]) route.unshift({ x: X(c), z: Z(c) }); return { to: V(X(best), 0, Z(best)), route };
 }
+/* ---------- A place to hold: the rules of D-Day's flag (village_flag.js), without a flag ---------- */
+const CPH = CONFIG.xmas.post;
+const FC = CPH, FL = { k: 0, ours: false, x: -42, z: 21, G: null, cloth: [], name: 'COMMAND POST', who: 'Sgt. Novak', near: 0, block: false, falling: false, said: {}, over: 0, t: 0 }; // k: 0 = German flag at the top, 1 = yours
+const flLevel = () => [FC.easy, FC.normal, FC.hard][DIFF.n] || FC.normal;
+const flOnMap = () => FC.on && mapMode === 'xmas';
+function flSay(key, text, wait = 25) { if (mt - (FL.said[key] ?? -99) < wait) return; FL.said[key] = mt; callout(text, true, FL.who); }
+function flCount(dt) { // who is near the pole, and which way the flag moves
+  const R = FC.radius, me = Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z) < R && !player.dead; let de = 0, us = 0;
+  for (const s of soldiers) if (s.alive && s.role !== 'flee' && Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < R) { if (s.de) de++; else if (s.found) us++; }
+  const L = flLevel(), was = FL.k; FL.near = de; FL.me = me; FL.block = me && de > 0;
+  if (me && !de) FL.k += dt / FC.take * (1 + Math.min(4, us) * FC.mateHelp); else if (!me && de) FL.k -= dt / L.lose * Math.min(1.6, 0.7 + de * 0.3) * (us ? 0.75 : 1); else if (!me && !de) FL.k += (FL.ours ? 1 : -1) * dt / 40; // (left alone, it drifts back to whoever holds it)
+  FL.k = clamp(FL.k, 0, 1); FL.falling = FL.k < was;
+}
+function flagMove(s, dt) { // true while he is running: away from the village, or in short rushes toward the flag
+  if (!flOnMap()) return false;
+  if (s.role === 'leave') { s.crouch = false; moveSoldier(s, s.dest.x, s.dest.z, 4.2, dt, true); if ((s.fleeT -= dt) < 0 || s.pos.distanceTo(s.dest) < 4 || (Math.hypot(player.pos.x - s.pos.x, player.pos.z - s.pos.z) > 70 && !inView(s.pos))) s.left = true; return true; }
+  if (s.role !== 'attack' || foot.stage !== 'cphold') return false; if (s.legs && flLegs(s, dt)) return true; const L = flLevel();
+  if (s.rushT === undefined) { s.rushT = -rand(0.8, 1.2) * L.wait; s.goal = null; }
+  if (s.rushT < 0) { if ((s.rushT += dt) < 0) return false; s.rushT = -0.5; // time for the next rush?
+    if (Math.hypot(s.pos.x - FL.x, s.pos.z - FL.z) < (s.seen ? FC.radius - 1.5 : 3) || soldiers.filter(o => o.alive && o.rushT > 0).length >= L.rush) return false;
+    for (let k = 0; k < 12 && !s.goal; k++) { const a = Math.atan2(s.pos.x - FL.x, s.pos.z - FL.z) + rand(-1, 1), r = rand(3.5, FC.radius - 3), x = FL.x + Math.sin(a) * r, z = FL.z + Math.cos(a) * r; if (!blocked(x, z, 0.5)) s.goal = V(x, 0, z); }
+    if (!s.goal) return false; s.rushT = rand(4, 6); s.stuckT = 0; s.path = null; s.dest = s.goal; }
+  s.crouch = false; moveSoldier(s, s.goal.x, s.goal.z, 3.8, dt, true); s.rushT -= dt; if (s.pos.distanceTo(s.goal) < 0.8) s.rushT = 0;
+  if (s.rushT <= 0) { s.rushT = -rand(2.5, 4.5); s.goal = null; s.path = null; s.fireT = Math.max(s.fireT, rand(0.7, 1.3)); } return true;
+}
+let flBar = null;
+function flagTick(dt) { // the cloth, and the bar at the top of the screen
+  if (!FC.on) return; for (let i = soldiers.length - 1; i >= 0; i--) if (soldiers[i].left) { scene.remove(soldiers[i].g); soldiers.splice(i, 1); } // (men who got away)
+  const show = flOnMap() && phase === 'foot' && foot.stage === 'cphold';
+  if (!flBar) { flBar = document.createElement('div'); flBar.id = 'flagbar'; flBar.innerHTML = '<b></b><div><i></i></div>'; $('hud').append(flBar); }
+  flBar.style.display = show ? 'block' : 'none'; if (show) { const w = Math.round(FL.k * 100) + '%', t = FL.block ? 'GERMANS AT THE POST' : FL.falling && FL.k > 0 ? 'LOSING THE POST' : FL.me && FL.k < 1 ? 'WINNING IT BACK' : FL.ours ? FL.name + ': YOURS' : FL.name + ': GERMAN', i = flBar.querySelector('i'), b = flBar.querySelector('b'); if (i.style.width !== w) i.style.width = w; if (b.textContent !== t) b.textContent = t; flBar.className = FL.block || (FL.falling && FL.ours) ? 'bad' : ''; }
+}
+function flLegs(s, dt) { // out of hiding and up to his first cover, without stopping to shoot in the open
+  if (!s.legs || !s.legs.length || (s.legT -= dt) < 0) { s.legs = null; return false; }
+  const p = s.legs[0]; s.crouch = false; moveSoldier(s, p.x, p.z, 4, dt, true); if (s.pos.distanceTo(p) < 1) { s.legs.shift(); s.path = null; if (!s.legs.length) { s.rushT = -rand(0.3, 0.7) * flLevel().wait; s.goal = null; s.fireT = rand(0.6, 1.4); } } return true;
+}
 function gbTick(dt) { // twice a second: does anybody want to move?
   if (!GB.on || phase !== 'foot') return; if ((gbT -= dt) > 0) return; gbT = 0.5;
   const L = gbLevel(); brDodge(L); let moving = soldiers.filter(s => s.alive && s.gbTo).length;
@@ -3041,7 +3095,7 @@ function updateSoldiers(dt) {
             if (Math.hypot(w.x - s.pos.x, w.z - s.pos.z) < 0.7 || s.stuckT > 2) { s.wi++; s.stuckT = 0; s.waitT = rand(1.5, 3.5); }
           }
         }
-      } else if (gbMove(s, dt)) { // running to better cover, or firing blind
+      } else if (gbMove(s, dt) || flagMove(s, dt)) { // running to better cover or for the command post, or firing blind
       } else if (s.target && s.seen) fightBack(s, dt, true);
       else if (!s.target) { s.yaw += (s.homeYaw - s.yaw) * Math.min(1, dt); s.crouch = s.alerted && !s.elev; }
     } else if (brDive(s, dt)) { s.crouch = true; // a shell is coming down close by
@@ -3608,7 +3662,7 @@ function checkpoint(cp, text) {
 function updateStage(dt) {
   foot.stageT += dt;
   const st = foot.stage, z = player.pos.z, S = CWD.scoring;
-  if (st !== 'won') foot.runT += dt;
+  if (st !== 'won' && st !== 'cphold') foot.runT += dt; // (the clock stands still while you hold the command post, so old best times still count)
   $('phaseName').textContent = (foot.part === 'drop' ? 'The supply drop · ' : foot.part === 'xmas' ? (foot.stage === 'linkup' || (foot.stage === 'won' && foot.met) ? '26 December · ' : 'Christmas Day · ') : 'Bastogne · ') + fmtTime(foot.runT + run.deaths * CM.deathPenalty);
   if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
   for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); }
@@ -3711,7 +3765,7 @@ showBest();
 const HISTORY = 'On 16 December 1944 the Germans launched a huge surprise attack through the snowy Ardennes forest in Belgium and Luxembourg: the Battle of the Bulge. The town of Bastogne, where seven roads met, was vital. The 101st Airborne Division was rushed there in open trucks on 18–19 December, many men without winter coats, helmets or enough ammunition. By 21 December the Germans had surrounded the town. Men of the 506th Parachute Infantry Regiment dug foxholes in the frozen ground of the Bois Jacques woods near Foy and held the line there for weeks in bitter cold. German artillery bursting in the treetops showered splinters down, and the foxholes were often the only safety. The squad and the fights in this part are made up, but the foxhole line in the woods is real.';
 const HISTORY2 = 'For days, fog and low cloud kept Allied planes on the ground while the surrounded men in Bastogne ran short of everything: rifle and mortar rounds, food, and above all medical supplies for the wounded crowding the aid stations. On 23 December 1944 the sky cleared. Pathfinders parachuted in to mark the drop zones, and that afternoon about 240 C-47 transport planes flew in low through German flak and dropped over 140 tons of supplies on coloured parachutes. More drops followed over the next days, and gliders brought in surgeons. With the clear sky came P-47 Thunderbolt fighter-bombers, which attacked German tanks, vehicles and positions all around the town. The squad and the fights in this part are made up, but the drop and the air attacks are real.';
 const HISTORY3 = 'Before dawn on Christmas Day 1944, German tanks and infantry in white snow suits attacked the north-west side of the Bastogne perimeter, around the village of Champs and near Hemroulle. The paratroopers of the 502nd Parachute Infantry let the tanks roll past their positions and then knocked them out from the side and behind with bazookas, helped by tank destroyers; nearly every German tank that broke in was destroyed. Three days before, the German commander had sent a demand that Bastogne surrender. General Anthony McAuliffe\'s reply was a single word: "NUTS!" On the afternoon of 26 December, Sherman tanks of the 4th Armored Division, part of General Patton\'s Third Army, broke through from the south, and the siege was over, though weeks of hard fighting in the snow followed. The squad and the fights in this part are made up; the battle is real.';
-const RETRY = { patrol: 'Try again on the trail', barrage: 'Try again at the line', attack: 'Try again at the machine gun', mark: 'Try again at the wall', drop: 'Try again at the drop', strike: 'Try again: the half-tracks', village: 'Try again in the village', tanks: 'Try again: the tanks', linkup: 'Try again at the roadblock' };
+const RETRY = { patrol: 'Try again on the trail', barrage: 'Try again at the line', attack: 'Try again at the machine gun', mark: 'Try again at the wall', drop: 'Try again at the drop', strike: 'Try again: the half-tracks', cphold: 'Try again at the command post', village: 'Try again in the village', tanks: 'Try again: the tanks', linkup: 'Try again at the roadblock' };
 function endPart(success) {
   phase = 'end'; document.exitPointerLock?.();
   hideFootUI(); camera.fov = 70; camera.updateProjectionMatrix();
@@ -3727,7 +3781,7 @@ function endPart(success) {
   $('endTitle').style.color = ['', '#d9a066', '#d8dde3', '#f0c850'][medal] || '';
   const p2 = foot.part === 'drop', p3 = foot.part === 'xmas';
   if (p3) $('endText').textContent = success ? 'The German tanks are burning in the fields, the roadblock is gone, and Patton\'s tanks are in. The siege of Bastogne is broken.' + (newBest ? ' A new best!' : '')
-    : st === 'village' ? 'You were killed in the village.' : st === 'tanks' ? 'You were killed fighting the tanks.' : 'You were killed at the roadblock.';
+    : st === 'village' ? 'You were killed in the village.' : st === 'cphold' ? 'You were killed at the door of the command post.' : st === 'tanks' ? 'You were killed fighting the tanks.' : 'You were killed at the roadblock.';
   else if (p2) $('endText').textContent = success ? 'The bundles are in, the half-tracks are burning, and the medical supplies are on their way to the aid station. Bastogne can hold on.' + (newBest ? ' A new best!' : '')
     : st === 'mark' ? 'You were killed marking the drop zone.' : st === 'drop' ? 'You were killed out on the drop zone.' : 'You were killed going for the medical supplies.';
   else $('endText').textContent = success ? 'The Germans have pulled back into the trees and their tank is burning in the field. The line in the woods held.' + (newBest ? ' A new best!' : '')
@@ -4350,7 +4404,7 @@ function updateDropStage(dt) {
    north (-z); the road to the south (+z) is where the relief comes from.
    ===================================================================== */
 const CX = CONFIG.xmas;
-const XMAS_CPS = ['village', 'tanks', 'linkup'];
+const XMAS_CPS = ['village', 'cphold', 'tanks', 'linkup'];
 const XMAS_GRID = { x0: -110, z0: -200, cs: 1, nx: 220, nz: 400, a: new Uint8Array(220 * 400) };
 const xmasGroup = new THREE.Group(); xmasGroup.visible = false; scene.add(xmasGroup);
 const CP_SPOT = V(-42, 0, 25.5);       // the command post door, where you get the bazooka
@@ -4664,9 +4718,9 @@ function startXmas(cp) {
   foot.part = 'xmas'; foot.stage = cp; foot.tanksKilled = 0; foot.met = false; foot.shellT = 3; foot.tanksDone = false; foot.blockClear = false; foot.tanksStarted = false;
   clearXmas(); fireLights.forEach(l => l.distance = 50);
   if (cp === 'linkup') xmasDay(); else xmasNight();
-  clockAdd = { village: -110, tanks: -96, linkup: 530 }[cp]; // 5:50 on Christmas morning; 4:30 in the afternoon on the 26th
-  const P = { village: [56, 20], tanks: [7, -14], linkup: [0, 46] }[cp];
-  player.pos.set(P[0], 0, P[1]); foot.yaw = { village: Math.PI / 2, tanks: 0, linkup: Math.PI }[cp];
+  clockAdd = { village: -110, cphold: -100, tanks: -96, linkup: 530 }[cp]; // 5:50 on Christmas morning; 4:30 in the afternoon on the 26th
+  const P = { village: [56, 20], cphold: [-42, 23.5], tanks: [7, -14], linkup: [0, 46] }[cp];
+  player.pos.set(P[0], 0, P[1]); foot.yaw = { village: Math.PI / 2, cphold: 0, tanks: 0, linkup: Math.PI }[cp];
   spawnSquad(P[0], P[1]);
   if (cp !== 'linkup') { addGroundFire(22, 4, 8, 2.2, fireLights[0]); addGroundFire(-20, 4, 33, 2.2, fireLights[1]); }
   if (cp === 'village') {
@@ -4674,6 +4728,7 @@ function startXmas(cp) {
     for (const [x, gz] of [[44, -20], [0, -24], [-38, -18]]) { const s = deW('advance', x, gz, { wps: [V(x, 0, 2), V(x - 2, 0, 18)] }); s.alerted = true; } // coming in from the fields through the lanes
     later(2, () => callout("They're in the village! Krauts in white, all over the place! Get to the CP, go!", true, 'Sgt. Novak'));
   }
+  if (cp === 'cphold') cphStart(true);
   if (cp === 'tanks') { giveBazooka(CX.rockets); startTanksSection(); }
   if (cp === 'linkup') {
     giveBazooka(CX.rocketsLinkup); selectWeapon('garand', true);
@@ -4682,8 +4737,8 @@ function startXmas(cp) {
     for (const [x, z] of [[-10, BLOCK_Z - 6], [-3, BLOCK_Z - 9], [9, BLOCK_Z - 7], [11, BLOCK_Z - 12], [-9, BLOCK_Z - 16], [2, BLOCK_Z - 20]]) deS('defend', x, z, { crouch: Math.random() < 0.6, yaw: Math.PI });
     later(3, () => callout("Patton's tanks are fighting up from the south. There's a Kraut roadblock on the road, an AT gun and an MG. We clear it, they come through.", true, 'Sgt. Novak'));
   }
-  msg({ village: 'Christmas Day · 25 December 1944', tanks: 'Let them pass', linkup: '26 December 1944 · the road south' }[cp], 3.5);
-  setHint(cp === 'village' ? 'Fight through the village to the command post (E / USE at the door).' : cp === 'tanks' ? 'Q / SWAP switches to the bazooka. Wait for a tank to pass, then hit it in the side.' : 'Clear the roadblock: the machine gun, the anti-tank gun and the men around them.', 9);
+  msg({ village: 'Christmas Day · 25 December 1944', cphold: 'Hold the command post', tanks: 'Let them pass', linkup: '26 December 1944 · the road south' }[cp], 3.5);
+  if (cp !== 'cphold') setHint(cp === 'village' ? 'Fight through the village to the command post (E / USE at the door).' : cp === 'tanks' ? 'Q / SWAP switches to the bazooka. Wait for a tank to pass, then hit it in the side.' : 'Clear the roadblock: the machine gun, the anti-tank gun and the men around them.', 9);
 }
 function startTanksSection() {
   for (const s of soldiers) if (s.name) { const h = XMAS_HOLES[1 + s.slot]; s.role = 'hold'; s.home.set(h[0], 0, h[1]); s.homeYaw = -Math.PI / 2; }
@@ -4751,6 +4806,63 @@ function brXmas() { // every frame in Part 3
   for (const t of xtanks) if (t.g.visible) put(t.pos, 2.4); for (const s of shermans) if (s.m.visible) put(s.m.position, 2.6); if (td.g.visible) put(td.g.position, 2.3); brXBox.count = n; brXBox.instanceMatrix.needsUpdate = true;
 }
 
+/* =====================================================================
+   HOLDING THE COMMAND POST (Part 3): once you have the bazooka the Germans try to take the post back, in three small groups from different sides.
+   Then the tanks come, as before. You can't fail by losing the post: if they stand there without you it turns German, and you take it back.
+   The rules of who holds it are D-Day's flag rules (village_flag.js) without a flag. Settings: CONFIG.xmas.post (`on: false` = from the door straight to the tanks)
+   ===================================================================== */
+const CPH_WAYS = [ // from: where they wait out of sight · legs: the way in · to: the first place they shoot from
+  { from: [[-50, 1], [-47, 0], [-58, 6], [-30, 0], [-57, 9], [-28, -2]], call: ['Here they come! The lane across the street!', 'Pvt. Russo'],
+    way: x => x < -54 ? [] : [x < -40 ? [-41.5, 1] : [-36.5, 1]], to: x => x < -54 ? [[-59, 12.8], [-56.5, 12.8]] : x < -40 ? [[-42.4, 7.5], [-42.3, 12.5]] : [[-35.6, 9], [-35.7, 12.8]] },
+  { from: [[-4, 17], [-5, 19], [-3, 15.5], [-6, 16.5], [-2, 18]], call: ["More of 'em! Down the street, by the burning barn!", 'Sgt. Novak'],
+    way: () => [[-7, 22.5]], to: () => [[-22.4, 20.3], [-13, 21], [-26, 15.6], [-18, 19]] },
+  { from: [[-46, 39], [-43, 38.5], [-40, 39], [-45, 41], [-42, 41]], call: ["Behind us! They're in the back gardens!", 'Pvt. Hale'],
+    way: x => [x < -43.5 ? [-50, 37] : [-35.8, 38]], to: x => x < -43.5 ? [[-49.8, 29.5], [-51, 32]] : [[-35.6, 31], [-35.8, 34]] },
+];
+const CPH_POSTS = [[-35, 24.6], [-45.2, 25.2], [-39, 25.4]]; // where Novak, Russo and Hale hold
+const cph = { group: 0, late: 0, last: 0 };
+const cphMen = () => soldiers.filter(s => s.de && s.alive && s.role === 'attack');
+function cphStart(fromCheckpoint) { // you have the bazooka
+  FL.ours = true; FL.k = 1; FL.said = {}; FL.near = 0; FL.block = FL.falling = FL.me = false; Object.assign(cph, { group: 0, late: 0, last: 0 });
+  giveBazooka(CX.rockets); selectWeapon('garand', true); foot.nades = Math.max(foot.nades, 2);
+  if (!fromCheckpoint) checkpoint('cphold', 'Hold the command post');
+  soldiers.filter(s => s.name && s.alive).forEach((s, k) => { const p = CPH_POSTS[k % 3]; s.role = 'hold'; s.home.set(p[0], 0, p[1]); if (fromCheckpoint) s.pos.copy(s.home); });
+  callout("Here's your bazooka. Save the rockets, there's tanks coming. But first they want this place back. Hold the door!", true, 'Sgt. Novak');
+  setHint('Stay near the command post. If they take it, clear them out and stand there to win it back.', 9);
+}
+function cphGroup(n, W) { // n men start out from places you can't see; false = nowhere to hide just now
+  const P = player.pos, far = ([x, z]) => Math.hypot(x - P.x, z - P.z), hid = W.from.filter(([x, z]) => !los(x, z, P.x, P.z) && far([x, z]) > 14);
+  if (!hid.length && cph.late < 8) return false; cph.late = 0; const from = hid.length ? hid : W.from.slice().sort((a, b) => far(b) - far(a)).slice(0, 2);
+  for (let k = 0; k < n; k++) {
+    const e = from[k % from.length], i = Math.floor(k / from.length), x = e[0] + i * 1.1, z = e[1] - i * 0.8, T = W.to(e[0]), c = T[(k + i) % T.length], s = deW('attack', x, z, { yaw: Math.atan2(x - FL.x, z - FL.z) });
+    let to = V(c[0], 0, c[1]); for (let r = 0; r < 12 && blocked(to.x, to.z, 0.4); r++) to = V(c[0] + rand(-1.5, 1.5), 0, c[1] + rand(-1.5, 1.5));
+    s.alerted = true; s.dest = to; s.legs = [...W.way(e[0]).map(p => V(p[0], 0, p[1])), to]; s.legT = 22; s.from = V(x, 0, z);
+  }
+  return true;
+}
+function cphTanks() { // the post is held (or the fight is switched off): on to the woods line
+  giveBazooka(CX.rockets);
+  callout(CPH.on ? "That'll do! Tanks coming across the field! Get in the woods line and let them go past you, then hit 'em in the side. Go!" : "Take the bazooka, Hale's got the other. Tanks are coming across the field. Get in the woods line and let them go past you, then hit 'em in the side. Go!", true, 'Sgt. Novak');
+  checkpoint('tanks', 'Let them pass'); later(1, startTanksSection);
+  setHint('Q / SWAP switches weapons. Wait for a tank to pass you, then hit it in the side or the back.', 9);
+}
+function updatePost(dt) { // stage 'cphold'
+  const was = FL.ours, L = flLevel(), t = foot.stageT; flCount(dt); if (FL.k >= 1) FL.ours = true; else if (FL.k <= 0) FL.ours = false;
+  const d = Math.round(Math.hypot(player.pos.x - FL.x, player.pos.z - FL.z)); mark.on = d > 12; mark.p.set(CP_SPOT.x, 1.5, CP_SPOT.z); mark.label = 'Command post';
+  if (was && !FL.ours) { msg('They have taken the command post!', 3); callout("They've got the CP! Win it back!", true, 'Sgt. Novak'); } else if (!was && FL.ours) msg('The command post is ours again!', 3);
+  else if (FL.falling && FL.ours && FL.k < 0.85) flSay('falling', "They're at the door! Get back to the CP!", 14);
+  const n1 = Math.ceil(L.men / 3), n2 = Math.ceil((L.men - n1) / 2), sizes = [n1, n2, L.men - n1 - n2], alive = cphMen().length, all = cph.group === 3;
+  if (!all && (t > cph.last + (cph.group ? CPH.gap : CPH.warning) || (cph.group && !alive && t > cph.last + 4))) { // the next group: after a while, or as soon as the last one is beaten
+    const W = CPH_WAYS[cph.group]; if (cphGroup(sizes[cph.group], W)) { cph.group++; cph.last = t; if (cph.group === 1) germanShout('Angriff! Vorwärts!'); callout(W.call[0], true, W.call[1]); } else cph.late += dt;
+  }
+  const left = Math.max(0, Math.ceil(CPH.seconds - t));
+  if (FL.ours && !FL.near && all && (!left || (t > cph.last + 5 && alive <= (L.men > 6 ? 1 : 0)))) {
+    for (const s of cphMen()) { s.role = 'leave'; s.legs = null; s.path = null; s.stuckT = 0; s.fleeT = 20; s.dest = s.from.clone(); }
+    foot.score += CPH.score; msg('The command post is held!', 3); germanShout('Zurück! Alles zurück!'); cphTanks(); return;
+  }
+  setObjective(FL.block ? `Clear the command post: ${FL.near} German${FL.near === 1 ? '' : 's'} close by` : !FL.ours ? (FL.me ? 'Stay here to win it back' : `Win back the command post (${d} m)`) : FL.falling ? `Get back to the command post (${d} m)!` : left && !(all && alive) ? 'Hold the command post' : `Hold the command post: ${alive} left`);
+}
+
 /* ---------- Things you can use ---------- */
 function xmasUseKind() {
   const P = player.pos, near = (v, r) => Math.hypot(P.x - v.x, P.z - v.z) < r, st = foot.stage;
@@ -4761,10 +4873,7 @@ function xmasUseKind() {
 }
 function xmasUse(kind) {
   if (kind === 'cp') {
-    noise(0.2, 'lowpass', 300, 0.5); giveBazooka(CX.rockets);
-    callout("Take the bazooka, Hale's got the other. Tanks are coming across the field. Get in the woods line and let them go past you, then hit 'em in the side. Go!", true, 'Sgt. Novak');
-    checkpoint('tanks', 'Let them pass'); later(1, startTanksSection);
-    setHint('Q / SWAP switches weapons. Wait for a tank to pass you, then hit it in the side or the back.', 9);
+    noise(0.2, 'lowpass', 300, 0.5); if (CPH.on) cphStart(false); else cphTanks();
   } else if (kind === 'rockets') {
     if (foot.weapon === 'bazooka') { foot.ammo = 1; foot.spare = CX.rockets - 1; foot.reloadT = 0; } else foot.mags.bazooka = { ammo: 1, spare: CX.rockets - 1 }; // (one goes straight in the tube)
     noise(0.15, 'lowpass', 400, 0.4); msg('Bazooka rockets: full', 1.5);
@@ -4790,6 +4899,8 @@ function updateXmasStage(dt) {
   if (st === 'village') {
     setObjective('Get to the command post at the west end of the village');
     mark.on = true; mark.p.set(CP_SPOT.x, 1.5, CP_SPOT.z); mark.label = 'Command post';
+  } else if (st === 'cphold') {
+    updatePost(dt);
   } else if (st === 'tanks') {
     const alive = xtanks.filter(t => tankAlive(t) || t.state === 'wait').length;
     const rockets = foot.mags.bazooka ? (foot.weapon === 'bazooka' ? foot.ammo + foot.spare : foot.mags.bazooka.ammo + foot.mags.bazooka.spare) : 0;
