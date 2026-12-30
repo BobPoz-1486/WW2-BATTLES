@@ -145,6 +145,7 @@ body.foot #msg{top:30%}
     <p class="date">February 1945 · Volcano Islands, Pacific Ocean</p>
     <p>A small island of rock and black volcanic sand, with a volcano at one end and airfields the Americans need. About 21,000 Japanese soldiers are dug in under it, in miles of tunnels. You are a US Marine, landing at the foot of the volcano with your squad: Sgt. Dolan, Cpl. Reyes and Pvt. Whitlock.</p>
     <p><b>Part 1: Black Sand.</b> 19 February. Ride in past the battleships and climb the steep, loose <b>banks of sand</b>: they slide away under your boots, so <b>JUMP</b> your way up. It is quiet at first. When the beach opens up, go from <b>crater to crater</b>: when you hear shells whistling in, get down in one and crouch. Get beside the concrete <b>gun post</b> (its gun can't turn that far), push a grenade through the slit, and lead the way off the beach.</p>
+    <p><b>Part 2: The Caves.</b> 20 to 22 February. Fight across smashed ground to the foot of the volcano. Soldiers come out of hidden <b>tunnel mouths</b>, sometimes behind you, and keep coming until you <b>seal</b> each one with a charge (E / USE). Keep them away from the <b>Sherman tank</b>, then go into the dark tunnels with a flashlight.</p>
     <p><b>Medals:</b> the clock starts on the beach. Finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
     <div class="keys">
       <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
@@ -157,6 +158,7 @@ body.foot #msg{top:30%}
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns">
       <button class="btn" id="startBtn" disabled>Loading...</button>
+      <button class="btn" id="part2Btn" disabled>Part 2: The Caves</button>
       <a class="btn alt" href="iwo_look.html" style="text-decoration:none">Look round the island</a>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
@@ -185,7 +187,7 @@ body.foot #msg{top:30%}
     <p class="small" id="campLine"></p>
     <p class="history" id="endHistory"></p>
     <p class="small" id="endNext"></p>
-    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn hide" id="nextBtn">Part 2: The Caves</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
   </div>
 </div>
 
@@ -1009,6 +1011,22 @@ const CONFIG = {
     scoring: { bank: 500, post: 2000, extraPost: 1500, nest: 1000, off: 3000 },
     medals: { gold: 2.75 * 60, silver: 4.25 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
   },
+  // Part 2: The Caves, 20 to 22 February 1945
+  caves: {
+    fuse: 3.6,               // seconds between setting a charge and the bang: get away from it
+    sealRange: 2.4,          // how close to a tunnel mouth you must be to seal it (metres)
+    nadeHush: 9,             // seconds a grenade keeps them inside
+    tankSpeed: 2.1,          // metres per second
+    repair: 9,               // seconds the tank is stuck when a man with a charge reaches it
+    flashlight: 1,           // how bright your flashlight is
+    // how the three levels differ here. men: most men out of one mouth at a time · every: seconds between them · most: most on the field at once
+    // runners: share of them who run at the tank with a charge · tankHits: chance the tank's burst hits · inside: men in the tunnels · dugIn: share of the men waiting behind logs · fuse: seconds to get out of the tunnel
+    easy:   { men: 2, every: 8.5, most: 5, dugIn: 0.4, runners: 0.2,  tankHits: 0.5,  inside: 6, fuse: 32 },
+    normal: { men: 3, every: 6.5, most: 8, dugIn: 0.7, runners: 0.3,  tankHits: 0.35, inside: 8, fuse: 24 },
+    hard:   { men: 4, every: 5,   most: 10, dugIn: 1, runners: 0.35, tankHits: 0.25, inside: 9, fuse: 18 },
+    scoring: { seal: 600, fort: 1000, tunnel: 2000, path: 3000 },
+    medals: { gold: 4.5 * 60, silver: 7 * 60, deathPenalty: 20 },
+  },
   men: {                     // how the soldiers move and look. Looks only
     on: true, falls: true, duck: true, // real human moves; several ways of falling; men flinch at near shots
     near: 9,                 // men closer than this are drawn in full detail, in metres (higher = nicer, slower)
@@ -1032,7 +1050,8 @@ const CONFIG = {
     volcano: 128,            // height of Mount Suribachi, in metres
     craters: 420,            // shell craters on the beach and inland
     // craters put on purpose where you need them: across, toward the sea, size
-    moreCraters: [[31, -29, 3.4], [21, -25, 3.1], [9, -28, 3.6], [-6, -26, 3.2], [27, -50, 3.6], [6, -53, 3.4], [-9, -56, 3.3], [-25, -55, 3.6], [-21, -72, 3], [-41, -95, 3.4], [-52, -104, 3.2], [-66, -126, 3.5], [-80, -140, 3.2]],
+    moreCraters: [[31, -29, 3.4], [21, -25, 3.1], [9, -28, 3.6], [-6, -26, 3.2], [27, -50, 3.6], [6, -53, 3.4], [-9, -56, 3.3], [-25, -55, 3.6], [-21, -72, 3], [-41, -95, 3.4], [-52, -104, 3.2], [-66, -126, 3.5], [-80, -140, 3.2],
+      [-105, -144.5, 2.8], [-124, -146.5, 3], [-142, -147, 3], [-161, -137, 3], [-176, -124, 2.8]],
     stumps: 260,             // shattered trees
     scrub: 1300,             // low bushes
     pebbles: 800,            // small stones round your feet
@@ -1270,7 +1289,7 @@ function updateWar(dt) { // how loud the battle is depends on where you are; sil
   for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
   if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
 }
-const warLevel = () => foot.stage === 'ride' ? 0.1 : foot.stage === 'quiet' ? 0.03 : 0.3;
+const warLevel = () => foot.stage === 'ride' ? 0.1 : foot.stage === 'quiet' ? 0.03 : foot.stage === 'cave' ? 0.02 : part === 2 ? 0.14 : 0.3;
 /* ---------- Recorded guns ----------
    gun_rifle: "An M1 Garand being shot once in the woods" by serøutōnin//deprivəd (CC0). Every other gun is cut from it, at its own pitch and length.
    gun_bolt: Thompson bolt by American Sub Gunner, from smill.and.welson (CC BY 4.0). tank_*: from "Tiger II audio test" by newciv1 (CC BY-NC 3.0).
@@ -1598,6 +1617,7 @@ function updateSoldiers(dt) {
   for (const s of soldiers) {
     if (!s.alive) { if (!s.gone) showSoldier(s, dt); continue; }
     if (s.on) { rideSoldier(s, dt); showSoldier(s, dt); continue; } // riding in a landing vehicle, or running down its ramp
+    if (s.out) { mouthRun(s, dt); showSoldier(s, dt); continue; } // coming out of a tunnel, or running at the tank
     if ((s.thinkT -= dt) <= 0) { s.thinkT = 0.25; if (s.de) thinkEnemy(s); else thinkAlly(s); }
     s.moving = 0; if (s.pinT > 0) s.pinT -= dt;
     if (s.de) {
@@ -1858,7 +1878,7 @@ function updateFoot(dt) {
   camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, foot.tilt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
-  setSound(foot.seated ? 0.16 : 0, 0.02, 1.25);
+  setSound(foot.seated ? 0.16 : tankHum(), 0.02, 1.25);
   updateWeapons(dt);
   // ammo display
   $('ammoNum').textContent = foot.reloadT > 0 ? '…' : foot.ammo; $('ammoSpare').textContent = foot.spare; $('nades').textContent = `${WNAME[foot.weapon]} · Grenades ${foot.nades}`;
@@ -2109,7 +2129,9 @@ const iwCraters = new Map(), iwCraterList = [];
     if (iwCraterList.some(c => Math.hypot(c[0] - x, c[1] - z) < (c[2] + r) * 1.15)) continue; add(x, z, r); n++;
   }
 }
+let iwUnder = null; // the floor of the tunnels, which lie far off to the side of the island (x over 2500)
 function iwH0(x, z) { // the finished ground (exact)
+  if (x > 2500) return iwUnder ? iwUnder(x, z) : 20;
   let h = iwBase(x, z), list = iwCraters.get(Math.floor(x / 16) * 1000 + Math.floor(z / 16));
   if (list) for (const [cx, cz, r] of list) { const q = Math.hypot(x - cx, z - cz) / r; if (q < 1.7) h += q < 1 ? -Math.min(2, r * 0.4) * (1 - q * q) + 0.12 * r * q * q : 0.12 * r * (1 - iwStep(1, 1.7, q)); }
   return h;
@@ -2144,10 +2166,15 @@ function iwGrain(seed) { // a repeating picture: red = soft patches, green = gra
 /* ---------- Colours shared by land, sea and sky ---------- */
 const iwU = { // one set of numbers for every shader, so the haze always matches the horizon
   time: { value: 0 }, sun: { value: IW_SUN }, sunC: { value: new THREE.Color(IW.sunColour).multiplyScalar(IW.sunPower) }, skyC: { value: new THREE.Color(IW.shadeColour).multiplyScalar(IW.shadePower) },
-  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, isle: { value: null }, grain: { value: null }, box: { value: new THREE.Vector4(IW_MAP.x0, IW_MAP.z0, 1 / IW_MAP.w, 1 / IW_MAP.d) },
+  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, grey: { value: 0 }, caveOn: { value: 0 }, torchP: { value: V() }, torchD: { value: V(0, 0, -1) }, torchC: { value: new THREE.Color(0, 0, 0) }, lamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, flashL: { value: new THREE.Vector4(0, 0, 0, 0) },
+  isle: { value: null }, grain: { value: null }, box: { value: new THREE.Vector4(IW_MAP.x0, IW_MAP.z0, 1 / IW_MAP.w, 1 / IW_MAP.d) },
 };
 const IW_COMMON = `
-  uniform float time, haze; uniform vec3 sun, sunC, skyC, hazeC, zenC; uniform sampler2D isle, grain; uniform vec4 box, dry; varying vec3 vW;
+  uniform float time, haze; uniform vec3 sun, sunC, skyC, hazeC, zenC; uniform sampler2D isle, grain; uniform vec4 box, dry, flashL, lamps[4]; uniform float grey, caveOn; uniform vec3 torchP, torchD, torchC; varying vec3 vW;
+  vec3 caveLight(vec3 N) { // under the ground: your flashlight, the nearest lamps (w below 0 = daylight coming in), and gun flashes
+    vec3 d = vW - torchP; float r = length(d); d /= max(r, .001); float c = dot(d, torchD), cone = .5 * smoothstep(.78, .93, c) + .6 * smoothstep(.92, .985, c); vec3 L = vec3(.02, .022, .028) * (.7 + .3 * N.y) + torchC * (cone * (.2 + .8 * max(dot(N, -d), 0.)) / (1. + .02 * r + .022 * r * r) + .07 / (1. + r));
+    for (int i = 0; i < 4; i++) { vec3 q = lamps[i].xyz - vW; float s = length(q), w = lamps[i].w; L += (w < 0. ? vec3(.8, .92, 1.) * -w : vec3(1., .56, .24) * w) * (.35 + .65 * max(dot(N, q / max(s, .001)), 0.)) / (1. + .55 * s * s); }
+    vec3 f = flashL.xyz - vW; return L + vec3(1., .78, .45) * flashL.w / (1. + .12 * dot(f, f)); }
   vec3 hazed(vec3 c, float d, float y) { vec3 to = normalize(vW - cameraPosition); float k = 1. - exp(-d * haze * mix(1., .55, clamp(y / 90., 0., 1.))); return mix(c, hazeC + sunC * .05 * pow(max(dot(to, sun), 0.), 6.), k); }`;
 const iwShader = (vertex, fragment, o = {}) => new THREE.ShaderMaterial(Object.assign({ uniforms: iwU, vertexShader: `varying vec3 vW; ${o.attr || ''} ${o.vary || ''} void main() { ${vertex} }`, fragmentShader: `${IW_COMMON} ${o.vary || ''} ${o.head || ''} void main() { ${fragment} }`, extensions: { derivatives: true } }, o.more || {}));
 
@@ -2246,6 +2273,7 @@ function iwSky() {
     if (D.y > .02) { vec2 q = D.xz / (D.y + .12); float n = texture2D(grain, q * .11 + time * .0004).r * .6 + texture2D(grain, q * .31 + time * .0007).r * .3 + texture2D(grain, q * .9).r * .12;
       float n2 = texture2D(grain, q * .11 + sun.xz * .02 + time * .0004).r * .6 + texture2D(grain, q * .31 + sun.xz * .03 + time * .0007).r * .3 + .06;
       float cl = smoothstep(.52, .74, n) * smoothstep(.02, .16, D.y); c = mix(c, mix(vec3(.62, .66, .72), vec3(1., .985, .95), clamp(.55 + (n - n2) * 5., 0., 1.)), cl * .85); }
+    if (grey > 0.) { float n = texture2D(grain, D.xz / (D.y + .25) * .16 + time * .0006).r * .6 + texture2D(grain, D.xz / (D.y + .25) * .5 + time * .001).r * .4; c = mix(c, mix(hazeC, zenC, smoothstep(0., .5, up)) * (.82 + .4 * n), grey); }
     gl_FragColor = vec4(c, 1.);`, { vary: 'varying vec3 vD;', more: { side: THREE.BackSide, depthWrite: false } }));
   m.frustumCulled = false; m.renderOrder = -2; return m;
 }
@@ -2256,7 +2284,7 @@ const iwLitMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors:
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 iwP = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\niwP = instanceMatrix * iwP;\n#endif\nvW = (modelMatrix * iwP).xyz;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + IW_COMMON).replace('#include <fog_fragment>', `
     vec3 fN = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(fN, cameraPosition - vW) < 0.) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b);
-    gl_FragColor.rgb = hazed(diffuseColor.rgb * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * max(dot(fN, sun), 0.) * mix(1., im.r, onLand)), distance(vW, cameraPosition), vW.y);`);
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * max(dot(fN, sun), 0.) * mix(1., im.r, onLand)), distance(vW, cameraPosition), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * caveLight(fN);`);
 }; m.extensions = { derivatives: true }; return m; };
 const iwMats = {};
 function iwScatter(G, geo, n, place, far = 1) { // many copies of one shape, in groups by area so the ones behind you aren't drawn
@@ -2345,7 +2373,7 @@ function iwBuild(G) {
 }
 const iwFleet = [];
 function iwUpdate(dt, jumped) { // jumped = the camera was put somewhere else (make everything near at once)
-  iwU.time.value += dt; iwLandUpdate(jumped); iwBitsUpdate(); iwSmokeUpdate(dt);
+  iwU.time.value += dt; if (iwU.caveOn.value) return; iwLandUpdate(jumped); iwBitsUpdate(); iwSmokeUpdate(dt);
   for (const I of iwThings) I.visible = Math.hypot(I.userData.at.x - camera.position.x, I.userData.at.y - camera.position.y, I.userData.at.z - camera.position.z) - I.userData.r < IW.thingsFar * I.userData.far; // small things far off aren't drawn
 }
 /* =====================================================================
@@ -2366,7 +2394,7 @@ const iwSoftMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN;\n' + IW_COMMON).replace('#include <fog_fragment>', `
     vec3 fN = normalize(vN); if (!gl_FrontFacing) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b), sunny = mix(1., im.r, onLand), s = dot(fN, sun); vec3 E = normalize(cameraPosition - vW);
     float edge = pow(1. - max(dot(fN, E), 0.), 3.) * (.35 + .65 * max(fN.y, 0.));                                  // sky light catching the edges
-    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, cameraPosition), vW.y);`);
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, cameraPosition), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * .8 * caveLight(fN);`);
 }; return m; };
 
 /* ---------- Soft shadows on the ground, leaning away from the sun ---------- */
@@ -2587,6 +2615,243 @@ function mnRest(s) { // he won't move again: melt him into one shape, which is m
 }
 function menClear() { for (const g of MN_BODIES) g.dispose(); MN_BODIES.length = 0; } // a new level: let go of the old shapes
 /* =====================================================================
+   PART 2: THE CAVES, 20 to 22 February 1945. From the smashed ground on the neck to the foot of the volcano. Men come out of hidden
+   tunnel mouths and keep coming until each one is sealed with a charge; a Sherman helps in the open; then a dark tunnel by flashlight.
+   Stages: ash, tank, cave, out, won. Settings: CONFIG.caves. The tunnels lie far off to the side of the island (x over 2500), so the
+   island can be hidden while you are down there. Shared things (soldiers' orders, medals, starting again) are in iwo_play.js.
+   ===================================================================== */
+const CA = CONFIG.caves, caLevel = () => [CA.easy, CA.normal, CA.hard][DIFF.n] || CA.normal;
+const CAVE_START = { ash: [-91, -141, 1.75], tank: [-108, -141, 1.6], cave: [3000, -1.6, 0], out: [-182.5, -110, -1.75] }; // where you start: across, toward the sea, which way you look
+const CAVE_USE = { seal: 'SEAL IT WITH A CHARGE', enter: 'GO INTO THE TUNNEL', fuse: 'SET THE CHARGE' };
+const CAVE_RETRY = { ash: 'Try again', tank: 'Try again with the tank', cave: 'Try again in the tunnel', out: 'Try again at the foot of the volcano' };
+const CAVE_DEAD = { ash: 'You were killed crossing the smashed ground.', tank: 'You were killed beside the tank.', cave: 'You were killed in the tunnels.', out: 'You were killed at the foot of the volcano.' };
+const CAVE_HISTORY = 'It took the Marines about three days, from 20 to 22 February 1945, to fight their way to the foot of Mount Suribachi and around it, much of the time in rain. The Japanese had dug more than 11 miles (18 km) of tunnels under Iwo Jima, with many hidden openings, so men could fire from one place and come out again from another, often behind the Marines. Tanks, explosives, grenades and flamethrowers were used to close the openings one by one; many of the defenders never came out. They were ordinary men too, far from home, short of water, and told not to surrender. The last two gave themselves up in January 1949, almost four years later. You, your squad and these tunnels are made up; the tunnels, the hidden openings and the slow fight for the foot of the volcano are true.';
+
+/* ---------- The weather: a grey sky over this part ---------- */
+const WEATHER = { clear: [IW.sunColour, IW.sunPower, IW.shadeColour, IW.shadePower, IW.haze, IW.hazeThick, IW.zenith, 0], grey: ['#fff2dc', 0.98, '#b9b7b1', 1.06, '#a0a6a9', 0.0017, '#737d85', 1] };
+function iwWeather(k) { const [a, ap, b, bp, h, t, z, g] = WEATHER[k]; iwU.sunC.value.set(a).multiplyScalar(ap); iwU.skyC.value.set(b).multiplyScalar(bp); iwU.hazeC.value.set(h); iwU.haze.value = t; iwU.zenC.value.set(z); iwU.grey.value = g; }
+
+/* ---------- The tunnel mouths: a mound of earth with a timbered hole in it. +z is the way out ---------- */
+const MOUTHS = { // across, toward the sea, which way it opens, true = hidden under brushwood until it opens
+  A: [-119, -157, 1.1], B: [-107, -131, 2.4, true], C: [-139, -156, 0.35], D: [-130, -121, 2.95], E: [-129, -153, 0.25, true],
+  X: [-187, -110, 1.57], F: [-190, -132, 1.0], G: [-187, -93.5, 1.75], H: [-161, -121, -1.75, true],
+};
+const mouths = {}, sticks = []; // sticks = charges with a burning fuse
+const mouthAt = (M, u, w, out) => out.set(M.x + u * Math.cos(M.a) + w * Math.sin(M.a), 0, M.z - u * Math.sin(M.a) + w * Math.cos(M.a));
+function mouthShapes() {
+  const L = [], wood = ['#54432f', '#46382a', '#5d4b35'], B = (w, h, d, x, y, z, c, rz = 0) => L.push([tf(new THREE.BoxGeometry(w, h, d), x, y, z, 0, 0, rz), c]);
+  const mound = (seed, r, low) => { const g = new THREE.SphereGeometry(1, 20, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.3 * (iwNoise(x * 2.1 + seed, z * 2.1 + y + 40) - 0.5) + 0.12 * (iwNoise(x * 6 + seed, z * 6 + y * 5) - 0.5); p.setXYZ(i, x * k * r, y * k * 1.95 * low, z * k * r - 1.7); } g.computeVertexNormals(); return g; };
+  const hood = () => { L.length = 0; for (const s of [-1, 1]) { for (let k = 0; k < 4; k++) B(0.16, 0.36, 1.3, s * 0.78, 0.16 + k * 0.36, 0.35, wood[k % 3], rand(-0.04, 0.04)); B(0.2, 1.5, 0.2, s * 0.68, 0.72, 0.98, wood[1]); } for (let k = 0; k < 5; k++) L.push([tf(new THREE.CylinderGeometry(0.13, 0.13, 2, 7).rotateZ(Math.PI / 2), 0, 1.5 + (k % 2) * 0.03, -0.12 + k * 0.27), wood[k % 3]]); return mergeColored(L); };
+  const bags = mergeColored([0, 1, 2, 3, 4, 5].map(k => [tf(new THREE.SphereGeometry(0.34, 8, 6), (k < 3 ? -1 : 1) * (1.05 + (k % 3) * 0.12), 0.12 + (k % 3) * 0.3, 1.0 + (k % 2) * 0.1, 0, k, 0, 1.25, 0.5, 0.8), ['#6d6450', '#7a705a', '#625a48'][k % 3]]));
+  const rub = []; for (let k = 0; k < 15; k++) { const a = k * 2.4, r = 0.25 + (k % 5) * 0.24; rub.push([tf(iwRock(k + 3), Math.cos(a) * r * 1.2, 0.15 + (k % 4) * 0.28, 0.75 + Math.sin(a) * r, k, k * 2, 0, 0.42 + (k % 3) * 0.14, 0.36, 0.42), ['#4b443b', '#5a5146', '#3b352f'][k % 3]]); } for (let k = 0; k < 4; k++) rub.push([tf(new THREE.CylinderGeometry(0.09, 0.11, 1.7, 6), -0.7 + k * 0.45, 0.75, 1.1, 0.9 + k * 0.13, k * 1.7, 0.6 - k * 0.5), wood[k % 3]]);
+  const lid = []; for (let k = 0; k < 9; k++) { const g = iwScrub(k + 2); lid.push([k, g]); }
+  return { mound: [mound(3, 2.35, 1), mound(9, 2.55, 0.92)], hood: hood(), bags, rubble: mergeColored(rub), brush: iwScrub(4) };
+}
+let MS = null;
+function mouthMake(k, [x, z, a, hidden]) {
+  const g = new THREE.Group(), M = mouths[k] = { k, x, z, a, hidden: !!hidden, y: 0, g, open: false, sealed: false, t: 0, men: [], hush: 0, smokeT: 0 }, add = (geo, mat, o = g) => { const m = new THREE.Mesh(geo, mat); o.add(m); return m; };
+  const p = V(); let y = 1e9; for (const [u, w] of [[0, 1.4], [-1.2, 0.6], [1.2, 0.6], [0, 0]]) { mouthAt(M, u, w, p); y = Math.min(y, iwH0(p.x, p.z)); } M.y = y; g.position.set(x, y, z); g.rotation.y = a; g.scale.y = 1.22; // tall enough for a man
+  if (!MS.dirt) MS.dirt = MS.mound.map(m => { const q = m.clone(), n = q.attributes.position.count, c = new Float32Array(n * 3), A = new THREE.Color('#332d25'), B = new THREE.Color('#51483b'), C = new THREE.Color(); for (let i = 0; i < n; i++) { C.copy(A).lerp(B, iwNoise(q.attributes.position.getX(i) * 2.4, q.attributes.position.getZ(i) * 2.4 + 9)); c.set([C.r, C.g, C.b], i * 3); } q.setAttribute('color', new THREE.BufferAttribute(c, 3)); return q; });
+  M.mound = add(MS.dirt[k.charCodeAt(0) % 2], iwMats.soft); M.hood = add(MS.hood, iwMats.soft); M.bags = add(MS.bags, iwMats.soft); M.hole = add(new THREE.PlaneGeometry(1.42, 1.5).translate(0, 0.72, 0.8), new THREE.MeshBasicMaterial({ color: '#070605' })); M.rubble = add(MS.rubble, iwMats.soft);
+  M.lid = new THREE.Group(); g.add(M.lid); for (let i = 0; i < 9; i++) { const m = add(MS.brush, iwMats.lit, M.lid); m.position.set(-0.8 + (i % 3) * 0.8, 0.05 + Math.floor(i / 3) * 0.55, 1.05 - Math.floor(i / 3) * 0.16); m.rotation.set(0.6, i * 1.9, 0); m.scale.setScalar(1.15); }
+  world.add(g); mouthShow(M);
+}
+function mouthShow(M) { const shut = M.hidden && !M.open && !M.sealed; M.lid.visible = shut; M.hood.visible = !shut && !M.sealed; M.bags.visible = !shut; M.hole.visible = !shut && !M.sealed; M.rubble.visible = M.sealed; M.mound.scale.y = M.sealed ? 0.8 : 1; }
+function mouthOpen(k, shout) { // men start coming out
+  const M = mouths[k]; if (M.open || M.sealed) return; M.open = true; M.out = 0; M.t = 0.2; mouthShow(M); if (M.hidden) { const p = mouthAt(M, 0, 1.2, V()); p.y = M.y + 0.8; for (let i = 0; i < 9; i++) puff(smokePool, p, { life: rand(0.8, 1.6), s0: 0.5, s1: 1.8, color: '#5f574a', op: 0.8, vx: rand(-2, 2), vy: rand(1, 3), vz: rand(-2, 2), grav: 4 }); noiseAt(0.4, 'lowpass', 500, 0.6, p); }
+  if (shout) { callout(shout[1], true, shout[0]); calloutT = 3.2; }
+}
+function mouthMan(M, charge) {
+  const p = mouthAt(M, 0, -0.9, V()), s = addSoldier(true, 'defend', p.x, p.z, { yaw: M.a, gun: charge ? 'none' : Math.random() < 0.14 ? 'lmg99' : 'rifle99b' }); s.alerted = true; s.out = { M, charge, w: -0.9 }; M.men.push(s); return s;
+}
+const foesNow = () => soldiers.reduce((n, s) => n + (s.de && s.alive ? 1 : 0), 0);
+function mouthsTick(dt) {
+  const L = caLevel();
+  for (const k in mouths) { const M = mouths[k]; if (M.sealed) { if ((M.smokeT -= dt) <= 0 && M.smokeFor > 0 && camera.position.distanceTo(M.g.position) < 110) { M.smokeFor -= 0.3; M.smokeT = 0.3 / DETAIL; puff(smokePool, mouthAt(M, rand(-0.6, 0.6), 0.9, T1).setY(M.y + 0.6), { life: rand(3, 5), s0: 0.6, s1: 3, color: '#4a453e', op: 0.5, vx: -0.8, vy: rand(0.7, 1.5) }); } continue; }
+    if (!M.open || phase !== 'foot') continue; M.hush -= dt; M.men = M.men.filter(s => s.alive); if ((M.t -= dt) > 0) continue; M.t = L.every * rand(0.8, 1.25) * (M.out < L.men ? 0.3 : 1); // (the first few come out close together)
+    if (M.hush > 0 || M.men.length >= L.men || foesNow() >= L.most) continue; M.out++; mouthMan(M, foot.stage === 'tank' && tank.on && !tank.done && Math.random() < L.runners);
+  }
+}
+function mouthRun(s, dt) { // out of the dark; then to cover, or at the tank with a charge
+  const o = s.out, M = o.M; s.crouch = false; s.moving = 0; if (s.pinT > 0) s.pinT -= dt;
+  if (o.w < 2.3) { o.w += 3.4 * dt; mouthAt(M, 0, o.w, s.pos); s.yaw = M.a; s.moving = 3.4; return; }
+  if (!o.charge || !tank.on || tank.done) { s.out = null; s.home.copy(s.pos); s.homeYaw = M.a; s.gbHome = null; s.heat = 3; s.gbNext = 0; s.fireT = rand(0.7, 1.4); return; }
+  if (!o.told) { o.told = true; enemyShout('Totsugeki!'); callout('He\'s got a charge! Keep him off the tank!', true, 'Sgt. Dolan'); calloutT = 2.4; }
+  moveSoldier(s, tank.x, tank.z, 4.3, dt, false); const d = Math.hypot(tank.x - s.pos.x, tank.z - s.pos.z);
+  if (d < 3) { killSoldier(s, false); explosion(T1.set(s.pos.x, iwH(s.pos.x, s.pos.z) + 0.8, s.pos.z), 6); blastNear(s.pos.x, s.pos.z, 7, 60, false); tank.stuck = CA.repair; tank.hits++; callout('We\'re hit! The track\'s off! Cover us while we fix it!', true, 'Tank crew'); calloutT = 3; }
+}
+function blastNear(x, z, r, dmg, foes) { // what a blast does to people near it
+  const d = Math.hypot(player.pos.x - x, player.pos.z - z); if (d < r) hitPlayerFoot(Math.pow(1 - d / r, 1.1) * dmg, V(x, 0, z)); if (d < 45) { shake = Math.max(shake, 1.2 - d / 40); if (d < 14) muffle(clamp(1 - d / 14, 0.2, 1)); }
+  if (foes) for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - x, s.pos.z - z) < r) killSoldier(s, true);
+}
+function mouthSeal(M) { // the charge goes off and the way out is buried
+  M.sealed = true; M.open = false; M.smokeFor = 9; mouthShow(M); const p = mouthAt(M, 0, 1, V()); p.y = M.y + 0.8; explosion(p, 6.5); for (let i = 0; i < 14; i++) puff(smokePool, p, { life: rand(1.4, 3), s0: 0.7, s1: 3, color: i % 3 ? '#4d463c' : '#2c2824', op: 0.9, vx: rand(-4, 4), vy: rand(3, 11), vz: rand(-4, 4), grav: 9 });
+  blastNear(p.x, p.z, 6, 95, true); foot.score += CA.scoring.seal; msg('Sealed', 1.4); for (const s of soldiers) if (s.de && s.alive && s.out && s.out.M === M && s.out.w < 1.5) killSoldier(s, true);
+}
+const stickGeo = new THREE.BoxGeometry(0.34, 0.2, 0.26), stickMat = new THREE.MeshBasicMaterial({ color: '#2f2c22' });
+function setCharge(M) { const p = mouthAt(M, 0.2, 1.15, V()); p.y = iwH(p.x, p.z) + 0.12; const m = new THREE.Mesh(stickGeo, stickMat); m.position.copy(p); m.rotation.y = 0.6; scene.add(m); sticks.push({ M, m, t: CA.fuse, tick: 0 }); M.hush = 99; M.fused = true; foot.throwT = 0.7; noise(0.3, 'highpass', 3500, 0.15); callout('Fire in the hole! Get back!', true, 'You'); calloutT = 2.4; }
+function sticksTick(dt) { for (let i = sticks.length - 1; i >= 0; i--) { const s = sticks[i]; if ((s.tick -= dt) <= 0) { s.tick = 0.09; puff(glowPool, T1.copy(s.m.position).add(T2.set(0.1, 0.16, 0)), { life: 0.2, s0: 0.28, s1: 0.05, color: '#ffd9a0', vy: 1 }); noiseAt(0.08, 'highpass', 4200, 0.12, s.m.position); } if ((s.t -= dt) <= 0) { scene.remove(s.m); sticks.splice(i, 1); mouthSeal(s.M); } } }
+
+/* ---------- The Sherman ---------- */
+const tank = { on: false, x: 0, z: 0, yaw: 0, turn: 0, speed: 0, i: 0, stuck: 0, hits: 0, gunT: 0, mgT: 0, mgLeft: 0, mgFoe: null, done: false, shells: 0, moving: false, g: null, tur: null };
+const TANK_WAY = [[-88, -136.5], [-104, -136], [-121, -139], [-138, -140], [-151, -139.5]]; // it waits at the 2nd place for C and D, and at the 4th for E
+const FORT = { x: -176, z: -152, a: 1.3, alive: true, gun: V() }; // the concrete post at the foot of the volcano; only the tank can crack it
+function tankAt(i) { const [x, z] = TANK_WAY[i], [a, b] = TANK_WAY[Math.min(i + 1, TANK_WAY.length - 1)]; Object.assign(tank, { on: true, x, z, i: i + 1, yaw: i < TANK_WAY.length - 1 ? Math.atan2(a - x, b - z) : -1.7, turn: 0, speed: 0, stuck: 0, hits: 0, gunT: 2, mgT: 3, mgLeft: 0, done: false, shells: 0, moving: false }); }
+const tankHum = () => part === 2 && tank.on ? 0.17 * clamp(1 - Math.hypot(player.pos.x - tank.x, player.pos.z - tank.z) / 75, 0, 1) * (tank.moving ? 1 : 0.55) : 0;
+const inTank = (x, z, w, l) => { const dx = x - tank.x, dz = z - tank.z, s = Math.sin(tank.yaw), c = Math.cos(tank.yaw), u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) < w && Math.abs(v) < l ? [u, v] : null; };
+function tankHides(from) { if (!tank.on) return false; for (let t = 0.05; t < 1; t += 0.04) if (inTank(from.x + (player.pos.x - from.x) * t, from.z + (player.pos.z - from.z) * t, 1.5, 2.9)) return true; return false; } // is it between you and him?
+function tankPush(p, r) { const q = inTank(p.x, p.z, 1.6 + r, 3 + r); if (!q) return; let [u, v] = q; if (1.6 + r - Math.abs(u) < 3 + r - Math.abs(v)) u = Math.sign(u || 1) * (1.6 + r); else v = Math.sign(v || 1) * (3 + r); const s = Math.sin(tank.yaw), c = Math.cos(tank.yaw); p.x = tank.x + u * c + v * s; p.z = tank.z - u * s + v * c; }
+function tankTick(dt) {
+  tank.g.visible = tank.on; if (!tank.on) return; const T = tank; T.moving = false; let aim = 0;
+  if (foot.stage === 'tank') {
+    const go = T.i < TANK_WAY.length && (T.i < 2 || (mouths.C.sealed && mouths.D.sealed)) && (T.i < 4 || mouths.E.sealed), far = Math.hypot(player.pos.x - T.x, player.pos.z - T.z) > 32;
+    if (T.stuck > 0) { T.stuck -= dt; if (Math.random() < dt * 4) puff(smokePool, T1.set(T.x, iwH(T.x, T.z) + 1.4, T.z), { life: 3, s0: 0.8, s1: 3.4, color: '#2a2725', op: 0.55, vy: 1.4, vx: -0.6 }); if (T.stuck <= 0) callout('Track\'s back on. Rolling!', true, 'Tank crew'); }
+    else if (go && !far) { const [tx, tz] = TANK_WAY[T.i], dx = tx - T.x, dz = tz - T.z, d = Math.hypot(dx, dz); if (d < 0.6) T.i++; else { const w = Math.atan2(dx, dz), e = Math.atan2(Math.sin(w - T.yaw), Math.cos(w - T.yaw)); T.yaw += clamp(e, -0.5 * dt, 0.5 * dt); T.speed += (CA.tankSpeed - T.speed) * Math.min(1, dt); T.x += Math.sin(T.yaw) * T.speed * dt; T.z += Math.cos(T.yaw) * T.speed * dt; T.moving = true; if ((T.dust = (T.dust || 0) - dt) <= 0) { T.dust = 0.25 / DETAIL; puff(smokePool, T1.set(T.x - Math.sin(T.yaw) * 3 + rand(-1.4, 1.4), iwH(T.x, T.z) + 0.3, T.z - Math.cos(T.yaw) * 3), { life: 2.4, s0: 0.6, s1: 2.6, color: '#6b6357', op: 0.35, vy: 0.5 }); } } }
+    if (!T.moving) T.speed = 0;
+    if (T.i >= TANK_WAY.length && FORT.alive) { aim = Math.atan2(FORT.gun.x - T.x, FORT.gun.z - T.z) - T.yaw; const e = Math.atan2(Math.sin(aim - T.turn), Math.cos(aim - T.turn)); if (Math.abs(e) < 0.03 && (T.gunT -= dt) <= 0) tankShell(); }
+  }
+  // its machine gun helps against men in the open
+  if (T.mgLeft > 0 && T.mgFoe) { const f = T.mgFoe; aim = Math.atan2(f.pos.x - T.x, f.pos.z - T.z) - T.yaw; if ((T.mgLeft -= dt) <= 0 && f.alive && Math.random() < caLevel().tankHits) killSoldier(f, false); if ((T.mgF = (T.mgF || 0) - dt) <= 0) { T.mgF = 0.11; const p = tankMuzzle(T3, 1.7, 0.35); T4.set(f.pos.x + rand(-0.6, 0.6), iwH(f.pos.x, f.pos.z) + rand(0.2, 1.3), f.pos.z + rand(-0.6, 0.6)).sub(p); const l = T4.length(); fireBullet(p, T4.normalize(), 620, false); const b = bullets[bullets.length - 1]; if (b.mesh) b.mesh.scale.set(0.08, 3, 0.08); b.life = Math.min(b.life, l / 620); recShot('bar', p); puff(glowPool, p, { life: 0.08, s0: 0.8, s1: 0.3, color: '#ffd27a' }); } }
+  else if ((T.mgT -= dt) <= 0) { T.mgT = rand(3, 5); T.mgFoe = soldiers.filter(s => s.de && s.alive && !(s.out && s.out.w < 2) && Math.hypot(s.pos.x - T.x, s.pos.z - T.z) < 60 && los(T.x, T.z, s.pos.x, s.pos.z))[0] || null; if (T.mgFoe) T.mgLeft = 1.1; }
+  const e = Math.atan2(Math.sin(aim - T.turn), Math.cos(aim - T.turn)); T.turn += clamp(e, -0.9 * dt, 0.9 * dt);
+  // sits on the ground as it lies
+  const s = Math.sin(T.yaw), c = Math.cos(T.yaw), h = (u, v) => iwH(T.x + u * c + v * s, T.z - u * s + v * c), f = (h(-1.2, 2) + h(1.2, 2)) / 2, b = (h(-1.2, -2) + h(1.2, -2)) / 2, l = (h(-1.2, 2) + h(-1.2, -2)) / 2, r = (h(1.2, 2) + h(1.2, -2)) / 2, k = Math.min(1, dt * 5) || 1;
+  const G = T.g; G.position.set(T.x, G.position.y + ((f + b) / 2 - G.position.y) * k, T.z); G.rotation.set(G.rotation.x + (Math.atan2(b - f, 4) - G.rotation.x) * k, T.yaw, G.rotation.z + (Math.atan2(r - l, 2.4) - G.rotation.z) * k); T.tur.rotation.y = T.turn;
+  for (const q of soldiers) if (q.alive && !q.out) tankPush(q.pos, 0.3); tankPush(player.pos, 0.35);
+}
+function tankMuzzle(out, z = 3.1, x = 0) { tank.tur.updateWorldMatrix(true, false); return tank.tur.localToWorld(out.set(x, 2.33, z)); }
+function tankShell() { // the big gun at the concrete post
+  tank.gunT = 2.6; tank.shells++; const p = tankMuzzle(V()); tankGun(p, 1.2); puff(glowPool, p, { life: 0.2, s0: 4, s1: 1.5, color: '#ffd48a' }); for (let i = 0; i < 6; i++) puff(smokePool, p, { life: rand(1, 2.4), s0: 0.8, s1: 3.2, color: '#8a8378', op: 0.6, vx: rand(-3, 1), vy: rand(0, 1.4), vz: rand(-1, 1) }); shake = Math.max(shake, 0.5);
+  later(0.12, () => { explosion(T1.copy(FORT.gun), tank.shells >= 3 ? 9 : 5); if (tank.shells >= 3) fortOut(); });
+}
+function fortOut() { FORT.alive = false; tank.done = true; fortHole.visible = true; foot.score += CA.scoring.fort; msg('The gun post is cracked open', 2.2); callout("Look at that! There's a tunnel behind it. It goes right under the mountain.", true, 'Cpl. Reyes'); calloutT = 4; }
+function cavesHit(p) { if (foot.stage === 'tank' && FORT.alive && FORT.gun.distanceTo(p) < 1.8) { fortMG.hush = 3; foot.hitMarker = 0.2; } }
+function cavesBlast(p) { if (foot.stage === 'cave') return; for (const k in mouths) { const M = mouths[k]; if (M.open && Math.hypot(M.x - p.x, M.z - p.z) < 4) M.hush = CA.nadeHush; } if (FORT.alive && FORT.gun.distanceTo(p) < 5) fortMG.hush = 7; } // a grenade keeps them in for a while
+
+/* ---------- The tunnels ---------- */
+const TX = 3000, TUN = [[0, 0.6, 1.4], [0, -12, 1.4], [-8, -18, 1.4], [-12, -25, 3.3], [-12, -36, 1.36], [-3, -42, 1.36], [2, -51, 3.5], [2, -61, 1.36], [-8, -66, 1.4], [-17, -70, 3.6], [-17, -81, 1.36], [-10, -91.5, 1.4]]; // a string of places, with half their width: narrow ones are passages, wide ones are rooms
+const ALCOVE = [[-12, -34.5, 1], [-19.5, -37, 1.6]]; // the side hole where someone waits
+const caveRoom = (x, z) => { // how far inside the tunnel this is (below 0 = rock)
+  let best = -9; const seg = (A, B) => { const dx = B[0] - A[0], dz = B[1] - A[1], k = clamp(((x - A[0]) * dx + (z - A[1]) * dz) / (dx * dx + dz * dz), 0, 1); best = Math.max(best, Math.min(A[2], B[2]) - Math.hypot(x - A[0] - dx * k, z - A[1] - dz * k)); };
+  for (let i = 1; i < TUN.length; i++) seg(TUN[i - 1], TUN[i]); seg(...ALCOVE); for (const [a, b, r] of [...TUN, ALCOVE[1]]) if (r > 1.5) { const q = Math.max(Math.abs(x - a), Math.abs(z - b)) * 0.6 + Math.hypot(x - a, z - b) * 0.4; best = Math.max(best, r - q); } return best;
+};
+const LAMPS = [[1.1, -13, 1.9, 0.9], [-9.8, -23, 2, 1.2], [-13.4, -27.6, 2, 0.8], [-3.2, -41, 1.9, 0.8], [3.9, -49, 2, 1.2], [0.2, -53.4, 2, 0.8], [-8.2, -65.2, 1.9, 0.8], [-15, -68, 2, 1.1], [-19.6, -72, 2, 0.9], [-16.2, -82, 1.9, 0.7], [0, 0.4, 1.2, -3.2], [-10, -91, 1.2, -4]]; // across, along, height, strength (below 0 = daylight)
+let caveG = null, fortHole = null, fortMG = null; const maps = {};
+function caveBuild() {
+  iwUnder = (x, z) => 20 + Math.sin(z * 0.06) * 0.5 + (iwNoise(x / 2.2, z / 2.2) - 0.5) * 0.16; caveG = new THREE.Group(); scene.add(caveG); caveG.visible = false;
+  // walls, floor and roof: half-metre squares inside, with the edge pulled smooth, then rounded walls between floor and roof
+  const Q = 0.5, P = [], I = [], ids = new Map(), grad = (x, z) => { const e = 0.1, a = caveRoom(x + e, z) - caveRoom(x - e, z), b = caveRoom(x, z + e) - caveRoom(x, z - e), l = Math.hypot(a, b) || 1; return [a / l, b / l]; }, inside = (i, j) => caveRoom((i + 0.5) * Q, (j + 0.5) * Q) > 0, ROWS = 6;
+  const corner = new Map(), at = (i, j) => { const k = i * 1000 + j; let c = corner.get(k); if (!c) { let x = i * Q, z = j * Q; const n = +inside(i, j) + inside(i - 1, j) + inside(i, j - 1) + inside(i - 1, j - 1), g = grad(x, z); if (n < 4) { const d = caveRoom(x, z); x -= g[0] * d; z -= g[1] * d; } const d = Math.max(0, caveRoom(x, z)), fl = iwH(TX + x, z); c = { x, z, g, fl, top: fl + 2.22 + 0.5 * iwStep(0, 1.4, d) + (iwNoise(x * 1.3, z * 1.3) - 0.5) * 0.3 }; corner.set(k, c); } return c; };
+  const vert = (i, j, r) => { const k = i + ',' + j + ',' + r; let id = ids.get(k); if (id === undefined) { const c = at(i, j), t = r / ROWS, bulge = r === 0 || r === ROWS ? 0 : 0.24 * Math.sin(Math.PI * t) + (iwNoise(c.x * 1.7 + t * 3, c.z * 1.7 - t * 4) - 0.35) * 0.34 * Math.sin(Math.PI * t); id = P.length / 3; ids.set(k, id); P.push(TX + c.x - c.g[0] * bulge, c.fl + (c.top - c.fl) * t, c.z - c.g[1] * bulge); } return id; };
+  const A = V(), B = V(), C = V(), tri = (a, b, c, dx, dy, dz) => { A.fromArray(P, a * 3); B.fromArray(P, b * 3).sub(A); C.fromArray(P, c * 3).sub(A); B.cross(C); if (B.x * dx + B.y * dy + B.z * dz < 0) I.push(a, c, b); else I.push(a, b, c); }, quad = (a, b, c, d, ...n) => { tri(a, b, c, ...n); tri(a, c, d, ...n); };
+  for (let i = -50; i < 16; i++) for (let j = -192; j < 6; j++) { if (!inside(i, j)) continue; const f = r => [vert(i, j, r), vert(i + 1, j, r), vert(i + 1, j + 1, r), vert(i, j + 1, r)]; quad(...f(0), 0, 1, 0); quad(...f(ROWS), 0, -1, 0);
+    for (const [di, dj, p, q] of [[-1, 0, [0, 0], [0, 1]], [1, 0, [1, 0], [1, 1]], [0, -1, [0, 0], [1, 0]], [0, 1, [0, 1], [1, 1]]]) if (!inside(i + di, j + dj)) for (let r = 0; r < ROWS; r++) quad(vert(i + p[0], j + p[1], r), vert(i + q[0], j + q[1], r), vert(i + q[0], j + q[1], r + 1), vert(i + p[0], j + p[1], r + 1), -di, 0, -dj); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+  const rock = new THREE.Mesh(g, iwShader('vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.);', `
+    vec3 N = normalize(vN); vec2 p = abs(N.y) > .7 ? vW.xz : vec2(vW.x + vW.z, vW.y * 1.4); vec3 a = texture2D(grain, p / 5.3).rgb, b = texture2D(grain, p / 1.7).rgb, s = texture2D(grain, vec2(p.x * .55 + p.y * .8, p.y * .4) / .9).rgb;
+    float marks = smoothstep(.45, .8, s.r) * (1. - step(.7, N.y)); vec3 c = mix(vec3(.2, .172, .14), vec3(.4, .35, .285), clamp(a.r * .7 + b.g * .35 + marks * .3 - .15, 0., 1.)); if (N.y > .7) c *= .72 + .3 * b.r;
+    vec2 e = vec2(.008, 0.); vec3 up = abs(N.y) > .7 ? vec3(1., 0., 0.) : vec3(0., 1., 0.); N = normalize(N + up * (texture2D(grain, p / 1.7 + e.yx).r - b.r) * 4. + cross(N, up) * (texture2D(grain, p / 1.7 + e.xy).r - b.r) * 4.); gl_FragColor = vec4(c * caveLight(N), 1.);`, { vary: 'varying vec3 vN;', more: { side: THREE.DoubleSide } })); rock.frustumCulled = false; caveG.add(rock);
+  // the walking map down here is finer: half-metre squares
+  const nx = 72, nz = 200, M = maps.cave = { x0: TX - 26, z0: -96, cs: 0.5, nx, nz, a: new Uint8Array(nx * nz) }; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) M.a[j * nx + i] = caveRoom(-26 + (i + 0.5) * 0.5, -96 + (j + 0.5) * 0.5) > 0.12 ? 0 : 1; Object.assign(GRID, M);
+  // timber, stores, bunks, lamps
+  const L = [], wood = ['#5b4731', '#4b3a29', '#66523a'], B2 = (w, h, d, x, y, z, c, ry = 0, solid = 0) => { L.push([tf(new THREE.BoxGeometry(w, h, d), TX + x, iwH(TX + x, z) + y, z, 0, ry, 0), c]); if (solid) gridRect(TX + x, z, w * 0.42, d * 0.42, solid); }, barrel = (x, z, c = '#4a4a3f') => { L.push([tf(new THREE.CylinderGeometry(0.29, 0.29, 0.86, 12), TX + x, iwH(TX + x, z) + 0.43, z), c]); gridRect(TX + x, z, 0.2, 0.2, 2); };
+  for (let i = 1; i < TUN.length; i++) { const [ax, az, ar] = TUN[i - 1], [bx, bz, br] = TUN[i], len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, a = Math.atan2(ux, uz); for (let t = ar > 2 ? ar + 0.2 : 1.6; t < len - (br > 2 ? br : 0.8); t += 3.1) { const x = ax + ux * t, z = az + uz * t; for (const s of [-1, 1]) B2(0.17, 2.2, 0.17, x + uz * s * 1.16, 1.1, z - ux * s * 1.16, wood[i % 3], a); B2(2.7, 0.18, 0.2, x, 2.16, z, wood[(i + 1) % 3], a); } }
+  const crate = (x, z, n, ry = 0) => { for (let k = 0; k < n; k++) { B2(0.85, 0.42, 0.5, x + k * 0.03, 0.21 + k * 0.43, z, ['#6b5a3c', '#5c4c33', '#756344'][k % 3], ry + k * 0.06, k ? 0 : n > 1 ? 2 : 3); B2(0.87, 0.05, 0.08, x + k * 0.03, 0.3 + k * 0.43, z, '#2e2a20', ry + k * 0.06); } };
+  crate(-14.4, -23, 3); crate(-14.6, -23.9, 2, 0.2); crate(-9.6, -27, 2, 1.5); crate(-11.6, -24.8, 1, 0.4); barrel(-9.4, -24.4); barrel(-9.5, -25.2, '#3f4438'); barrel(-14.5, -26.6); for (let k = 0; k < 4; k++) L.push([tf(new THREE.SphereGeometry(0.42, 9, 7), TX - 13.7 + (k % 2) * 0.7, iwH(TX - 13.5, -27.9) + 0.18 + (k > 1 ? 0.32 : 0), -28 + (k > 1 ? 0.1 : 0), 0, k, 0, 1.2, 0.5, 0.75), '#8a7a58']);
+  for (const [x, z] of [[4.4, -52.4], [4.4, -49.9], [-0.4, -49.6]]) { for (const y of [0.4, 1.25]) { B2(0.85, 0.07, 1.9, x, y, z, wood[1], 0, y < 1 ? 2 : 0); B2(0.75, 0.06, 1.7, x, y + 0.07, z, y < 1 ? '#6a6348' : '#5b5a4c'); } for (const s of [-1, 1]) for (const q of [-1, 1]) B2(0.07, 1.7, 0.07, x + s * 0.4, 0.85, z + q * 0.92, wood[0]); }
+  B2(1.3, 0.06, 0.8, 3.8, 0.72, -48.2, wood[2], 0, 2); for (const s of [-1, 1]) B2(0.06, 0.7, 0.7, 3.8 + s * 0.55, 0.35, -48.2, wood[0]); B2(0.4, 0.28, 0.26, 4.1, 0.89, -48.3, '#3c4034'); B2(0.55, 0.01, 0.42, 3.5, 0.76, -48.2, '#c9bd98', 0.2); B2(0.16, 0.2, 0.02, 3.82, 0.85, -48.4, '#d9d2bd', 0.3); // a table with a radio, a map and somebody's family photograph
+  crate(-19.6, -68, 3, 1.57); crate(-19.7, -69.1, 3, 1.5); crate(-14.4, -71.6, 2, 1.57); crate(-18.4, -72.6, 2); for (let k = 0; k < 14; k++) { const x = -18.7 + (k % 5) * 0.24 - (k > 9 ? 0.1 : 0), y = 0.12 + Math.floor(k / 5) * 0.2; L.push([tf(new THREE.CylinderGeometry(0.1, 0.1, 0.62, 9).rotateX(Math.PI / 2), TX + x, iwH(TX + x, -67.3) + y, -67.3), k % 3 ? '#7d6a3a' : '#5a5b45']); } gridRect(TX - 18.2, -67.3, 0.6, 0.35, 2); barrel(-20, -70.8);
+  const props = new THREE.Mesh(mergeColored(L), iwMats.soft); props.frustumCulled = false; caveG.add(props);
+  const glow = [], tin = []; for (const [x, z, y, w] of LAMPS) if (w > 0) { const f = iwH(TX + x, z); glow.push([new THREE.SphereGeometry(0.055, 8, 6).translate(TX + x, f + y, z), '#ffcf85']); tin.push([tf(new THREE.CylinderGeometry(0.03, 0.09, 0.09, 8), TX + x, f + y + 0.12, z), '#33302a'], [tf(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 8), TX + x, f + y - 0.08, z), '#33302a'], [tf(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4), TX + x, f + y + 0.38, z), '#1b1916']); }
+  caveG.add(new THREE.Mesh(mergeColored(glow), new THREE.MeshBasicMaterial({ vertexColors: true })), new THREE.Mesh(mergeColored(tin), iwMats.soft));
+  const day = (x, z, a) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.6), new THREE.MeshBasicMaterial({ color: '#c6d0d6', side: THREE.DoubleSide })); m.position.set(TX + x, iwH(TX + x, z) + 1.1, z); m.rotation.y = a; caveG.add(m); }; day(0, 0.9, 0); day(-9.7, -92, -0.59);
+  maps.cave.a = GRID.a;
+}
+
+/* ---------- The ground above: building it ---------- */
+const CAVE_LOGS = [[-103, -148, 1.4], [-113, -146, 1.5], [-124, -133.5, 1.6], [-128, -147.5, 1.4], [-143, -133, 1.7], [-148, -149, 1.4], [-158, -133, 1.6], [-161, -146, 1.5], [-176, -118, 0.3], [-178, -103, -0.2]];
+function cavesBuild() {
+  maps.beach = { ...GRID, a: GRID0 }; const nx = 146, nz = 130, M = maps.foot = { x0: -230, z0: -202, cs: 1, nx, nz, a: new Uint8Array(nx * nz) }; Object.assign(GRID, M);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = M.x0 + i + 0.5, z = M.z0 + j + 0.5, steep = Math.hypot(iwH(x + 1, z) - iwH(x - 1, z), iwH(x, z + 1) - iwH(x, z - 1)) / 2; M.a[j * nx + i] = i < 3 || j < 3 || i > nx - 4 || j > nz - 4 || steep > 1.25 ? 1 : 0; }
+  for (const [x, z, s, stump] of iwSolids) if (x > M.x0 && x < M.x0 + nx && z > M.z0 && z < M.z0 + nz && !TANK_WAY.some(([a, b]) => Math.hypot(a - x, b - z) < 3)) gridRect(x, z, stump ? 0.1 : s * 0.55, stump ? 0.1 : s * 0.55, stump ? 2 : s > 1.25 ? 1 : 3);
+  for (const [x, z, a] of IW_BUNKERS) if (x < -100 && x > -200) { for (let u = -3; u <= 3; u += 0.4) for (let w = -2.4; w <= 2.4; w += 0.4) gridRect(x + u * Math.cos(a) + w * Math.sin(a), z - u * Math.sin(a) + w * Math.cos(a), 0.05, 0.05, 1); for (let k = 0; k < 40; k++) { const t = Math.PI + k / 39 * Math.PI, u = Math.cos(t) * 4.1, w = Math.sin(t) * 3.1 + 0.4; gridRect(x + u * Math.cos(a) + w * Math.sin(a), z - u * Math.sin(a) + w * Math.cos(a), 0.4, 0.4, 1); } }
+  MS = mouthShapes(); for (const k in MOUTHS) mouthMake(k, MOUTHS[k]); const p = V(); for (const k in mouths) for (let u = -1.9; u <= 1.9; u += 0.4) for (let w = -3.4; w <= 0.6; w += 0.4) { mouthAt(mouths[k], u, w, p); gridRect(p.x, p.z, 0.05, 0.05, 1); }
+  const S = [], L = []; for (const [x, z, a] of CAVE_LOGS) { for (let u = -2; u <= 2; u += 0.8) { const px = x + u * Math.cos(a), pz = z - u * Math.sin(a), g = new THREE.SphereGeometry(1, 11, 7); S.push([tf(g, px, iwH0(px, pz) - 0.12, pz, 0, u, 0, rand(0.85, 1.1), rand(0.55, 0.75), rand(0.85, 1.1)), pick(['#443d32', '#3b352b', '#4d4539'])]); gridRect(px, pz, 0.3, 0.3, 3); } L.push([tf(new THREE.CylinderGeometry(0.13, 0.15, 3.7, 6).rotateZ(Math.PI / 2), x, iwH0(x, z) + 0.6, z, 0, a, 0.03), '#4b3d2e']); }
+  world.add(new THREE.Mesh(mergeColored(S), iwMats.soft), new THREE.Mesh(mergeColored(L), iwMats.lit)); maps.foot.a = GRID.a;
+  // the concrete post the tank cracks open
+  const dir = [Math.sin(FORT.a), Math.cos(FORT.a)], fy = iwH0(FORT.x, FORT.z); FORT.gun.set(FORT.x + dir[0] * 2.75, fy + 1.1, FORT.z + dir[1] * 2.75); fortMG = makeMG(FORT.gun.clone(), FORT.a, { live: () => part === 2 && foot.stage === 'tank' && FORT.alive && tank.i > 2 }); mgs.push(fortMG);
+  const H = []; for (let k = 0; k < 22; k++) { const t = k * 2.4, r = 0.9 + (k % 5) * 0.28; H.push([tf(iwRock(k + 30), Math.cos(t) * r * 1.3, 0.1 + (k % 3) * 0.12 + (Math.abs(Math.cos(t)) > 0.75 ? 0.5 : 0), 2.9 + Math.sin(t) * r * 0.5, k, k, 0, 0.3 + (k % 4) * 0.13, 0.3, 0.36), ['#8a857b', '#6f6a60', '#58534a'][k % 3]]); } for (let k = 0; k < 5; k++) H.push([tf(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 4), -0.9 + k * 0.45, 1.5, 2.65, 0.6, k, 0.5 - k * 0.2), '#5c3a26']);
+  fortHole = new THREE.Group(); fortHole.add(new THREE.Mesh(mergeColored(H), iwMats.lit), new THREE.Mesh(new THREE.CircleGeometry(1, 9).scale(1.05, 1.15, 1).translate(0, 0.85, 2.62), new THREE.MeshBasicMaterial({ color: '#050404' }))); fortHole.position.set(FORT.x, fy - 0.1, FORT.z); fortHole.rotation.y = FORT.a; fortHole.visible = false; world.add(fortHole);
+  tank.g = new THREE.Group(); tank.g.rotation.order = 'YXZ'; tank.g.add(new THREE.Mesh(IG.sherman_hull, iwMats.soft)); tank.tur = new THREE.Group(); tank.tur.add(new THREE.Mesh(IG.sherman_turret, iwMats.soft)); tank.g.add(tank.tur); tank.g.visible = false; world.add(tank.g);
+  caveBuild(); setGrid('beach');
+}
+function setGrid(k) { const { a, ...M } = maps[k]; Object.assign(GRID, M); GRID.a = a.slice(); }
+
+/* ---------- Starting, and going from place to place ---------- */
+function cavesDaylight() { iwU.caveOn.value = 0; world.visible = true; caveG.visible = false; }
+function cavesReset(cp) { // puts everything back for this checkpoint ('' or a Part 1 one = the beach)
+  setGrid(cp === 'cave' ? 'cave' : CAVE_START[cp] ? 'foot' : 'beach'); iwWeather(CAVE_START[cp] ? 'grey' : 'clear'); const under = cp === 'cave'; iwU.caveOn.value = under ? 1 : 0; world.visible = !under; caveG.visible = under;
+  for (const s of sticks) scene.remove(s.m); sticks.length = 0; tank.on = false; tank.g.visible = false; foot.fuse = 0; foot.still = false; foot.leaving = 0; const order = ['ash', 'tank', 'cave', 'out'], n = order.indexOf(cp);
+  FORT.alive = n < 2; fortHole.visible = n >= 2; fortMG.hush = 0; fortMG.t = 1; for (const k in mouths) { const M = mouths[k]; M.open = false; M.men = []; M.hush = 0; M.fused = false; M.smokeFor = 0; M.sealed = 'AB'.includes(k) ? n >= 1 : 'CDE'.includes(k) ? n >= 2 : k === 'X' && n >= 3; mouthShow(M); }
+}
+const DUG_IN = { ash: [[-124, -143], [-113.5, -145.5], [-128, -150]], tank: [[-143, -131.5], [-148, -150.5], [-128.5, -148.5], [-158, -134.5], [-161, -147.5], [-124, -132]], out: [[-177, -119.5], [-179, -101.5], [-176, -88]] }; // men waiting behind logs and in craters
+function dugIn(cp) { const L = DUG_IN[cp], n = Math.max(1, Math.round(L.length * caLevel().dugIn)); L.slice(0, n).forEach(([x, z], i) => addSoldier(true, 'defend', x, z, { yaw: cp === 'out' ? -1.2 : 1.4, crouch: true, gun: i === 2 ? 'lmg99' : 'rifle99b' })); }
+const CROWD = { ash: [[-94, -146], [-97, -135], [-101, -150], [-103, -139], [-99, -128]], tank: [[-96, -133], [-95, -141], [-112, -151], [-100, -130], [-106, -128]], out: [[-170, -108], [-172, -115], [-168, -101], [-171, -124], [-165, -112]] };
+function cavesStart(cp) {
+  const [x, z] = CAVE_START[cp], wx = x; player.pos.set(wx, 0, z); clockAdd = { ash: 60 * 25, tank: 60 * 25 + 40, cave: 60 * 50, out: 60 * 50 + 25 }[cp]; boatsAt(true); for (const P of POSTS) P.alive = false; war.on = false; barrage.on = false; camera.position.set(wx, iwH(wx, z) + 1.65, z); setObjective('');
+  if (cp === 'cave') { addSoldier(false, 'follow', wx, z + 1.2, { name: 'Sgt. Dolan', slot: 1, b: 0, yaw: Math.PI, gun: 'thompson' }); caveMen(); msg('The tunnel', 2.5); setHint('Your flashlight is on. Listen for them round the corners.', 6); return; }
+  const back = foot.yaw; for (const [name, slot] of SQUAD) { const a = back + (slot - 1) * 0.6; addSoldier(false, 'follow', x + Math.sin(a) * 3, z + Math.cos(a) * 3, { name, slot, b: slot, yaw: back + Math.PI, gun: ['thompson', 'bar', 'garand'][slot] }); }
+  for (const [a, b] of CROWD[cp]) { const s = addSoldier(false, 'hold', a, b, { yaw: back + Math.PI }); s.speed = rand(2.2, 3); }
+  dugIn(cp); if (cp === 'ash') { msg('Iwo Jima · 20 February 1945', 3); mouthsShowHint(); } if (cp === 'tank') { tankAt(0); msg('The Sherman', 2.2); } if (cp === 'out') { tankAt(4); Object.assign(tank, { x: -163, z: -131, yaw: -1.35, done: true }); msg('22 February', 2.2); later(0.6, () => { const M = mouths.X, p = mouthAt(M, 0, 1.2, V()); p.y = M.y + 0.8; explosion(p, 8); M.smokeFor = 14; shake = 1.2; muffle(0.7); }); }
+}
+const mouthsShowHint = () => setHint(document.body.classList.contains('touch') ? 'Get to a tunnel mouth and tap USE to seal it. A grenade keeps them inside for a while.' : 'Get to a tunnel mouth and press E to seal it. A grenade keeps them inside for a while.', 10);
+let nextPlace = ''; // (done at the start of the next picture, when nothing else is going on)
+function goTo(cp) { // a short fade, then the next place, keeping your score and time
+  if (foot.leaving) return; foot.leaving = 1; const f = $('fade'); f.style.transition = 'opacity .6s'; f.style.opacity = 1; setUse(null); player.invuln = 2; foot.still = true; later(0.7, () => { nextPlace = cp; });
+}
+const CAVE_MEN = [[-6.8, -17.4, 0.9], [-10.2, -26.6, 0.5], [-14, -25.4, 0.3], [-3, -41.6, -0.9], [0.6, -52.8, -0.3], [3.2, -53.4, 0.1], [2, -60.4, 0], [-18.6, -70.6, 1.2], [-16.2, -72.2, 0.8]]; // where they wait: across, along, which way they look. Easy leaves some out
+function caveMen() { const n = caLevel().inside; CAVE_MEN.forEach(([x, z, a], i) => { if (n < 9 && [2, 5, 8][i % 3] === i && 9 - n > [2, 5, 8].indexOf(i)) return; const s = addSoldier(true, 'crewless', TX + x, z, { yaw: a, crouch: i % 2 === 0, gun: 'rifle99' }); s.role = 'defend'; }); const s = addSoldier(true, 'defend', TX - 19, -37, { yaw: 1.3, gun: 'rifle99' }); s.role = 'crew'; s.lurk = true; }
+
+/* ---------- The stages ---------- */
+function sealing(keys2) { // offer the charge at an open mouth you are standing at; how many are sealed
+  let near = null, n = 0; for (const k of keys2) { const M = mouths[k]; if (M.sealed) n++; else if (M.open && !M.fused && Math.hypot(mouthAt(M, 0, 1.3, T1).x - player.pos.x, T1.z - player.pos.z) < CA.sealRange) near = M; } foot.mouth = near; setUse(near ? 'seal' : null); return n;
+}
+function markMouth(keys2) { let best = null, bd = 1e9; for (const k of keys2) { const M = mouths[k]; if (!M.open || M.sealed) continue; const d = Math.hypot(M.x - player.pos.x, M.z - player.pos.z); if (d < bd) { bd = d; best = M; } } mark.on = !!best; if (best) { mark.p.set(best.x, best.y + 2.5, best.z); mark.label = best.fused ? 'Get back!' : 'Tunnel mouth'; } return best; }
+function cavesStage(dt) {
+  const st = foot.stage, { x, z } = player.pos, t = foot.stageT;
+  if (st === 'ash') {
+    const n = sealing(['A', 'B']); setObjective(mouths.A.open || n ? `Seal the tunnel mouths: ${n} of 2` : 'Move up toward the volcano'); if (!markMouth(['A', 'B'])) { mark.on = !n; mark.p.set(-112, 15.6, -147); mark.label = 'Move up'; }
+    say('a', 1.2, 'That mountain is full of tunnels. Watch the ground. They can come up anywhere.'); if (x < -99 || t > 14) mouthOpen('A', ['Cpl. Reyes', "There! They're coming out of the ground!"]);
+    if (mouths.A.open) say('b', 6, 'They\'ll keep coming till that hole is shut. Get a charge on it!'); if (mouths.A.sealed && !foot.bT) foot.bT = t + 2.2; if (foot.bT && t > foot.bT) { mouthOpen('B', ['Pvt. Whitlock', 'Behind us! They\'re behind us!']); }
+    if (n === 2) { foot.bT = 0; checkpoint('tank', 'Both sealed'); tankAt(0); dugIn('tank'); for (const s of soldiers) if (s.role === 'hold') s.home.set(tank.x - rand(3, 9), 0, tank.z + rand(-6, 6)); later(1.5, () => { callout("Here comes our Sherman. Stay close to it, and don't let anyone near it with a charge!", true, 'Sgt. Dolan'); calloutT = 4; }); }
+  } else if (st === 'tank') {
+    if (FORT.alive) {
+      const n = sealing(['C', 'D', 'E']); if (tank.x < -97) { mouthOpen('C', ['Cpl. Reyes', 'Two more holes! Left and right!']); mouthOpen('D'); } if (n >= 2 && tank.x < -133) mouthOpen('E', ['Pvt. Whitlock', 'Another one, back there! It was right under us!']);
+      const M = markMouth(['C', 'D', 'E']); setObjective(tank.stuck > 0 ? `Guard the tank while they fix the track: ${Math.ceil(tank.stuck)}` : M ? `Seal the tunnel mouths so the tank can roll: ${n} of 3` : tank.i >= TANK_WAY.length ? 'The tank is firing on the gun post' : 'Move up with the tank'); if (!M) { mark.on = true; mark.p.set(tank.x, iwH(tank.x, tank.z) + 3.6, tank.z); mark.label = 'Sherman'; }
+      if (tank.i > 2) say('g', 3, 'Machine gun in the concrete post ahead! Keep the tank between you and it!', 'Cpl. Reyes');
+    } else { const d = Math.hypot(x - FORT.gun.x, z - FORT.gun.z); mark.on = true; mark.p.copy(FORT.gun); mark.p.y += 1.8; mark.label = 'Tunnel'; setObjective('Go into the broken gun post'); if (!foot.said.go) { foot.said.go = t; } if (t > foot.said.go + 5) say('h', 0, "I'm going in with you. Reyes, Whitlock, hold them here. Flashlight on."); setUse(d < 3 ? 'enter' : null); }
+    for (const s of soldiers) if (s.role === 'hold') { s.bx = s.bx ?? rand(-1, 1); const q = s.bx < 0 ? -1 : 1; s.home.set(tank.x - Math.sin(tank.yaw) * (2 + s.bx * 3) + Math.cos(tank.yaw) * q * (3.6 + Math.abs(s.bx) * 3), 0, tank.z - Math.cos(tank.yaw) * (2 + s.bx * 3) - Math.sin(tank.yaw) * q * (3.6 + Math.abs(s.bx) * 3)); }
+  } else if (st === 'cave') {
+    const lx = x - TX; mark.on = false; if (z < -30 && !foot.said.lurk) { foot.said.lurk = 1; } for (const s of soldiers) if (s.lurk && z < -35.2) { s.lurk = false; s.role = 'defend'; s.alerted = true; s.out = null; s.target = 'P'; later(0.2, () => callout('On your left!', true, 'Sgt. Dolan')); }
+    say('a', 1.5, 'Stay quiet. Short bursts, and watch the corners.'); if (z < -22) say('b', 0, 'Food, water... they could live down here for months.'); if (z < -46.5) say('c', 0, "They slept here. There's a photograph. Somebody's family."); if (z < -66.5 && lx < -12) say('d', 0, "That's all shells and powder. Set a charge and we'll bring the whole place down.");
+    if (!foot.fuse) { const d = Math.hypot(lx + 17, z + 70); setObjective('Find the way through: ' + (z > -62 ? 'follow the tunnel' : 'the ammunition store')); setUse(d < 2.6 ? 'fuse' : null); if (z < -66 && lx < -11) { mark.on = true; mark.p.set(TX - 17, 21.6, -70); mark.label = 'Ammunition'; } if (z < -76) { setHint('Go back and set the charge in the ammunition store', 3); } }
+    else { foot.fuse -= dt; setObjective(`Get out! ${Math.max(0, Math.ceil(foot.fuse))}`); mark.on = true; mark.p.set(TX - 10, 21.4, -91); mark.label = 'Way out'; if (Math.random() < dt * 3) noise(0.05, 'highpass', 4000, 0.05); if (z < -88.6) { foot.score += CA.scoring.tunnel; foot.fuse = 99; goTo('out'); } else if (foot.fuse <= 0 && !foot.leaving) { screenFlash = 1; shake = 2; hitPlayerFoot(999, V(TX - 17, 0, -70)); } }
+  } else if (st === 'out') {
+    const L = ['F', 'G', 'H'], n = sealing(L), M = markMouth(L); say('a', 2.6, 'That whole tunnel just went. Good work!'); if (t > 4.5) mouthOpen('F', ['Cpl. Reyes', 'Up on the slope! Two more!']); if (t > 5.5) mouthOpen('G'); if (n >= 1 && !foot.hT) foot.hT = t + 3; if (foot.hT && t > foot.hT) mouthOpen('H', ['Pvt. Whitlock', 'Behind you! By the tank!']);
+    const d = Math.hypot(x + 197, z + 121.5); setObjective(n < 3 ? `Seal the last tunnel mouths: ${n} of 3` : 'Reach the path up the volcano'); if (n === 3) { mark.on = true; mark.p.set(-198, iwH(-198, -121) + 2, -121); mark.label = 'The path'; say('b', 0, "That's the last one. Now where's the way up this thing?");
+      if (d < 5) { foot.hT = 0; foot.stage = 'won'; foot.stageT = 0; foot.score += CA.scoring.path; mark.on = false; msg('The foot of the volcano', 3); callout('There it is. A path, all the way to the top. Get some sleep. We climb in the morning.', true, 'Sgt. Dolan'); calloutT = 5; } }
+  } else if (st === 'won') { setObjective('The foot of the volcano'); if (foot.stageT > 6.5) endPart(true); }
+}
+function cavesUse(kind) { if (kind === 'seal' && foot.mouth) setCharge(foot.mouth); else if (kind === 'enter') goTo('cave'); else if (kind === 'fuse') { foot.fuse = caLevel().fuse; foot.throwT = 0.7; callout('It\'s lit! Run!', true, 'You'); calloutT = 2.5; for (const s of soldiers) s.alerted = true; } }
+const lampNear = [];
+function cavesUpdate(dt) { // every frame in this part
+  mouthsTick(dt); sticksTick(dt); tankTick(dt); if (!iwU.caveOn.value) return;
+  // the flashlight on your chest, the four nearest lamps, and gun flashes
+  camera.getWorldDirection(iwU.torchD.value); iwU.torchP.value.copy(camera.position).add(T1.set(0.12, -0.25, 0).applyQuaternion(camera.quaternion)); iwU.torchC.value.setRGB(2.5, 2.35, 2).multiplyScalar(CA.flashlight);
+  lampNear.length = 0; for (const L of LAMPS) lampNear.push([Math.hypot(TX + L[0] - camera.position.x, L[1] - camera.position.z), L]); lampNear.sort((a, b) => a[0] - b[0]); for (let i = 0; i < 4; i++) { const [d, [x, z, y, w]] = lampNear[i], k = 1 - iwStep(17, 23, d); iwU.lamps.value[i].set(TX + x, 20 + y, z, w * k * (w > 0 ? 0.88 + 0.12 * Math.sin(mt * 9 + x * 5) * Math.sin(mt * 5.3 + z) : 1)); }
+  iwU.flashL.value.set(flashLight.position.x, flashLight.position.y, flashLight.position.z, flashScore * 1.6);
+}
+/* =====================================================================
    PART 1: BLACK SAND, 19 February 1945. Ride in with your squad, climb the first bank of loose sand while the beach is
    quiet, then go from crater to crater when everything opens up, knock out the concrete gun post, and get off the beach.
    Stages: ride, quiet, storm, post, off, won. Settings: CONFIG.beach and CONFIG.sand.
@@ -2597,6 +2862,8 @@ const soldiers = [], groundY = iwH, SG = { us: {}, de: {} }, shUp = V(0, 1, 0);
 const mark = { on: false, p: V(), label: '' };   // the orange marker showing where to go
 const impacts = [], incoming = [], timers = [], run = { deaths: 0 };
 const war = { on: false, navalT: 1, farT: 0 };  // on = the defenders have opened fire
+const world = new THREE.Group(); scene.add(world); // everything out of doors (hidden while you are in the tunnels)
+let part = 1;                                    // which part you are playing (2 = iwo_caves.js)
 let ambT = 1, saved = {}, jumped = true, ready = false;
 const later = (t, fn) => timers.push({ t, fn });
 const SQUAD = [['Sgt. Dolan', 0], ['Cpl. Reyes', 1], ['Pvt. Whitlock', 2]];
@@ -2616,7 +2883,7 @@ function makeMG(pos, yaw, o = {}) {
   return { pos, flash, yaw, t: rand(0, 2), burst: 0, len: 1, fireT: 0, hush: 0, aim: V(), aimFrom: V(), aimTo: V(), kind: 'spot', victim: null, crew: null, post: null, ...o };
 }
 const mgs = [];
-const mgLive = mg => mg.post ? mg.post.alive && war.on : !!(mg.crew && mg.crew.alive);
+const mgLive = mg => mg.live ? mg.live() : part !== 1 ? false : mg.post ? mg.post.alive && war.on : !!(mg.crew && mg.crew.alive);
 function startBurst(mg) {
   mg.len = mg.burst = rand(1.1, 2.2); mg.fireT = 0; mg.kind = 'spot'; mg.victim = null;
   const fx = Math.sin(mg.yaw), fz = Math.cos(mg.yaw), ahead = (x, z) => { const dx = x - mg.pos.x, dz = z - mg.pos.z, d = Math.hypot(dx, dz) || 1; return d < 120 && (dx * fx + dz * fz) / d > BE.mgSide; }; // how far the gun can turn
@@ -2649,7 +2916,7 @@ const inCrater = () => deepAt(player.pos.x, player.pos.z) > BE.craterDeep;
 function lowCoverNear(from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, d = Math.hypot(dx, dz); for (let t = 0.5; t <= 2.5; t += 0.5) if (gridAt(player.pos.x + dx / d * t, player.pos.z + dz / d * t) === 3) return true; return false; }
 function coverFactor(from) { // how open you are to a shooter at "from" (1 = wide open, 0 = safe)
   if (!los(from.x, from.z, player.pos.x, player.pos.z)) return 0;
-  if (inCrater()) return foot.crouch ? 0.12 : 0.45; return foot.crouch && lowCoverNear(from) ? 0.2 : 1;
+  if (part === 2 && tankHides(from)) return 0.05; if (inCrater()) return foot.crouch ? 0.12 : 0.45; return foot.crouch && lowCoverNear(from) ? 0.2 : 1;
 }
 const sandKick = (p, n, up) => { for (let i = 0; i < n; i++) puff(smokePool, T1.set(p.x + rand(-1, 1) * up * 0.12, p.y + 0.2, p.z + rand(-1, 1) * up * 0.12), { life: rand(0.9, 1.8), s0: 0.12 * up, s1: 0.42 * up, color: i % 3 ? '#23211f' : '#4a4540', op: 0.9, vx: rand(-1, 1) * up * 0.35, vy: rand(0.6, 1.3) * up, vz: rand(-1, 1) * up * 0.35, grav: 9 }); };
 function updateImpacts(dt) {
@@ -2665,9 +2932,10 @@ function updateImpacts(dt) {
 /* ---------- The concrete posts ---------- */
 const slitOf = P => P.slit || (P.slit = P.at(0, 2.75, iwH0(P.x, P.z) + 1.1));
 function postHit(p) { // your bullet struck here: into the slit? Then the gun falls silent for a moment
+  if (part === 2) return cavesHit(p);
   for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 1.7) { P.mg.hush = BE.mgHush; P.mg.t = 0.2; foot.hitMarker = 0.2; if (!foot.said.hush) { foot.said.hush = 1; callout("You hit the slit! They've ducked, go, go!", true, 'Cpl. Reyes'); } }
 }
-function postBlast(p, mine) { for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 2.7) postOut(P, mine); } // a grenade at the slit
+function postBlast(p, mine) { if (part === 2) return cavesBlast(p); for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 2.7) postOut(P, mine); } // a grenade at the slit
 function postOut(P, mine) {
   P.alive = false; P.mg.flash.material.opacity = 0; const s = slitOf(P); explosion(T1.copy(s), 4); for (let k = 0; k < 7; k++) puff(smokePool, s, { life: rand(2, 4), s0: 0.6, s1: 3.4, color: '#1d1b1a', op: 0.85, vx: Math.sin(P.a) * rand(1, 4) + rand(-1, 1), vy: rand(0.5, 2), vz: Math.cos(P.a) * rand(1, 4) }); shake = Math.max(shake, 0.6);
   if (mine) { foot.kills += 2; foot.killMarker = 0.4; } if (P.i === 1 && mine) { foot.score += BE.scoring.extraPost; msg('The second gun post is out: bonus', 2); }
@@ -2715,7 +2983,7 @@ function navalFire(dt) { // the battleships behind you, and their shells on the 
 /* ---------- Loose sand ---------- */
 const rise = (x, z, ux, uz) => (iwH(x + ux * 0.8, z + uz * 0.8) - iwH(x - ux * 0.3, z - uz * 0.3)) / 1.1; // how steeply the ground goes up this way
 function sandPull(dx, dz) { // your share of full speed, walking this way
-  const l = Math.hypot(dx, dz); if (l < 0.05) return 1; const { x, z } = player.pos, up = rise(x, z, dx / l, dz / l), firm = clamp((iwInland(x, z) - SA.firmFrom + 8) / 16, 0, 1), base = SA.slow + (1 - SA.slow) * firm, air = foot.lift > 0;
+  const l = Math.hypot(dx, dz); if (l < 0.05 || foot.stage === 'cave') return 1; const { x, z } = player.pos, up = rise(x, z, dx / l, dz / l), firm = clamp((iwInland(x, z) - SA.firmFrom + 8) / 16, 0, 1), base = SA.slow + (1 - SA.slow) * firm, air = foot.lift > 0;
   if (up < -0.35) return base * SA.down; if (up < 0.25) return air ? Math.max(base, 0.95) : base;
   const k = clamp((up - 0.25) / 0.4, 0, 1), hole = deepAt(x, z) > 0.25, least = air ? SA.hop : Math.max(SA.bank, hole ? 0.55 : 0) + firm * 0.25; foot.onBank = !hole && firm < 0.5 && k > 0.5 ? mt : foot.onBank; return base * (1 + (Math.min(1, least) - 1) * k);
 }
@@ -2726,7 +2994,7 @@ const sandStep = () => { noise(rand(0.09, 0.14), 'bandpass', rand(700, 1100), fo
 const GUNS = {};
 function gunsReady() { // every gun, turned round and set in a man's hands
   const e = GUNS.none = new THREE.BufferGeometry(), z = new THREE.BufferAttribute(new Float32Array(9), 3); for (const k of ['position', 'normal', 'color']) e.setAttribute(k, z);
-  for (const k of ['garand', 'carbine', 'bar', 'thompson', 'rifle99b', 'lmg99', 'rifle99b_m', 'lmg99_m']) GUNS[k] = iwForHands(IG[k]); GUNS.rifle99b_m = GUNS.rifle99b_m || GUNS.rifle99b;
+  for (const k of ['garand', 'carbine', 'bar', 'thompson', 'rifle99', 'rifle99b', 'lmg99', 'rifle99b_m', 'lmg99_m']) GUNS[k] = iwForHands(IG[k]); GUNS.rifle99b_m = GUNS.rifle99b_m || GUNS.rifle99b;
 }
 function addSoldier(de, role, x, z, o = {}) {
   const side = de ? 'jp' : 'us', two = k => [IG[k], IG[k + '_m'] || IG[k]], b = o.b ?? Math.floor(rand(0, de ? 3 : 4)), k = o.gun || (de ? 'rifle99b' : 'garand');
@@ -2784,7 +3052,7 @@ function rideSoldier(s, dt) {
   lvtSpot(L, s.at[0], s.at[1], lvW); s.pos.set(lvW.x, 0, lvW.z); if (!go) { s.mm.x = s.pos.x; s.mm.z = s.pos.z; }
   if (s.at[1] < -6.3) { s.on = null; if (s.then) { s.role = 'hold'; s.home.set(s.then[0], 0, s.then[1]); s.hole = s.then[2]; s.speed = rand(1.7, 2.3); } else s.role = 'follow'; }
 }
-function boatsReady() { for (const B of BOATS) { const L = iwLvt(scene); L.b = B; boats.push(L); } }
+function boatsReady() { for (const B of BOATS) { const L = iwLvt(world); L.b = B; boats.push(L); } }
 function boatsAt(landed) { // put them all out at sea, or up on the sand with their ramps down
   boats.forEach((L, i) => { const z = landed ? L.b.z : L.b.z + BE.rideFrom + L.b.d; L.landed = landed; L.gone = 0; L.outT = landed ? 99 : -1; L.rampGo = L.rampAt = landed ? 1 : 0; for (let k = 0; k < 2; k++) iwLvtMove(L, L.b.x, z, Math.PI, 0); if (landed) boatBlocks(L); });
 }
@@ -2822,9 +3090,9 @@ function buildMap() {
   // stores the first men left on the sand
   const crate = (x, z, s, a) => { const y = iwH0(x, z); L.push([tf(new THREE.BoxGeometry(0.9, 0.5, 0.55), x, y + 0.2 + s * 0.5, z, 0.05, a, 0.03), pick(['#6a6148', '#5a5540', '#75694c'])], [tf(new THREE.BoxGeometry(0.92, 0.06, 0.1), x, y + 0.33 + s * 0.5, z, 0.05, a, 0.03), '#39352a']); };
   for (const [x, z] of [[26, -9], [27, -9.4], [48, -8.5], [10, -8], [11, -8.6], [-9, -10], [-3, -21], [24, -23]]) { crate(x, z, 0, rand(0, 3)); if (Math.random() < 0.5) crate(x + 0.1, z, 1, rand(0, 3)); gridRect(x, z, 0.3, 0.3, 3); }
-  for (const [list, mat] of [[L, iwMats.lit], [S, iwMats.soft]]) { const m = new THREE.Mesh(mergeColored(list), mat); m.userData.painted = true; scene.add(m); } GRID0 = GRID.a.slice();
+  for (const [list, mat] of [[L, iwMats.lit], [S, iwMats.soft]]) { const m = new THREE.Mesh(mergeColored(list), mat); m.userData.painted = true; world.add(m); } GRID0 = GRID.a.slice();
   for (const P of POSTS) { P.mg = makeMG(slitOf(P).clone(), P.a, { post: P }); mgs.push(P.mg); }
-  hmg = new THREE.Mesh(IG.hmg92, iwMats.soft); hmg.position.set(NEST.x, iwH(NEST.x, NEST.z), NEST.z); hmg.rotation.y = NEST.a; scene.add(hmg); mgs.push(makeMG(V(NEST.x + Math.sin(NEST.a) * 0.95, hmg.position.y + 0.65, NEST.z + Math.cos(NEST.a) * 0.95), NEST.a));
+  hmg = new THREE.Mesh(IG.hmg92, iwMats.soft); hmg.position.set(NEST.x, iwH(NEST.x, NEST.z), NEST.z); hmg.rotation.y = NEST.a; world.add(hmg); mgs.push(makeMG(V(NEST.x + Math.sin(NEST.a) * 0.95, hmg.position.y + 0.65, NEST.z + Math.cos(NEST.a) * 0.95), NEST.a));
 }
 function spawnFoes(kind) { const L = FOES[kind], n = Math.max(2, Math.round(L.length * beLevel().enemies)); L.slice(0, n).forEach(([x, z], i) => addSoldier(true, 'defend', x, z, { yaw: rand(0, 0.8), crouch: true, gun: kind !== 'storm' && i === 1 ? 'lmg99' : 'rifle99b' })); }
 function spawnNest() {
@@ -2846,19 +3114,19 @@ function boatsLoad() { // your squad and three more with you, three men in each 
 /* ---------- Starting, or starting again from a checkpoint ---------- */
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)) }; }
 const START = { ride: [40, -5, 0], quiet: [35.4, -7.4, 0], storm: [33, -27, 0.4], post: [-9, -56, 0.6], off: [-40.5, -80, 0.5] };
-function startPart(cp = 'ride') {
-  if (!ready) return; initAudio(); if (document.pointerLockElement) document.exitPointerLock();
+function startPart(cp = 'ride', keepMouse) {
+  if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
   clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0;
-  clearPools(); impacts.length = incoming.length = timers.length = groundFires.length = 0; GRID.a.set(GRID0); mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true;
+  clearPools(); impacts.length = incoming.length = timers.length = groundFires.length = 0; part = CAVE_START[cp] ? 2 : 1; cavesReset(cp); mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true;
   Object.assign(barrage, { on: false, quietT: 0, salvoT: 0, left: 0, n: 1, thin: 1 }); war.on = false; war.navalT = 1; for (const P of POSTS) P.alive = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
-  if (cp === 'ride') run.deaths = 0; const s0 = cp === 'ride' ? null : saved[cp], CW = CONFIG.weapons;
+  if (cp === 'ride' || cp === 'ash') run.deaths = 0; const s0 = cp === 'ride' || cp === 'ash' ? null : saved[cp], CW = CONFIG.weapons;
   Object.assign(foot, { score: s0 ? s0.score : 0, kills: s0 ? s0.kills : 0, shots: s0 ? s0.shots : 0, hits: s0 ? s0.hits : 0, runT: s0 ? s0.runT : 0, mags: s0 ? JSON.parse(JSON.stringify(s0.mags)) : { garand: { ammo: CW.garand.clip, spare: CW.garand.spare }, tommy: { ammo: CW.tommy.clip, spare: CW.tommy.spare } }, weapon: 'garand', trigger: false, swapT: 0, burst: 0, lastShot2: 0 });
   ({ ammo: foot.ammo, spare: foot.spare } = foot.mags.garand); if (foot.ammo + foot.spare < 24) foot.spare += 24; // a few clips borrowed from the man next to you
   Object.assign(player, { hp: GC.health, dead: false, hits: s0 ? s0.taken : 0, invuln: 0 });
-  Object.assign(foot, { stage: cp, stageT: 0, checkpoint: cp, crouch: false, aim: 0, nades: s0 ? Math.max(3, s0.nades) : 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: START[cp][2], pitch: 0, eye: 1.65, said: {}, onBank: -99, seated: cp === 'ride', way: 0, free: false, turnT: undefined, ...jumpFresh() });
-  saved[cp] = snapshot(); calloutT = 0; phase = 'foot'; show(null); $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 250);
+  Object.assign(foot, { stage: cp, stageT: 0, checkpoint: cp, crouch: false, aim: 0, nades: s0 ? Math.max(3, s0.nades) : 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: (START[cp] || CAVE_START[cp])[2], pitch: 0, eye: 1.65, said: {}, onBank: -99, seated: cp === 'ride', way: 0, free: false, turnT: undefined, ...jumpFresh() });
+  saved[cp] = snapshot(); calloutT = 0; $('callout').style.opacity = 0; phase = 'foot'; show(null); $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 250);
   document.body.classList.add('foot'); objective.style.display = 'block'; gunUp(!foot.seated); setPrompt(null); setUse(null); camera.fov = 70; camera.updateProjectionMatrix();
-  const [x, z] = START[cp]; player.pos.set(x, 0, z); clockAdd = { ride: 0, quiet: 4, storm: 6, post: 26, off: 48 }[cp];
+  if (part === 2) return cavesStart(cp); const [x, z] = START[cp]; player.pos.set(x, 0, z); clockAdd = { ride: 0, quiet: 4, storm: 6, post: 26, off: 48 }[cp];
   if (cp === 'ride') { boatsAt(false); boatsLoad(); crowd(false); camera.position.set(40, 2.4, BE.rideFrom - 5); msg('Iwo Jima · 19 February 1945', 3.5); setHint(usingMouse ? 'Click to grab the mouse, then look around' : 'Drag on the right side to look around', 8); if (campGet('ww2-iwo-rode')) setUse('skip'); }
   else { boatsAt(true); spawnSquad(x, z); crowd(cp !== 'quiet'); camera.position.set(x, iwH(x, z) + 1.65, z); }
   if (cp === 'storm') openFire(true); if (cp === 'post' || cp === 'off') { war.on = true; barrage.on = true; barrage.quietT = 5; burnBoat(); }
@@ -2890,9 +3158,10 @@ function openFire(quick) { // every gun and mortar on the island at once
 /* ---------- The stages ---------- */
 const USE_LABEL = { slit: 'PUSH A GRENADE THROUGH THE SLIT', skip: 'SKIP THE RIDE' };
 function updateStage(dt) {
-  foot.stageT += dt; const st = foot.stage, { x, z } = player.pos, S = BE.scoring; if (st !== 'won' && st !== 'ride') foot.runT += dt;
-  $('phaseName').textContent = 'Black Sand · ' + fmtTime(foot.runT + run.deaths * BM.deathPenalty); if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
+  foot.stageT += dt; const st = foot.stage, { x, z } = player.pos, S = BE.scoring; if (st !== 'won' && st !== 'ride' && !foot.still) foot.runT += dt;
+  $('phaseName').textContent = (part === 2 ? 'The Caves · ' : 'Black Sand · ') + fmtTime(foot.runT + run.deaths * PARTS[part].medals.deathPenalty); if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
   for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); }
+  if (part === 2) return cavesStage(dt);
   if (mt - foot.onBank < 0.4 && foot.speedNow > 0.2) { foot.bankT = (foot.bankT || 0) + dt; if (foot.bankT > 1.1 && !foot.said.bank) { foot.said.bank = 1; setHint(document.body.classList.contains('touch') ? 'The sand slides away under you: JUMP your way up' : 'The sand slides away under you: hold W and press Space again and again', 8); } }
   if ((x < -99 || x > 71) && !(foot.farT > mt)) { foot.farT = mt + 6; msg('Stay with your squad', 1.6); }
   if (st === 'ride') {
@@ -2921,42 +3190,46 @@ function updateStage(dt) {
   } else if (st === 'won') { setObjective('Off the beach'); if (foot.stageT > 6.5) endPart(true); }
 }
 function setUse(kind) { // show or hide the "press E" prompt
-  if (kind === foot.useKind) return; foot.useKind = kind; if (kind) setPrompt(kind === 'skip' ? '' : USE_LABEL[kind], usingMouse ? 'Press E' : 'Tap USE'); else setPrompt(null);
+  if (kind === foot.useKind) return; foot.useKind = kind; if (kind) setPrompt(kind === 'skip' ? '' : USE_LABEL[kind] || CAVE_USE[kind], usingMouse ? 'Press E' : 'Tap USE'); else setPrompt(null);
   if (kind === 'skip') { setPrompt(' ', usingMouse ? 'E: skip the ride' : 'USE: skip the ride'); } $('fbUse').classList.toggle('show', !!kind);
 }
 function useAction() {
   if (phase !== 'foot' || !foot.useKind) return; const kind = foot.useKind; setUse(null);
-  if (kind === 'skip') startPart2Beach(); else if (kind === 'slit') { const P = POSTS[0]; foot.throwT = 0.7; noise(0.05, 'highpass', 3000, 0.25); callout('Fire in the hole!', true, 'You'); later(1.1, () => { if (P.alive) postOut(P, true); }); }
+  if (part === 2) cavesUse(kind); else if (kind === 'skip') startPart2Beach(); else if (kind === 'slit') { const P = POSTS[0]; foot.throwT = 0.7; noise(0.05, 'highpass', 3000, 0.25); callout('Fire in the hole!', true, 'You'); later(1.1, () => { if (P.alive) postOut(P, true); }); }
 }
 const startPart2Beach = () => { saved.quiet = saved.ride; startPart('quiet'); };
 
 /* ---------- Medals, and the end of the part ---------- */
-const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, MEDALS = ['', 'Bronze', 'Silver', 'Gold'], KEY = 'ww2-iwo-p1';
-let best = { medal: 0, time: 0, score: 0 }; try { best = { ...best, ...JSON.parse(localStorage.getItem(pk(KEY)) || '{}') }; } catch (e) {}
-function showBest() { $('bestLine').textContent = best.medal ? `Part 1 best: ${MEDALS[best.medal]} · ${fmtTime(best.time)} · ${best.score.toLocaleString()} pts` : `Part 1: Gold under ${fmtTime(BM.gold)} with no deaths · Silver under ${fmtTime(BM.silver)}`; }
-showBest();
+const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
+const loadBest = key => { try { return { medal: 0, time: 0, score: 0, ...JSON.parse(localStorage.getItem(pk(key)) || '{}') }; } catch (e) { return { medal: 0, time: 0, score: 0 }; } };
+function showBest() { $('bestLine').innerHTML = [1, 2].map(n => { const P = PARTS[n], b = P.best = loadBest(P.key), M = P.medals; return `<b>Part ${n}</b>: ` + (b.medal ? `best ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${(+b.score || 0).toLocaleString()} pts` : `Gold under ${fmtTime(M.gold)} with no deaths · Silver under ${fmtTime(M.silver)}`); }).join('<br>'); }
 const HISTORY = 'On the morning of 19 February 1945, after three days of naval shelling, thousands of US Marines landed on the black volcanic sand of Iwo Jima. The sand lay in steep banks and was so loose that men sank in it and vehicles stuck. For a short while there was little firing. General Tadamichi Kuribayashi had ordered his men to wait in their bunkers and tunnels until the beach was crowded; then guns, mortars and machine guns opened up together. About 30,000 Marines were ashore by nightfall, and about 2,400 had been killed or wounded that day. The Marines who landed nearest Mount Suribachi fought their way right across the narrow neck of the island and cut the volcano off. You, your squad and this gun post are made up; the beach, the wait and the crossing are true.';
-const RETRY = { ride: 'Try again', quiet: 'Try again on the beach', storm: 'Try again: crater to crater', post: 'Try again at the gun post', off: 'Try again: off the beach' };
+const PARTS = {
+  1: { key: 'ww2-iwo-p1', id: 'iwo-1', first: 'ride', medals: BM, history: HISTORY, won: 'The gun post is silent, the Marines are off the beach, and the volcano is cut off.', next: 'Part 2: The Caves' },
+  2: { key: 'ww2-iwo-p2', id: 'iwo-2', first: 'ash', medals: CONFIG.caves.medals, history: CAVE_HISTORY, won: 'The caves at the foot of the volcano are sealed, and the path to the top lies open.' },
+};
+showBest(); document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', showBest));
+const RETRY = { ...CAVE_RETRY,  ride: 'Try again', quiet: 'Try again on the beach', storm: 'Try again: crater to crater', post: 'Try again at the gun post', off: 'Try again: off the beach' };
 function endPart(success) {
-  phase = 'end'; document.exitPointerLock?.(); hideFootUI(); camera.fov = 70; camera.updateProjectionMatrix(); if (!success) run.deaths++;
-  const time = foot.runT + run.deaths * BM.deathPenalty, score = foot.score + (success ? Math.round(player.hp * GC.scoring.healthBonus) : 0), medal = !success ? 0 : time <= BM.gold && run.deaths === 0 ? 3 : time <= BM.silver ? 2 : 1; let newBest = false;
-  if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = { medal, time: Math.floor(time), score }; newBest = true; try { localStorage.setItem(pk(KEY), JSON.stringify(best)); } catch (e) {} }
+  phase = 'end'; document.exitPointerLock?.(); hideFootUI(); camera.fov = 70; camera.updateProjectionMatrix(); if (!success) run.deaths++; const P = PARTS[part], M = P.medals; let best = P.best; if (part === 2) cavesDaylight();
+  const time = foot.runT + run.deaths * M.deathPenalty, score = foot.score + (success ? Math.round(player.hp * GC.scoring.healthBonus) : 0), medal = !success ? 0 : time <= M.gold && run.deaths === 0 ? 3 : time <= M.silver ? 2 : 1; let newBest = false;
+  if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = P.best = { medal, time: Math.floor(time), score }; newBest = true; try { localStorage.setItem(pk(P.key), JSON.stringify(best)); } catch (e) {} }
   const st = foot.stage; $('endTitle').textContent = success ? `${MEDALS[medal]} medal` : 'Killed in action'; $('endTitle').style.color = ['', '#d9a066', '#d8dde3', '#f0c850'][medal] || '';
-  $('endText').textContent = success ? 'The gun post is silent, the Marines are off the beach, and the volcano is cut off.' + (newBest ? ' A new best!' : '') : st === 'storm' ? 'You were caught in the open on the black sand.' : st === 'post' ? 'You were killed below the gun post.' : 'You were killed on the way off the beach.';
-  const his = best.medal ? MEDALS[best.medal] + ' · ' + fmtTime(best.time) : '—', rows = success ? [[fmtTime(time), 'Time'], [run.deaths, 'Deaths (+' + BM.deathPenalty + ' s each)'], [score.toLocaleString(), 'Score'], [foot.kills, 'Enemies hit'], [foot.shots ? Math.round(foot.hits / foot.shots * 100) + '%' : '—', 'Shots on target'], [his, 'Your best']] : [[fmtTime(time), 'Time so far'], [run.deaths, 'Deaths'], [foot.kills, 'Enemies hit'], [his, 'Your best']];
-  $('endStats').innerHTML = rows.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join(''); $('endHistory').textContent = success ? HISTORY : ''; $('endHistory').classList.toggle('hide', !success);
-  $('endNext').textContent = success ? `Gold: under ${fmtTime(BM.gold)} with no deaths · Silver: under ${fmtTime(BM.silver)}. Part 2, The Caves, is being built.` : 'Retrying keeps your time so far, plus ' + BM.deathPenalty + ' seconds.';
-  $('retryBtn').classList.toggle('hide', success); $('retryBtn').textContent = RETRY[foot.checkpoint] || 'Try again'; $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
-  campRecord('iwo-1', success, score, medal); show('end'); showBest();
+  $('endText').textContent = success ? P.won + (newBest ? ' A new best!' : '') : CAVE_DEAD[foot.checkpoint] && part === 2 ? CAVE_DEAD[foot.checkpoint] : st === 'storm' ? 'You were caught in the open on the black sand.' : st === 'post' ? 'You were killed below the gun post.' : 'You were killed on the way off the beach.';
+  const his = best.medal ? MEDALS[best.medal] + ' · ' + fmtTime(best.time) : '—', rows = success ? [[fmtTime(time), 'Time'], [run.deaths, 'Deaths (+' + M.deathPenalty + ' s each)'], [score.toLocaleString(), 'Score'], [foot.kills, 'Enemies hit'], [foot.shots ? Math.round(foot.hits / foot.shots * 100) + '%' : '—', 'Shots on target'], [his, 'Your best']] : [[fmtTime(time), 'Time so far'], [run.deaths, 'Deaths'], [foot.kills, 'Enemies hit'], [his, 'Your best']];
+  $('endStats').innerHTML = rows.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join(''); $('endHistory').textContent = success ? P.history : ''; $('endHistory').classList.toggle('hide', !success);
+  $('endNext').textContent = success ? `Gold: under ${fmtTime(M.gold)} with no deaths · Silver: under ${fmtTime(M.silver)}.${part === 2 ? ' Part 3, The Flag, is being built.' : ''}` : 'Retrying keeps your time so far, plus ' + M.deathPenalty + ' seconds.';
+  $('retryBtn').classList.toggle('hide', success); $('nextBtn').classList.toggle('hide', !success || part !== 1); $('retryBtn').textContent = RETRY[foot.checkpoint] || 'Try again'; $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
+  campRecord(P.id, success, score, medal); show('end'); showBest();
 }
 
 /* ---------- Pause, restart, menu ---------- */
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
-$('startBtn').onclick = $('againBtn').onclick = () => { campFresh(); startPart('ride'); };
-$('restartBtn').onclick = () => { show(null); if (foot.stage !== 'ride') run.deaths++; startPart(foot.checkpoint); };
+function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
+$('startBtn').onclick = () => { campFresh(); startPart('ride'); }; $('part2Btn').onclick = $('nextBtn').onclick = () => { campFresh(); startPart('ash'); }; $('againBtn').onclick = () => { campFresh(); startPart(PARTS[part].first); };
+$('restartBtn').onclick = () => { show(null); if (foot.stage !== 'ride' && foot.stage !== 'ash') run.deaths++; startPart(foot.checkpoint); };
 $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-iwo-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 function showQuality() { const t = 'Picture: ' + QUALITY_NAMES[quality.picked] + (quality.picked === 'auto' ? ' (' + quality.level + ')' : ''); $('qualityBtn').textContent = t; $('qualityBtn2').textContent = t; }
@@ -2972,20 +3245,21 @@ function loop(now) {
   requestAnimationFrame(loop); if (!ready) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; updateWar(dt); pathBudget = COZY.pathsPerFrame; onesLeft = 1;
   if (phase === 'menu' || phase === 'end') updateMenuView(dt);
   else if (phase !== 'paused') {
+    if (nextPlace) { const cp = nextPlace; nextPlace = ''; if (phase === 'foot') { checkpoint(cp, ''); startPart(cp, true); } }
     mt += dt; player.invuln -= dt; shake = Math.max(0, shake - dt * 2); flashScore *= Math.exp(-dt * 8); if (phase === 'foot') quality.update(dt);
     updateBoats(dt); if (phase === 'foot') { updateFoot(dt); if (phase === 'foot') { updateSoldiers(dt); updateNades(dt); } } else if (phase === 'footDead') { updateFootDead(dt); updateSoldiers(dt); }
-    updateMGs(dt); updateImpacts(dt); updateBarrage(dt); updateShells(dt); updatePosts(dt); if (phase === 'foot') navalFire(dt); farShells(dt); updateBullets(dt); updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt);
+    updateMGs(dt); updateImpacts(dt); updateBarrage(dt); updateShells(dt); updatePosts(dt); if (phase === 'foot' && foot.stage !== 'cave') navalFire(dt); farShells(dt); if (part === 2) cavesUpdate(dt); updateBullets(dt); updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt);
     if (war.on && (ambT -= dt) <= 0) { ambT = rand(0.8, 2.5); sndBoom(rand(0.03, 0.1), Math.random() < 0.3); } updateHUD(dt); // the battle beyond
   }
   iwUpdate(phase === 'paused' ? 0 : dt, jumped); jumped = false;
-  if (iwShade.m) { for (const s of soldiers) if (!s.on && s.g.visible) iwShadeAdd(s.pos.x, s.pos.z, s.crouch ? 0.9 : 0.75, s.crouch ? 1.5 : 2.3); for (const L of LV.list) if (!L.afloat) iwShadeAdd(L.x, L.z, 5.2, 9.4, L.yaw, 0); iwShadeDone(); }
+  if (iwShade.m && !iwU.caveOn.value) { for (const s of soldiers) if (!s.on && s.g.visible) iwShadeAdd(s.pos.x, s.pos.z, s.crouch ? 0.9 : 0.75, s.crouch ? 1.5 : 2.3); for (const L of LV.list) if (!L.afloat) iwShadeAdd(L.x, L.z, 5.2, 9.4, L.yaw, 0); if (tank.on) iwShadeAdd(tank.x, tank.z, 4.9, 8.4, tank.yaw, 0); iwShadeDone(); }
   camera.updateMatrixWorld(); renderer.render(scene, camera); drawOverlay();
 }
 setTimeout(() => {
-  try { iwBuild(scene); } catch (e) { $('startBtn').textContent = 'Something went wrong'; console.error(e); return; }
-  iwLoadShapes(['iwojima.glb', 'ww2weapons.glb']).then(() => {
-    iwMats.soft = iwSoftMat(); iwShadeBuild(scene, 70); gunsReady(); hands = { L: IG.hand_l, R: IG.hand_r }; inHands(rifleView, rifleFlash, IG.garand, [0, -0.1, -0.3], [0, -0.125, 0.1]); inHands(tommyView, tommyFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]);
-    buildMap(); boatsReady(); boatsAt(true); ready = true; last = performance.now(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: Black Sand';
+  try { iwBuild(world); } catch (e) { $('startBtn').textContent = 'Something went wrong'; console.error(e); return; }
+  iwLoadShapes(['iwojima.glb', 'ww2weapons.glb', 'iwotank.glb']).then(() => {
+    iwMats.soft = iwSoftMat(); iwShadeBuild(world, 70); gunsReady(); hands = { L: IG.hand_l, R: IG.hand_r }; inHands(rifleView, rifleFlash, IG.garand, [0, -0.1, -0.3], [0, -0.125, 0.1]); inHands(tommyView, tommyFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]);
+    buildMap(); boatsReady(); cavesBuild(); boatsAt(true); ready = true; last = performance.now(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: Black Sand'; $('part2Btn').disabled = false;
   }).catch(e => { $('startBtn').textContent = 'Could not load'; $('modelLine').textContent = 'The soldiers could not be loaded: ' + e.message + '. Reload the page to try again.'; $('modelLine').classList.remove('hide'); console.error(e); });
 }, 60);
 requestAnimationFrame(loop);

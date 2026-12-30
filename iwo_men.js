@@ -16,7 +16,7 @@ const iwSoftMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN;\n' + IW_COMMON).replace('#include <fog_fragment>', `
     vec3 fN = normalize(vN); if (!gl_FrontFacing) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b), sunny = mix(1., im.r, onLand), s = dot(fN, sun); vec3 E = normalize(cameraPosition - vW);
     float edge = pow(1. - max(dot(fN, E), 0.), 3.) * (.35 + .65 * max(fN.y, 0.));                                  // sky light catching the edges
-    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, cameraPosition), vW.y);`);
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, cameraPosition), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * .8 * caveLight(fN);`);
 }; return m; };
 
 /* ---------- Soft shadows on the ground, leaning away from the sun ---------- */

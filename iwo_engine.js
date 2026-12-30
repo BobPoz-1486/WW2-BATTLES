@@ -204,7 +204,7 @@ function updateWar(dt) { // how loud the battle is depends on where you are; sil
   for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
   if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
 }
-const warLevel = () => foot.stage === 'ride' ? 0.1 : foot.stage === 'quiet' ? 0.03 : 0.3;
+const warLevel = () => foot.stage === 'ride' ? 0.1 : foot.stage === 'quiet' ? 0.03 : foot.stage === 'cave' ? 0.02 : part === 2 ? 0.14 : 0.3;
 /* ---------- Recorded guns ----------
    gun_rifle: "An M1 Garand being shot once in the woods" by serøutōnin//deprivəd (CC0). Every other gun is cut from it, at its own pitch and length.
    gun_bolt: Thompson bolt by American Sub Gunner, from smill.and.welson (CC BY 4.0). tank_*: from "Tiger II audio test" by newciv1 (CC BY-NC 3.0).
@@ -532,6 +532,7 @@ function updateSoldiers(dt) {
   for (const s of soldiers) {
     if (!s.alive) { if (!s.gone) showSoldier(s, dt); continue; }
     if (s.on) { rideSoldier(s, dt); showSoldier(s, dt); continue; } // riding in a landing vehicle, or running down its ramp
+    if (s.out) { mouthRun(s, dt); showSoldier(s, dt); continue; } // coming out of a tunnel, or running at the tank
     if ((s.thinkT -= dt) <= 0) { s.thinkT = 0.25; if (s.de) thinkEnemy(s); else thinkAlly(s); }
     s.moving = 0; if (s.pinT > 0) s.pinT -= dt;
     if (s.de) {
@@ -792,7 +793,7 @@ function updateFoot(dt) {
   camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, foot.tilt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
-  setSound(foot.seated ? 0.16 : 0, 0.02, 1.25);
+  setSound(foot.seated ? 0.16 : tankHum(), 0.02, 1.25);
   updateWeapons(dt);
   // ammo display
   $('ammoNum').textContent = foot.reloadT > 0 ? '…' : foot.ammo; $('ammoSpare').textContent = foot.spare; $('nades').textContent = `${WNAME[foot.weapon]} · Grenades ${foot.nades}`;

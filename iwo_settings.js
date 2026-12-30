@@ -67,6 +67,22 @@ const CONFIG = {
     scoring: { bank: 500, post: 2000, extraPost: 1500, nest: 1000, off: 3000 },
     medals: { gold: 2.75 * 60, silver: 4.25 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
   },
+  // Part 2: The Caves, 20 to 22 February 1945
+  caves: {
+    fuse: 3.6,               // seconds between setting a charge and the bang: get away from it
+    sealRange: 2.4,          // how close to a tunnel mouth you must be to seal it (metres)
+    nadeHush: 9,             // seconds a grenade keeps them inside
+    tankSpeed: 2.1,          // metres per second
+    repair: 9,               // seconds the tank is stuck when a man with a charge reaches it
+    flashlight: 1,           // how bright your flashlight is
+    // how the three levels differ here. men: most men out of one mouth at a time · every: seconds between them · most: most on the field at once
+    // runners: share of them who run at the tank with a charge · tankHits: chance the tank's burst hits · inside: men in the tunnels · dugIn: share of the men waiting behind logs · fuse: seconds to get out of the tunnel
+    easy:   { men: 2, every: 8.5, most: 5, dugIn: 0.4, runners: 0.2,  tankHits: 0.5,  inside: 6, fuse: 32 },
+    normal: { men: 3, every: 6.5, most: 8, dugIn: 0.7, runners: 0.3,  tankHits: 0.35, inside: 8, fuse: 24 },
+    hard:   { men: 4, every: 5,   most: 10, dugIn: 1, runners: 0.35, tankHits: 0.25, inside: 9, fuse: 18 },
+    scoring: { seal: 600, fort: 1000, tunnel: 2000, path: 3000 },
+    medals: { gold: 4.5 * 60, silver: 7 * 60, deathPenalty: 20 },
+  },
   men: {                     // how the soldiers move and look. Looks only
     on: true, falls: true, duck: true, // real human moves; several ways of falling; men flinch at near shots
     near: 9,                 // men closer than this are drawn in full detail, in metres (higher = nicer, slower)
@@ -90,7 +106,8 @@ const CONFIG = {
     volcano: 128,            // height of Mount Suribachi, in metres
     craters: 420,            // shell craters on the beach and inland
     // craters put on purpose where you need them: across, toward the sea, size
-    moreCraters: [[31, -29, 3.4], [21, -25, 3.1], [9, -28, 3.6], [-6, -26, 3.2], [27, -50, 3.6], [6, -53, 3.4], [-9, -56, 3.3], [-25, -55, 3.6], [-21, -72, 3], [-41, -95, 3.4], [-52, -104, 3.2], [-66, -126, 3.5], [-80, -140, 3.2]],
+    moreCraters: [[31, -29, 3.4], [21, -25, 3.1], [9, -28, 3.6], [-6, -26, 3.2], [27, -50, 3.6], [6, -53, 3.4], [-9, -56, 3.3], [-25, -55, 3.6], [-21, -72, 3], [-41, -95, 3.4], [-52, -104, 3.2], [-66, -126, 3.5], [-80, -140, 3.2],
+      [-105, -144.5, 2.8], [-124, -146.5, 3], [-142, -147, 3], [-161, -137, 3], [-176, -124, 2.8]],
     stumps: 260,             // shattered trees
     scrub: 1300,             // low bushes
     pebbles: 800,            // small stones round your feet
