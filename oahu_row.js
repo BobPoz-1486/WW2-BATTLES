@@ -9,7 +9,7 @@ const TORPS = [[['nevada', 62], ['west', 48], ['okla', 40]], [['cali', -72], ['o
 function rowBuild() { for (let i = 0; i < 8; i++) { const g = new THREE.Mesh(G3.torp, mats.plain); g.visible = false; scene.add(g); rw.torps.push({ g, on: false, p: V(), d: V(), v: V() }); } }
 const rowClear = () => { for (const b of rw.bomb || []) b.on = b.g.visible = false; for (const t of rw.torps) { t.on = t.g.visible = false; } rw.flak.length = 0; };
 PARTS[2] = {
-  name: 'Battleship Row', key: 'ww2-pearl-air-p2', id: 'pearl-air-2', first: 'flak', settings: RW, hour: () => ({ flak: '8:31 AM', torps: '8:33 AM', dives: '8:37 AM', won: '8:41 AM' }[G.stage] || '8:31 AM'),
+  name: 'Battleship Row', key: 'ww2-pearl-air-p2', id: 'pearl_air-2', first: 'flak', settings: RW, hour: () => ({ flak: '8:31 AM', torps: '8:33 AM', dives: '8:37 AM', won: '8:41 AM' }[G.stage] || '8:31 AM'),
   won: 'You kept them off. The ships you saved can fight another day.',
   lost: { flak: 'Keep turning, so the shells burst where you were. Or get right down low.', torps: 'Go for the torpedo plane closest to the ships first, before it drops.', dives: 'Climb early, and hit the dive bombers before they tip over.' },
   history: 'In real life the torpedo planes struck in the very first minutes, before any American fighter was in the air. The second wave, about an hour later, was dive bombers and high level bombers, and that is when a few American pilots fought back. The danger from your own side was real too: gunners on the ground fired at everything that flew, and that evening they shot down several of their own Navy fighters. All eight battleships were damaged and four sank, but six of the eight were repaired and went back to war.',

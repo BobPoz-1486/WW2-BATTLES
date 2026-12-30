@@ -83,6 +83,7 @@ const CONFIG = {
   },
   island: { trees: 1, cane: 1, smoke: 1 }, // how many trees and cane stalks grow round you, and how thick the smoke is (0.5 = half, faster)
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
+  engine: 1, radio: 1, surf: 0.5, // how loud your engine, the click of the radio and the sea near you are (0 = none)
   sound: 0.8,                // 0 = silent, 1 = loud
 };
 /* ===================================================================== */

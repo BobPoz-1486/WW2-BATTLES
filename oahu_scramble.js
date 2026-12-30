@@ -26,7 +26,7 @@ function fieldPeople(run) { // who is on the airfield
 }
 const metoo = (lead = 0.75) => () => wA2.set(foot.p.x + clamp(foot.v.x, -6, 6) * lead, 0, foot.p.z + clamp(foot.v.z, -6, 6) * lead), wA2 = V(), spot = (x, z) => () => { const p = at(x, z); return wA2.set(p[0], 0, p[1]); }, passed = z => foot.p.z < HF.z + z;
 PARTS[1] = {
-  name: 'Scramble', key: 'ww2-pearl-air-p1', id: 'pearl-air-1', first: 'dash', settings: SC, hour: () => ({ dash: '8:15 AM', start: '8:17 AM', climb: '8:18 AM', after: '8:22 AM', hunt: '8:20 AM', fight: '8:24 AM', won: '8:28 AM' }[G.stage] || '8:15 AM'),
+  name: 'Scramble', key: 'ww2-pearl-air-p1', id: 'pearl_air-1', first: 'dash', settings: SC, hour: () => ({ dash: '8:15 AM', start: '8:17 AM', climb: '8:18 AM', after: '8:22 AM', hunt: '8:20 AM', fight: '8:24 AM', won: '8:28 AM' }[G.stage] || '8:15 AM'),
   won: 'You got off the ground, and you hit back. Now look south: smoke is rising over the harbor.',
   lost: { dash: 'When a Zero comes, run sideways, out of the line of dirt spouts.', start: 'Full power, and steer to the right of the wreck.', hunt: 'Get behind the dive bomber and a little below it, and aim at the yellow ring.', fight: 'When a Zero is behind you, bank hard and keep turning.' },
   history: 'This really happened, though not in quite this way. Second Lieutenants George Welch and Kenneth Taylor were still in evening clothes from a party when the attack began. They telephoned Haleiwa Field to get two P-40s ready, raced there by car, and took off without waiting for orders. They were two of only a few American pilots who got into the air that morning, and between them they shot down at least six planes. Haleiwa was so small and new that it was hardly attacked; the heavy damage was at Wheeler and Hickam. In this game the pilots are made up, and Haleiwa gets a much harder time than it did.',
@@ -49,7 +49,7 @@ PARTS[1] = {
   covered: () => sc.cover.some(([x, z]) => Math.hypot(foot.p.x - x, foot.p.z - z) < 2.3), // crouched among sandbags no bullet reaches you
   look(dt) { if (sc.crank > 0) { const k = sc.crank, u = fly.g3.userData; sc.turn = (sc.turn || 0) + dt * (k < 0.6 ? 3 + 9 * k : 33 * k); u.prop.rotation.z = sc.turn; u.blades.visible = k < 0.75; u.blur.visible = k >= 0.6; } else { fly.g3.userData.blur.visible = true; } },
   foeDown(z, mine) {
-    if (z === sc.val) { msg('First kill!', 2.6); talk('Ray', 'You got him! He\'s going in!', 2.8); goal(''); stage('after'); later(3.4, () => { if (playing()) { checkpoint('fight'); fightStart(); } }); }
+    if (z === sc.val) { if (mine) slowMoment(); msg('First kill!', 2.6); talk('Ray', 'You got him! He\'s going in!', 2.8); goal(''); stage('after'); later(3.4, () => { if (playing()) { checkpoint('fight'); fightStart(); } }); }
     else if (G.stage === 'fight') { if (mine) { msg(pick(['Got him!', 'Splash one!']), 1.8); talk('Ray', pick(['That\'s a kill!', 'Beautiful shooting!']), 2); } if (!foesUp().length) { goal(''); stage('won'); G.clock = false; G.safe = true; later(2.4, () => { talk('Ray', 'Oh, no. Look south. The harbor.', 3.4); glance(V(-250, 330, 0), 4.2, 1.1); }); later(7, () => { if (G.phase === 'play') winPart(); }); } }
   },
 };

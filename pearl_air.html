@@ -88,6 +88,23 @@ body:not(.play) :is(#panel,#nose,#aim,#lead,#from,.foe){display:none!important}
 @media (max-width:760px),(max-height:480px){#fire{width:92px;height:92px;bottom:calc(44px + env(safe-area-inset-bottom))}#eye{width:60px;height:60px;bottom:calc(146px + env(safe-area-inset-bottom))}#thr{right:calc(130px + env(safe-area-inset-right));bottom:calc(44px + env(safe-area-inset-bottom));height:min(150px,36vh)}#stick{width:112px;height:112px}#panel{gap:10px;padding:4px 10px}#panel b{font-size:16px;min-width:38px}#panel .bar{width:56px}}
 @media (max-height:480px){body.touch #crew{left:calc(160px + env(safe-area-inset-left));right:calc(190px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;font-size:15px;line-height:1.25;bottom:calc(64px + env(safe-area-inset-bottom))}#msg{top:17%;font-size:20px}.tag{font-size:14px;padding:4px 9px}.tag b{font-size:18px}#obj{top:calc(64px + env(safe-area-inset-top));font-size:13px;max-width:40vw}}
 @media (orientation:portrait) and (max-width:760px){.touch #panel{bottom:calc(222px + env(safe-area-inset-bottom))}body.touch #crew{bottom:calc(284px + env(safe-area-inset-bottom));max-width:66vw}#thr{right:calc(24px + env(safe-area-inset-right));bottom:calc(224px + env(safe-area-inset-bottom))}#eye{right:calc(92px + env(safe-area-inset-right))}#panel .bar{width:44px}}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film :is(#hud,#hurt,#panel,#nose,#aim,#mark,#lead,#from,#oil,#paddles,#sight,#glasses,#title,#grey,.foe,.pad){visibility:hidden!important}
 </style>
 </head>
 <body>
@@ -100,6 +117,7 @@ body:not(.play) :is(#panel,#nose,#aim,#lead,#from,.foe){display:none!important}
 </div>
 <div id="panel"><span class="fly"><b id="mph">0</b><small>mph</small></span><span class="fly"><b id="feet">0</b><small>feet up</small></span><span class="fly"><b id="kills">0</b><small>Shot down</small></span><span><small id="hullS">Plane</small><div class="bar" id="hull"><i></i></div></span></div>
 <div id="stick" class="pad"><i></i></div><div id="thr" class="pad fly"><span>POWER</span><i></i></div><button id="eye" class="pad fly">ZOOM</button><button id="fire" class="pad fly">FIRE</button>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FLIGHT ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 <div id="fade"></div><div id="title"></div>
 
 <div id="menu" class="screen">
@@ -118,7 +136,7 @@ body:not(.play) :is(#panel,#nose,#aim,#lead,#from,.foe){display:none!important}
       <b>Guns</b><span>Hold Space or the left mouse button · Q: zoom. Touch: hold FIRE, tap ZOOM</span>
       <b>Other</b><span>P or Esc: pause</span>
     </div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
 </div>
@@ -982,6 +1000,7 @@ const CONFIG = {
   },
   island: { trees: 1, cane: 1, smoke: 1 }, // how many trees and cane stalks grow round you, and how thick the smoke is (0.5 = half, faster)
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
+  engine: 1, radio: 1, surf: 0.5, // how loud your engine, the click of the radio and the sea near you are (0 = none)
   sound: 0.8,                // 0 = silent, 1 = loud
 };
 /* ===================================================================== */
@@ -1235,18 +1254,29 @@ function flyCamera(dt, go) {
   const N = fly.needles, ft = fly.p.y * 3.281, set = (i, v) => { const to = 2.356 - clamp(v, 0, 1) * 4.712; N[i].rotation.z += (to - N[i].rotation.z) * k; }; set(0, 0.55); set(1, fly.speed * 2.237 / 400); N[2].rotation.z = clamp(fly.roll * 0.35, -0.5, 0.5); N[3].rotation.z = -fly.roll; N[3].position.y = DIAL[3][1] + clamp(-fly.pitch * 0.03, -0.03, 0.03); N[4].rotation.z = -(ft % 1000) / 1000 * 6.2832; fly.small.rotation.z = -ft / 10000 * 6.2832; set(5, 0.72); set(6, 0.15 + fly.thr * 0.7); set(7, 0.3 + fly.thr * 0.5); set(8, 0.5 + fly.vel.y * 197 / 12000); set(9, 0.5 + fly.thr * 0.2);
 }
 function flyDraw() { // the world first, then your own plane on top of it
-  renderer.autoClear = false; own.updateMatrixWorld(true); const u = fly.g3.userData, F = fly.flash, was = F.map(m => m.visible); F.forEach(m => { m.visible = false; }); if (!fly.dead) mdShadow(own, fA.set(0, 0.55, fly.outside ? 0.6 : -0.5).applyQuaternion(fly.q), [u.glass, u.prop, u.man]); F.forEach((m, i) => { m.visible = was[i]; }); renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); if (!fly.dead) renderer.render(own, ownCam);
+  if (fly.film) { renderer.autoClear = true; renderer.render(scene, camera); return; } renderer.autoClear = false; own.updateMatrixWorld(true); const u = fly.g3.userData, F = fly.flash, was = F.map(m => m.visible); F.forEach(m => { m.visible = false; }); if (!fly.dead) mdShadow(own, fA.set(0, 0.55, fly.outside ? 0.6 : -0.5).applyQuaternion(fly.q), [u.glass, u.prop, u.man]); F.forEach((m, i) => { m.visible = was[i]; }); renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); if (!fly.dead) renderer.render(own, ownCam);
 }
-/* ---------- Sound: a big radial engine, the wind, the howl of the dive brakes ---------- */
+/* ---------- Sound: a big radial engine, the wind, the guns ---------- */
 const snd = { ac: null, out: null, rec: {}, on: true };
 function sndStart() { // browsers only allow sound after a tap or a key
   if (snd.ac) { if (snd.ac.state !== 'running') snd.ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ac = snd.ac = new A(), lim = ac.createDynamicsCompressor(); lim.threshold.value = -10; lim.ratio.value = 8; snd.out = ac.createGain(); snd.out.gain.value = CONFIG.sound; snd.out.connect(lim); lim.connect(ac.destination);
   for (const f of ['tank_boom', 'gun_bolt', 'gun_rifle']) fetch(f + '.wav').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => ac.decodeAudioData(b, d => { snd.rec[f] = d; }, () => {})).catch(() => {});
   const n = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); let p = 0; for (let i = 0; i < d.length; i++) { p = p * 0.7 + (Math.random() * 2 - 1) * 0.5; d[i] = p; } snd.noise = n;
-  const gain = v => { const g = ac.createGain(); g.gain.value = v; return g; }, filt = (t, f, q = 0.7) => { const x = ac.createBiquadFilter(); x.type = t; x.frequency.value = f; x.Q.value = q; return x; }, loop = () => { const s = ac.createBufferSource(); s.buffer = n; s.loop = true; s.start(); return s; }, osc = (t, f) => { const o = ac.createOscillator(); o.type = t; o.frequency.value = f; o.start(); return o; };
-  const E = snd.eng = { a: osc('sawtooth', 60), b: osc('sawtooth', 90), c: osc('square', 30), tone: filt('lowpass', 420, 0.9), all: gain(0), rough: filt('bandpass', 240, 0.5), roughV: gain(0.55), beat: osc('sine', 15), beatV: gain(0.3), chug: gain(0.7), wind: filt('bandpass', 700, 0.5), windV: gain(0), howl: filt('bandpass', 520, 9), howlV: gain(0) }; const mix = gain(0.32); for (const o of [E.a, E.b, E.c]) o.connect(mix); mix.connect(E.tone); E.tone.connect(E.chug); loop().connect(E.rough); E.rough.connect(E.roughV); E.roughV.connect(E.chug); E.beat.connect(E.beatV); E.beatV.connect(E.chug.gain); E.chug.connect(E.all); E.all.connect(snd.out); loop().connect(E.wind); E.wind.connect(E.windV); E.windV.connect(snd.out); loop().connect(E.howl); E.howl.connect(E.howlV); E.howlV.connect(snd.out);
+  snd.eng = engineMake(ac, snd.out, n);
 }
-function sndEngine() { const E = snd.eng; if (!E) return; const t = snd.ac.currentTime, s = (p, v) => p.setTargetAtTime(v, t, 0.1), on = snd.on && !fly.dead ? (fly.quiet ? 0.25 : 1) : 0, r = clamp(fly.thr * fly.power * 0.75 + fly.speed / 420, 0, 1.2) * (fly.power < 0.5 ? 0.45 : 1) * (fly.brake > 0.5 ? 0.8 : 1), f = 46 + r * 44, w = smooth(40, 170, fly.speed); s(E.a.frequency, f); s(E.b.frequency, f * 1.498); s(E.c.frequency, f * 0.5); s(E.beat.frequency, f / 4.5); s(E.tone.frequency, 260 + r * 420); s(E.rough.frequency, 170 + r * 190); s(E.all.gain, (0.1 + r * 0.12) * on); s(E.wind.frequency, 420 + w * 1100); s(E.windV.gain, (0.03 + w * 0.3) * on); s(E.howl.frequency, 300 + fly.speed * 2.6); s(E.howlV.gain, fly.brake * w * 0.75 * on); }
+/* ---------- The P-40's own engine (oahu_sound.js): an Allison V-12. Twelve small bangs in every two turns, so it purrs and snarls where the Dauntless's big radial thumps ----------
+   Heard together: the exhausts of the two rows of cylinders, their crackle, the propeller's beat, and the thin whine of the supercharger. fly.power under 1 = a hurt engine that misses beats. */
+function engineMake(ac, out, noiseBuf) {
+  const gain = v => { const g = ac.createGain(); g.gain.value = v; return g; }, filt = (t, f, q = 0.7) => { const x = ac.createBiquadFilter(); x.type = t; x.frequency.value = f; x.Q.value = q; return x; }, loop = () => { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(); return s; }, osc = (t, f) => { const o = ac.createOscillator(); o.type = t; o.frequency.value = f; o.start(); return o; };
+  const N = 60, re = new Float32Array(N), im = new Float32Array(N); for (let i = 1; i < N; i++) { const a = i % 12 === 0 ? 1.5 / Math.pow(i / 12, 0.75) : i % 6 === 0 ? 1 / Math.pow(i / 6, 0.6) : i % 3 === 0 ? 0.3 / Math.pow(i / 3, 0.35) : 0.075 * (1 + Math.sin(i * 12.9)) / Math.pow(i, 0.2); re[i] = a * Math.cos(i * i * 1.7); im[i] = a * Math.sin(i * i * 1.7); } const wave = ac.createPeriodicWave(re, im), bank = () => { const o = osc('sine', 12); o.setPeriodicWave(wave); return o; };
+  const E = { a: bank(), b: bank(), mix: gain(0.5), body: filt('peaking', 330, 1.1), tone: filt('lowpass', 700, 0.6), beat: osc('sine', 40), beatV: gain(0.16), chug: gain(0.84), crack: filt('bandpass', 900, 0.8), crackV: gain(0), pulse: osc('square', 72), pulseV: gain(0), whine: osc('triangle', 900), whineV: gain(0), all: gain(0), wind: filt('bandpass', 700, 0.5), windV: gain(0) };
+  E.body.gain.value = 7; E.b.detune.value = 9; E.a.connect(E.mix); E.b.connect(E.mix); E.mix.connect(E.body); E.body.connect(E.tone); E.tone.connect(E.chug); loop().connect(E.crack); E.crack.connect(E.crackV); E.pulse.connect(E.pulseV); E.pulseV.connect(E.crackV.gain); E.crackV.connect(E.chug); E.beat.connect(E.beatV); E.beatV.connect(E.chug.gain); E.whine.connect(E.whineV); E.whineV.connect(E.chug); E.chug.connect(E.all); E.all.connect(out); loop().connect(E.wind); E.wind.connect(E.windV); E.windV.connect(out); return E;
+}
+function engineSet(E, t, thr, speed, power, on) { // thr 0..1, speed in metres per second, power 0..1
+  const s = (p, v, k = 0.09) => p.setTargetAtTime(v, t, k), sick = power < 0.95 && power > 0.05, miss = sick ? (Math.random() < 0.3 ? rand(0.25, 0.6) : rand(0.8, 1)) : 1, r = clamp(thr * power * 0.72 + speed / 430, 0, 1.15), rpm = (780 + 2150 * Math.min(1, r)) * (0.35 + 0.65 * Math.min(1, power + 0.25)), f = rpm / 120, w = smooth(40, 170, speed);
+  s(E.a.frequency, f); s(E.b.frequency, f); s(E.beat.frequency, rpm / 40); s(E.pulse.frequency, f * 6); s(E.tone.frequency, 420 + r * r * 1900); s(E.body.frequency, 190 + r * 260); s(E.crack.frequency, 620 + r * 900); s(E.crackV.gain, 0.10 + r * 0.16); s(E.pulseV.gain, 0.09 + r * 0.14); s(E.whine.frequency, 420 + rpm * 0.52); s(E.whineV.gain, 0.05 * r * r * (sick ? 0.4 : 1)); s(E.beatV.gain, 0.12 + 0.14 * r); s(E.all.gain, power < 0.02 ? 0 : (0.086 + r * 0.1) * CONFIG.engine * on * miss, sick ? 0.03 : 0.09); s(E.wind.frequency, 420 + w * 1100); s(E.windV.gain, (0.03 + w * 0.3) * on);
+}
+function sndEngine() { if (snd.eng) engineSet(snd.eng, snd.ac.currentTime, fly.thr, fly.speed, fly.power, snd.on && !fly.dead ? (fly.quiet ? 0.25 : 1) : 0); }
 function sndPlay(name, vol, rate = 1, low = 0) { const b = snd.rec[name]; if (!b || !snd.on) return; const s = snd.ac.createBufferSource(), g = snd.ac.createGain(); s.buffer = b; s.playbackRate.value = rate * rand(0.96, 1.04); g.gain.value = vol; let e = s; if (low) { const f = snd.ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; s.connect(f); e = f; } e.connect(g); g.connect(snd.out); s.start(); }
 const sndFlap = () => sndPlay('gun_bolt', 0.7, 0.45), sndClunk = () => sndPlay('gun_bolt', 0.9, 0.35), sndBoom = (p, v) => { const d = p.distanceTo(camera.position); setTimeout(() => sndPlay('tank_boom', clamp(v * 1.2 - d / 3000, 0.12, 1), 0.7, 500 + 6000 / (1 + d / 250)), Math.min(2500, d / 0.34)); };
 function sndWhistle(t) { if (!snd.ac || !snd.on) return; const ac = snd.ac, o = ac.createOscillator(), g = ac.createGain(), T = ac.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(1500, T); o.frequency.exponentialRampToValueAtTime(420, T + t); g.gain.setValueAtTime(0.0001, T); g.gain.linearRampToValueAtTime(0.05, T + 0.4); g.gain.linearRampToValueAtTime(0.0001, T + t); o.connect(g); g.connect(snd.out); o.start(); o.stop(T + t + 0.1); }
@@ -1527,13 +1557,12 @@ const roar = { o: null }; function roarUpdate() { if (!snd.ac) return; if (!roar
      talk(who, text)   msg(text)   later(seconds, fn)   goal(text, place)   checkpoint(name)   endPart(won)   cut(title, fn)
      footPut(x, z, yaw)  you stand on the ground     footOff()  back in the plane     planeHit(damage, from)   footHit(damage, from)
    ===================================================================== */
-const LV = o => [o.easy, o.normal, o.hard][DIFF.n], film = { mode: null }, CREW = { Ray: 'Ray, on the radio', Ray0: 'Ray', Chief: 'Sergeant Kelly', Man: 'Mechanic', You: 'You' }; let endStay = false; // (opening shots come later)
-function radioClick() { sndPlay('gun_bolt', 0.12, 2.6, 3000); }
+const LV = o => [o.easy, o.normal, o.hard][DIFF.n], CREW = { Ray: 'Ray, on the radio', Ray0: 'Ray', Chief: 'Sergeant Kelly', Man: 'Mechanic', You: 'You' };
 const G = { phase: 'menu', part: 1, stage: '', stageT: 0, cp: '', time: 0, clock: false, deaths: 0, score: 0, kills: 0, shots: 0, hits: 0, said: {}, bank: null, deadT: 0, hp: 100, mark: null, heat: 0, hot: 0, why: '', menuT: 0, fresh: false };
 const PARTS = {}, timers = [], later = (t, fn) => timers.push({ t, fn }), once = (k, fn) => { if (!G.said[k]) { G.said[k] = 1; fn(); } }, playing = () => G.phase === 'play';
 
 let msgT = 0, hintT = 0, talkT = 0, titleT = 0; const msg = (t, s = 2) => { $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; msgT = s; }, say = msg, hint = (t, s = 9) => { $('hint').textContent = t; hintT = s; };
-function talk(who, text, s = 3.6) { const el = $('crew'); el.innerHTML = ''; if (!text) return; const b = document.createElement('b'); b.textContent = (CREW[who] || who) + ': '; el.append(b, text); if (who === 'Skipper' && !film.mode) radioClick(); el.style.opacity = 1; talkT = s; }
+function talk(who, text, s = 3.6) { const el = $('crew'); el.innerHTML = ''; if (!text) return; const b = document.createElement('b'); b.textContent = (CREW[who] || who) + ': '; el.append(b, text); if (who === 'Ray' && !film.mode) radioClick(); el.style.opacity = 1; talkT = s; }
 function goal(text, at) { $('obj').textContent = text; $('obj').style.display = text ? 'block' : 'none'; G.mark = at || null; }
 function cut(title, fn, dark = 0.45, stay = 0) { // the screen goes dark, something changes, the picture comes back
   $('fade').style.transition = `opacity ${dark}s`; $('fade').style.opacity = 1; if (title) later(dark, () => { $('title').textContent = title; $('title').style.opacity = 1; titleT = stay; }); later(dark + 0.05 + stay, () => { $('title').style.opacity = 0; fn(); $('fade').style.opacity = 0; });
@@ -1542,7 +1571,7 @@ const glance = (p, t, zoom = 0.6) => { G.glance = { p, t, long: t, zoom }; }; //
 let oil = 0; // oil on your windscreen, 0 to 1
 function flyLost() { if (playing() && G.stage === 'won') return winPart(); if (playing() && G.stage === 'hurt') { G.said = {}; timers.length = 0; checkpoint('limp'); return PARTS[3].place('limp'); } fail(G.stage === 'start' && sc.hitWreck ? 'You hit the wreck' : fly.wet ? 'You hit the sea' : fly.agl < 30 ? 'You flew into the ground' : 'You crashed'); }
 function tookOff() { const P = PARTS[G.part]; if (P.tookOff) P.tookOff(); } function wheelsDown(f) { const P = PARTS[G.part]; if (P.landed) P.landed(f); }
-function fail(why) { if (G.phase !== 'play') return; G.why = why; endPart(false); }
+function fail(why) { if (G.phase !== 'play' || film.mode || endStay) return; G.why = why; endPart(false); }
 
 /* ---------- On foot ---------- */
 const WK = CONFIG.foot, foot = { on: false, boxes: [], p: V(), yaw: 0, pitch: 0, v: V(), step: 0, bob: 0, arms: null, look: null }, wA = V(), wQ = new THREE.Quaternion(), wE = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -1602,7 +1631,7 @@ function hud(dt) {
 /* ---------- Playing a part, checkpoints, the end ---------- */
 const show = id => { for (const k of ['menu', 'pause', 'end']) $(k).classList.toggle('hide', k !== id); };
 function startPart(n, cp) {
-  G.part = n; const P = PARTS[n]; cp = cp || P.first; if (cp === P.first && G.fresh) Object.assign(G, { time: 0, deaths: 0, score: 0, kills: 0, shots: 0, hits: 0, fresh: false }); if (cp === P.first) G.bank = [0, 0]; else if (G.bank) [G.score, G.kills] = G.bank; G.said = {}; timers.length = streaks.list.length = fires.length = 0; foesNone(); for (const b of shots.list) b.on = false; footOff(); G.guns = 6; oil = 0; Object.assign(G, { phase: 'play', stage: cp, stageT: 0, cp, hp: 100, look: null, glance: null, safe: false, still: false, clock: true, jolt: 0, fromT: 0 }); goal(''); hint('', 0.1); msg('', 0.1); talk('', ''); $('from').style.opacity = 0; $('hurt').style.opacity = 0; $('title').style.opacity = 0; $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1s'; $('fade').style.opacity = 0; show(null); document.body.classList.add('play'); fly.lookX = fly.lookY = 0; fly.outside = false; fly.closer = 0; foot.look = null; mdTime('morning'); P.place(cp);
+  endStay = fly.quiet = false; if (film.mode !== 'intro') handsOff(false); G.part = n; const P = PARTS[n]; cp = cp || P.first; if (cp === P.first && G.fresh) Object.assign(G, { time: 0, deaths: 0, score: 0, kills: 0, shots: 0, hits: 0, fresh: false }); if (cp === P.first) G.bank = [0, 0]; else if (G.bank) [G.score, G.kills] = G.bank; G.said = {}; timers.length = streaks.list.length = fires.length = 0; foesNone(); for (const b of shots.list) b.on = false; footOff(); G.guns = 6; oil = 0; Object.assign(G, { phase: 'play', stage: cp, stageT: 0, cp, hp: 100, look: null, glance: null, safe: false, still: false, clock: true, jolt: 0, fromT: 0 }); goal(''); hint('', 0.1); msg('', 0.1); talk('', ''); $('from').style.opacity = 0; $('hurt').style.opacity = 0; $('title').style.opacity = 0; $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1s'; $('fade').style.opacity = 0; show(null); document.body.classList.add('play'); fly.lookX = fly.lookY = 0; fly.outside = false; fly.closer = 0; foot.look = null; mdTime('morning'); P.place(cp);
 }
 function calm() { $('oil').style.opacity = 0; G.glance = G.look = null; document.body.classList.remove('play'); $('hud').classList.add('hide'); held.fire = false; if (snd.eng) for (const k of ['all', 'windV']) snd.eng[k].gain.setTargetAtTime(0, snd.ac.currentTime, 0.2); roarUpdate(); if (document.pointerLockElement) { G.letGo = true; document.exitPointerLock(); } }
 function stage(s) { G.stage = s; G.stageT = 0; } function checkpoint(cp, text) { stage(cp); G.cp = cp; G.bank = [G.score, G.kills]; G.hp = Math.min(100, G.hp + 40); if (text) msg(text, 2); }
@@ -1616,8 +1645,7 @@ function endPart(won) {
 }
 function pauseGame() { G.phase = 'paused'; show('pause'); if (document.pointerLockElement) document.exitPointerLock(); held.fire = false; if (snd.ac) snd.ac.suspend(); }
 function resumeGame() { G.phase = 'play'; show(null); if (snd.ac) snd.ac.resume(); if (!touch && foot.on) grab(); }
-function toMenu() { if (snd.ac) snd.ac.resume(); calm(); footOff(); G.phase = 'menu'; G.part = 1; G.stage = ''; timers.length = fires.length = 0; foesNone(); $('fade').style.opacity = 0; $('hurt').style.opacity = 0; show('menu'); showBest(); PARTS[1].menu(); }
-const startWithFilm = n => freshPart(n), winPart = () => endPart(true); // (the opening shots and endings come in here later)
+function toMenu() { endStay = fly.quiet = false; handsOff(false); if (snd.ac) snd.ac.resume(); calm(); footOff(); G.phase = 'menu'; G.part = 1; G.stage = ''; timers.length = fires.length = 0; foesNone(); $('fade').style.opacity = 0; $('hurt').style.opacity = 0; show('menu'); showBest(); PARTS[1].menu(); }
 function showBest() { $('bestLine').innerHTML = Object.keys(PARTS).map(n => { const P = PARTS[n], b = loadBest(P.key), M = P.settings.medals; return `<b>Part ${n}</b>: ` + (b.medal ? `best ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${(+b.score || 0).toLocaleString()} pts` : `Gold under ${fmtTime(M.gold)} with no lost lives · Silver under ${fmtTime(M.silver)}`); }).join('<br>'); }
 const freshPart = n => { sndStart(); G.fresh = true; G.deaths = 0; G.bank = null; campFresh(); startPart(n); };
 [['startBtn', () => 1], ['part2Btn', () => 2], ['part3Btn', () => 3], ['nextBtn', () => G.part + 1], ['againBtn', () => G.part]].forEach(([b, n]) => { $(b).onclick = () => { sndStart(); startWithFilm(n()); }; }); $('retryBtn').onclick = () => startPart(G.part, G.cp); $('resumeBtn').onclick = resumeGame; $('restartBtn').onclick = () => { if (snd.ac) snd.ac.resume(); if (G.cp !== PARTS[G.part].first) G.deaths++; else G.fresh = true; startPart(G.part, G.cp); }; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (playing()) pauseGame(); }; document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', showBest));
@@ -1635,10 +1663,10 @@ function step(dt) { // one moment of the game
   if (playing()) { G.stageT += dt; if (G.clock) G.time += dt; } else if (G.phase === 'dead') G.deadT += dt; for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); } if (G.phase === 'end') return;
   const L = G.glance; if (L && !foot.on) { L.t -= dt; fA.copy(L.p).sub(fly.p).applyQuaternion(fQ.copy(fly.q).conjugate()); G.look = [clamp(Math.atan2(-fA.x, -fA.z), -2.3, 2.3), clamp(Math.atan2(fA.y, Math.hypot(fA.x, fA.z)) + 0.075, -0.9, 0.9)]; if (L.t <= 0) G.glance = G.look = null; } fly.closer = (fly.closer || 0) + ((L ? L.zoom * smooth(0, 0.8, L.long - L.t) : 0) - (fly.closer || 0)) * (1 - Math.exp(-dt * 3)); if (G.look) { fly.lookHeld = true; const k = 1 - Math.exp(-dt * 4); go.lookX = go.lookY = 0; fly.lookX += (G.look[0] - fly.lookX) * k; fly.lookY += (G.look[1] - fly.lookY) * k; }
   if (!foot.on) { if (G.phase === 'dead') { go.y = -0.35; go.x = 0.5; } flyUpdate(dt, go); if (G.phase === 'end') return; matesUpdate(); if (G.guns < 1 && playing() && (held.fire || keys.Space) && (G.click = (G.click || 0) - dt) <= 0) { G.click = 0.35; sndPlay('gun_bolt', 0.35, 1.8); once('empty', () => talk('You', 'Click. Nothing. I\'m empty!', 2)); } gunsUpdate(dt, G.guns > 0 && playing() && !G.still && (held.fire || !!keys.Space)); }
-  G.tailed = foesUpdate(dt); if (playing()) P.update(dt); if (G.phase === 'end') return; streaksUpdate(dt); firesUpdate(dt); smokeTrail(dt); if (foot.on) footUpdate(dt); else flyCamera(dt, go); if (P.look) P.look(dt); landUpdate(dt); shadeUpdate(); if (foot.on) shade3.visible = false; else shadowUpdate(); menUpdate(dt); mdUpdate(dt); if (!foot.on) sndEngine(); roarUpdate(); if (G.phase === 'play' || G.phase === 'dead') hud(dt); if (G.phase === 'dead' && G.deadT > 2.4) endPart(false);
+  G.tailed = foesUpdate(dt); if (playing()) P.update(dt); if (G.phase === 'end') return; streaksUpdate(dt); firesUpdate(dt); smokeTrail(dt); if (foot.on) footUpdate(dt); else flyCamera(dt, go); if (fly.film) filmEyes(); if (P.look) P.look(dt); landUpdate(dt); shadeUpdate(); if (foot.on) shade3.visible = false; else shadowUpdate(); menUpdate(dt); mdUpdate(dt); if (!foot.on) sndEngine(); roarUpdate(); if (G.phase === 'play' || G.phase === 'dead') hud(dt); if (G.phase === 'dead' && G.deadT > 2.4) endPart(false);
 }
 let last = 0, ready = false;
-function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000, dt = clamp(real, 0.001, 0.05); last = now; if (G.phase === 'paused') { flyDraw(); return; } if (G.phase === 'menu') { G.menuT += dt; PARTS[1].idle(dt); renderer.autoClear = true; renderer.render(scene, camera); return; } if (G.phase === 'end') { mdUpdate(dt); flyDraw(); return; } quality.update(real); step(dt); if (G.phase !== 'menu') flyDraw(); }
+function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000, dt0 = clamp(real, 0.001, 0.05); last = now; if (G.phase === 'paused') { flyDraw(); return; } const opening = updateFilm(dt0), dt = filmTime(dt0); surfSound(); if (G.phase === 'menu') { G.menuT += dt; PARTS[1].idle(dt); renderer.autoClear = true; renderer.render(scene, camera); return; } if (opening) { flyDraw(); return; } if (film.mode === 'outro') { filmGame.live(dt); updateOutro(dt0); flyDraw(); return; } if (G.phase === 'end' && endStay) { fly.quiet = true; G.phase = 'film'; step(dt); G.phase = 'end'; flyDraw(); return; } if (G.phase === 'end') { mdUpdate(dt); flyDraw(); return; } quality.update(real); step(dt); if (G.phase !== 'menu') flyDraw(); }
 /* =====================================================================
    PART 1: SCRAMBLE, Haleiwa Field, 7 December 1941, about 8:15 in the morning.
    Stages: dash (run to your plane under fire) -> start (engine, wreck on the strip, take-off through smoke) -> hunt (a dive bomber over the cane fields)
@@ -1667,7 +1695,7 @@ function fieldPeople(run) { // who is on the airfield
 }
 const metoo = (lead = 0.75) => () => wA2.set(foot.p.x + clamp(foot.v.x, -6, 6) * lead, 0, foot.p.z + clamp(foot.v.z, -6, 6) * lead), wA2 = V(), spot = (x, z) => () => { const p = at(x, z); return wA2.set(p[0], 0, p[1]); }, passed = z => foot.p.z < HF.z + z;
 PARTS[1] = {
-  name: 'Scramble', key: 'ww2-pearl-air-p1', id: 'pearl-air-1', first: 'dash', settings: SC, hour: () => ({ dash: '8:15 AM', start: '8:17 AM', climb: '8:18 AM', after: '8:22 AM', hunt: '8:20 AM', fight: '8:24 AM', won: '8:28 AM' }[G.stage] || '8:15 AM'),
+  name: 'Scramble', key: 'ww2-pearl-air-p1', id: 'pearl_air-1', first: 'dash', settings: SC, hour: () => ({ dash: '8:15 AM', start: '8:17 AM', climb: '8:18 AM', after: '8:22 AM', hunt: '8:20 AM', fight: '8:24 AM', won: '8:28 AM' }[G.stage] || '8:15 AM'),
   won: 'You got off the ground, and you hit back. Now look south: smoke is rising over the harbor.',
   lost: { dash: 'When a Zero comes, run sideways, out of the line of dirt spouts.', start: 'Full power, and steer to the right of the wreck.', hunt: 'Get behind the dive bomber and a little below it, and aim at the yellow ring.', fight: 'When a Zero is behind you, bank hard and keep turning.' },
   history: 'This really happened, though not in quite this way. Second Lieutenants George Welch and Kenneth Taylor were still in evening clothes from a party when the attack began. They telephoned Haleiwa Field to get two P-40s ready, raced there by car, and took off without waiting for orders. They were two of only a few American pilots who got into the air that morning, and between them they shot down at least six planes. Haleiwa was so small and new that it was hardly attacked; the heavy damage was at Wheeler and Hickam. In this game the pilots are made up, and Haleiwa gets a much harder time than it did.',
@@ -1690,7 +1718,7 @@ PARTS[1] = {
   covered: () => sc.cover.some(([x, z]) => Math.hypot(foot.p.x - x, foot.p.z - z) < 2.3), // crouched among sandbags no bullet reaches you
   look(dt) { if (sc.crank > 0) { const k = sc.crank, u = fly.g3.userData; sc.turn = (sc.turn || 0) + dt * (k < 0.6 ? 3 + 9 * k : 33 * k); u.prop.rotation.z = sc.turn; u.blades.visible = k < 0.75; u.blur.visible = k >= 0.6; } else { fly.g3.userData.blur.visible = true; } },
   foeDown(z, mine) {
-    if (z === sc.val) { msg('First kill!', 2.6); talk('Ray', 'You got him! He\'s going in!', 2.8); goal(''); stage('after'); later(3.4, () => { if (playing()) { checkpoint('fight'); fightStart(); } }); }
+    if (z === sc.val) { if (mine) slowMoment(); msg('First kill!', 2.6); talk('Ray', 'You got him! He\'s going in!', 2.8); goal(''); stage('after'); later(3.4, () => { if (playing()) { checkpoint('fight'); fightStart(); } }); }
     else if (G.stage === 'fight') { if (mine) { msg(pick(['Got him!', 'Splash one!']), 1.8); talk('Ray', pick(['That\'s a kill!', 'Beautiful shooting!']), 2); } if (!foesUp().length) { goal(''); stage('won'); G.clock = false; G.safe = true; later(2.4, () => { talk('Ray', 'Oh, no. Look south. The harbor.', 3.4); glance(V(-250, 330, 0), 4.2, 1.1); }); later(7, () => { if (G.phase === 'play') winPart(); }); } }
   },
 };
@@ -1735,7 +1763,7 @@ const TORPS = [[['nevada', 62], ['west', 48], ['okla', 40]], [['cali', -72], ['o
 function rowBuild() { for (let i = 0; i < 8; i++) { const g = new THREE.Mesh(G3.torp, mats.plain); g.visible = false; scene.add(g); rw.torps.push({ g, on: false, p: V(), d: V(), v: V() }); } }
 const rowClear = () => { for (const b of rw.bomb || []) b.on = b.g.visible = false; for (const t of rw.torps) { t.on = t.g.visible = false; } rw.flak.length = 0; };
 PARTS[2] = {
-  name: 'Battleship Row', key: 'ww2-pearl-air-p2', id: 'pearl-air-2', first: 'flak', settings: RW, hour: () => ({ flak: '8:31 AM', torps: '8:33 AM', dives: '8:37 AM', won: '8:41 AM' }[G.stage] || '8:31 AM'),
+  name: 'Battleship Row', key: 'ww2-pearl-air-p2', id: 'pearl_air-2', first: 'flak', settings: RW, hour: () => ({ flak: '8:31 AM', torps: '8:33 AM', dives: '8:37 AM', won: '8:41 AM' }[G.stage] || '8:31 AM'),
   won: 'You kept them off. The ships you saved can fight another day.',
   lost: { flak: 'Keep turning, so the shells burst where you were. Or get right down low.', torps: 'Go for the torpedo plane closest to the ships first, before it drops.', dives: 'Climb early, and hit the dive bombers before they tip over.' },
   history: 'In real life the torpedo planes struck in the very first minutes, before any American fighter was in the air. The second wave, about an hour later, was dive bombers and high level bombers, and that is when a few American pilots fought back. The danger from your own side was real too: gunners on the ground fired at everything that flew, and that evening they shot down several of their own Navy fighters. All eight battleships were damaged and four sank, but six of the eight were repaired and went back to war.',
@@ -1793,7 +1821,7 @@ function diveFly(z, dt) {
    ===================================================================== */
 const AM = CONFIG.ammo, WF = FIELDS.wheeler, am = { guns: 6, crew: [], ace: null, t: 0 }, PASS = [[1006, -4981, 0, 190], [1531, -5200, 0, 230], [2056, -5506, 0, 390], [2275, -5725, 0, 560], [2450, -5987, 0, 690], [2669, -6119, 0, 560], [2844, -6400, 0, 330], [2756, -6900, 0, 300], [2756, -7344, 0, 190], [2640, -7900, 0, 140], [2560, -8600, 0, 90], [1700, -9600, 0, 120], [-600, -9700, 0, 150]]; // up the valley, over the pass, down to the sea: x, z, -, height
 PARTS[3] = {
-  name: 'Out of Ammo', key: 'ww2-pearl-air-p3', id: 'pearl-air-3', first: 'home', settings: AM, hour: () => ({ home: '8:44 AM', roll: '8:46 AM', load: '8:47 AM', climb: '8:49 AM', ace: '8:51 AM', chase: '8:54 AM', hurt: '8:57 AM', limp: '9:04 AM', won: '9:07 AM' }[G.stage] || '8:44 AM'),
+  name: 'Out of Ammo', key: 'ww2-pearl-air-p3', id: 'pearl_air-3', first: 'home', settings: AM, hour: () => ({ home: '8:44 AM', roll: '8:46 AM', load: '8:47 AM', climb: '8:49 AM', ace: '8:51 AM', chase: '8:54 AM', hurt: '8:57 AM', limp: '9:04 AM', won: '9:07 AM' }[G.stage] || '8:44 AM'),
   won: 'You are down, and she is still in one piece. Mostly. What a morning.',
   lost: { home: 'Turn hard to throw the Zero off, then slow down and line up with the strip.', roll: 'Pull your power all the way down to stop.', load: 'You can leave as soon as two guns are loaded.', ace: 'When he is behind you, bank hard and keep turning. He will slip past.', chase: 'Follow him, and pull up early before the ridge.', limp: 'Stay in line with the strip and come down gently.' },
   history: 'This is based on what Welch and Taylor did. When their guns were empty they landed at Wheeler Field, which had been bombed an hour before, and the crews there loaded their planes again. The second wave arrived while they were still on the ground, so they took off straight at it. Taylor was hit in the arm and kept fighting. Both men were given the Distinguished Service Cross. The ace and the chase over the pass are made up for the game.',
@@ -1807,7 +1835,7 @@ PARTS[3] = {
   landed(f) { if (G.stage === 'home') { stage('roll'); G.safe = true; for (const z of foesUp()) { z.off = 9; z.offY = 500; } goal(touch ? 'Slide POWER down and stop' : 'Hold S and stop'); talk('Ray', 'You\'re down! Hold her straight!', 2); } if (G.stage === 'limp') { stage('down'); goal('Stop the plane'); talk('Chief', 'He\'s down! He made it!', 2.6); fly.power = 0.3; } },
   update(dt) { const s = G.stage; if (s === 'home') homeRun(dt); if ((s === 'roll' || s === 'down') && fly.speed < 3 && fly.thr < 0.3 && !am.stop) { am.stop = true; if (s === 'roll') cut('', () => { G.score += AM.scoring.land / 2; checkpoint('load'); PARTS[3].place('load'); }, 0.4); else homeSafe(); } if (s === 'load') loadRun(dt); if (s === 'ace') aceRun(dt); if (s === 'chase') chaseRun(dt); if (s === 'limp' || s === 'down') limpRun(dt); if (s === 'hurt') cough(dt); },
   foeDown(z, mine) {
-    if (z !== am.ace) return; msg('You got the ace!', 3); goal(''); G.mark = null; stage('hurt'); G.safe = true; talk('Ray', 'You got him! You got him!', 2.4); later(2.6, () => { if (!playing()) return; G.safe = false; G.hp = Math.min(G.hp, 36); fly.shake = 1; oil = 1; sndPlay('tank_boom', 0.8, 1.6); $('hurt').style.opacity = 0.5; G.safe = true; talk('You', 'Something\'s wrong. Oil, all over the glass!', 3); }); later(6.4, () => { if (playing()) cut('The long way home', () => { checkpoint('limp'); PARTS[3].place('limp'); }, 0.6); });
+    if (z !== am.ace) return; slowMoment(); msg('You got the ace!', 3); goal(''); G.mark = null; stage('hurt'); G.safe = true; talk('Ray', 'You got him! You got him!', 2.4); later(2.6, () => { if (!playing()) return; G.safe = false; G.hp = Math.min(G.hp, 36); fly.shake = 1; oil = 1; sndPlay('tank_boom', 0.8, 1.6); $('hurt').style.opacity = 0.5; G.safe = true; talk('You', 'Something\'s wrong. Oil, all over the glass!', 3); }); later(6.4, () => { if (playing()) cut('The long way home', () => { checkpoint('limp'); PARTS[3].place('limp'); }, 0.6); });
   },
   look() { },
 };
@@ -1841,6 +1869,164 @@ function limpStart() { flyPlace(HF.x + 130, 235, HF.z - 2750, Math.PI, 74); fly.
 function cough(dt) { am.cough -= dt; if (am.cough < -rand(1.2, 2.6)) { am.cough = rand(0.2, 0.5); fly.shake = Math.max(fly.shake, 0.5); sndPlay('tank_boom', 0.35, 2, 1600); for (let i = 0; i < 6; i++) mdPuff(rA.copy(fly.p).addScaledVector(fly.fwd, 3).addScaledVector(fly.up, 0.3).addScaledVector(fly.right, rand(-0.8, 0.8)), { life: rand(0.5, 1.1), s0: 0.3, s1: 2.2, c: [0.07, 0.065, 0.06], a: 0.7, v: [fly.vel.x * 0.6, rand(0, 3), fly.vel.z * 0.6] }); } fly.power = am.cough > 0 ? 0.25 : 0.7; }
 function limpRun(dt) { cough(dt); if (fly.thr > AM.limp) fly.thr = AM.limp; if (!fly.ground) fly.p.y -= AM.sink * dt * (fly.agl > 12 ? 1 : 0.3); if (G.mark && fly.p.z > HF.z - 560) G.mark = null; if (!fly.ground && fly.p.z > HF.z + 700) once('missed', () => talk('Ray', 'You missed it. Come round again, slowly.', 3)); }
 function homeSafe() { stage('won'); G.clock = false; goal(''); G.score += AM.scoring.land; fly.power = 0.1; fly.thr = 0; G.still = true; const f = [[7, 4], [-7, 5], [9, 9], [-5, 11]]; f.forEach(([a, b], i) => { const x = fly.p.x + fly.right.x * a * 4 + fly.fwd.x * (b + 14), z = fly.p.z + fly.right.z * a * 4 + fly.fwd.z * (b + 14), X = fly.p.x + fly.right.x * a + fly.fwd.x * b, Z = fly.p.z + fly.right.z * a + fly.fwd.z * b; man(i === 1 ? 'khaki' : 'blue', i === 1 ? 1 : i % 2, x, z, 0, 'hang', { walk: [[X, Z]], after: 'wave', look: Math.atan2(fly.p.x - X, fly.p.z - Z), wait: i * 0.3 }); }); later(1.4, () => talk('Chief', 'Sir, what did you do to my airplane?', 3)); later(4.6, () => talk('You', 'She got me home, Sergeant.', 2.6)); later(7, () => { if (G.phase === 'play') winPart(); }); }
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, lastSlow: -1e9, fov: 70, end: null, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+/* ---------- Film moments over Oahu: the opening shots of each part and the view when you win (oahu_film.js). The film itself is film_core.js, shared with the other battles ---------- */
+const hush = (f, v, secs, type = 'bandpass') => { const ac = snd.ac; if (!ac || !snd.on || !snd.noise) return; const b = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime; b.buffer = snd.noise; b.loop = true; q.type = type; q.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0008, t + secs); b.connect(q); q.connect(g); g.connect(snd.out); b.start(t, Math.random()); b.stop(t + secs + 0.02); };
+const glideIn = { pending: false }, noise = (secs, type, f, v, wait = 0) => { if (wait) setTimeout(() => hush(f, v, secs, type), wait * 1000); else hush(f, v, secs, type); };
+const filmMe = { g: null, last: null, cut: false }; let endStay = false; // endStay: after the film the camera stays where it ended, behind the results
+function handsOff(on) { // while the camera is away from your eyes, your plane is seen from outside, like the others
+  if (on && !filmMe.g) { filmMe.g = planeBuild(false); scene.add(filmMe.g); } if (filmMe.g) filmMe.g.visible = on; fly.film = on; if (!on) filmMe.last = null;
+}
+function filmEyes() { // the camera of the film, every frame, before the land, the people and the sea are drawn for it
+  const m = filmMe.g; if (m) { m.visible = !foot.on && !fly.dead; m.position.copy(fly.p); m.quaternion.copy(fly.q); m.set(fly.clock * (fly.ground && fly.thr < 0.1 ? 14 : 33), fly.gear); } if (filmMe.last) filmMe.last();
+}
+const cutTo = (move, start) => { const go = k => { filmMe.last = () => go(k); move(k); const p = camera.position; p.y = Math.max(p.y, topAt(p.x, p.z) + 0.8); if (camera.fov !== 52) { camera.fov = 52; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); if (filmMe.cut) { filmMe.cut = false; mdC.t = 0; landUpdate(0); shadeUpdate(); menUpdate(0); mdUpdate(0.0001); mdU.mist.value = 0; } }; return { move: go, start: () => { filmMe.cut = true; if (start) start(); } }; };
+const filmGame = {
+  hold() {}, touch: () => useTouch(true), me() {},
+  release() { handsOff(false); foesNone(); streaks.list.length = 0; G.fresh = true; G.deaths = 0; G.bank = null; startPart(film.part); }, // the part begins afresh, exactly as it would without the film
+  live(dt) { step(dt); if (film.mode === 'intro' && G.part === 2) { harborFire(dt); torpsRun(dt); } }, // the war goes on behind the film
+};
+/* Actors and places. actor() puts an enemy plane under the film's control: it flies straight on from there */
+const fA1 = V(), fA2 = V(), headTo = (x, z) => Math.atan2(-x, -z), actor = (kind, x, y, z, head, climb = 0, bank = 0) => { const q = foeSend(kind, x, y, z, head, 'film'); q.f.set(-Math.sin(head) * Math.cos(climb), Math.sin(climb), -Math.cos(head) * Math.cos(climb)); q.bank = bank; foeMove(q, 0); return q; };
+const byMe = (r, u, b) => { const h = headTo(fly.fwd.x, fly.fwd.z), c = Math.cos(h), s = Math.sin(h); return V(fly.p.x + c * r + s * b, fly.p.y + u, fly.p.z - s * r + c * b); }; // beside your plane: right, up, behind
+const meShot = (a, b, at, at2 = at) => k => filmLook(byMe(...a).lerp(byMe(...b), k), byMe(...at).lerp(byMe(...at2), k));
+const riseToward = (x, z, y = 40) => { const d = V(fly.p.x - x, 0, fly.p.z - z), l = d.length(); if (l < 300) d.copy(fly.fwd).setY(0).multiplyScalar(-1); d.normalize(); const side = V(d.z, 0, -d.x); return k => { const p = fA1.copy(fly.p).addScaledVector(d, 13 + 27 * k).addScaledVector(side, 5 - 9 * k); p.y += 4 + 20 * k; filmLook(p, fA2.copy(fly.p).addScaledVector(d, -60 - 260 * k).setY(Math.max(y, fly.p.y - 5 - 70 * k))); }; }; // the camera climbs behind you while you both look at a place
+const FILM_PARTS = {
+  1: { title: 'Smoke over Pearl Harbor', shots: () => { let Z = []; return [
+      cutTo(k => { const z = Z[0]; filmLook(fA1.copy(z.p).add(fA2.set(15 - 3 * k, 2.4, -30 + 5 * k)), fA2.copy(z.p).add(V(-3, -0.6, 6))); }, () => { Z = [[0, 0, 0], [-15, 3, 17], [17, 5, 21]].map(([a, u, b]) => actor('zero', -1300 + a, 620 + u, -6600 + b, 0.25)); }),
+      cutTo(k => { const [x, z] = PLANE; filmLook(V(x + 6.4 - 1.4 * k, HF.h + 1.15, z + 8.4 - 0.8 * k), V(x - 1.2, HF.h + 2.1, z - 2)); }, () => { Z.forEach(z => { z.g.visible = false; }); }),
+      cutTo(k => { const [x, z] = at(62, -344); filmLook(V(x + 13 - k, HF.h + 1.7, z - 21 + 2 * k), V(x - 5, HF.h + 5.5 - 2.5 * k, z + 30)); }, () => { timers.length = 0; const z = strafeSend(0, spot(62, -344), { far: 455, hit: () => { parkedBurn(62, -344); noise(1.6, 'lowpass', 140, 0.7); } }); z.path.s = -455; })]; },
+    orders: ['7 DECEMBER 1941, 8:15 AM', 'HALEIWA FIELD, OAHU, HAWAII', '', 'PEARL HARBOR IS UNDER ATTACK.', 'GET TO YOUR PLANE.', 'GET OFF THE GROUND AND FIGHT.'],
+    end: () => cutTo(riseToward(-250, 0)).move },
+  2: { title: 'The harbor is still standing', shots: () => { let K = null; return [
+      cutTo(k => filmLook(V(-705 + 22 * k, 11, 92 - 5 * k), V(-250, 27, -20))),
+      cutTo(k => { filmLook(fA1.copy(K.p).add(fA2.set(15, 3.2 - k, -30 + 13 * k)), fA2.copy(K.p).add(V(-4, -1 + k, -4))); if (k > 0.42 && !K.done) { K.done = true; K.load.visible = false; const t = rw.torps[0]; Object.assign(t, { on: true, t: 0, wet: false, aim: SHIPS.west }); t.p.copy(K.p); t.p.y -= 1; t.v.copy(K.v); t.d.set(0, 0, -1); t.g.visible = true; } }, () => { K = actor('kate', -256, 13, 380, 0); }),
+      cutTo(k => { meShot([14, 2.2, -19], [12, 2.6, -17], [-3, -0.4, 5])(k); if (Math.random() < 0.16) flakPop(byMe(rand(-70, 20), rand(-18, 30), rand(-10, 90)), rand(0.8, 1.3)); }, () => { rowClear(); K.g.visible = false; for (const [r, u, b] of [[-26, 6, 40], [-50, -8, 62], [8, 16, 74]]) flakPop(byMe(r, u, b), 1.2); })]; },
+    orders: ['7 DECEMBER 1941, 8:31 AM', 'OVER PEARL HARBOR', '', 'TORPEDO PLANES AND DIVE BOMBERS', 'ARE AFTER THE BATTLESHIPS.', 'STOP THEM. SAVE THE SHIPS.'],
+    end: () => { flyPlace(-960, 62, 190, -Math.PI / 2, 92); fly.thr = 0.55; return cutTo(meShot([9, 3, 17], [25, 17, 44], [-22, -3, -40], [-34, -10, -30])).move; } }, // past the ships you saved
+  3: { title: 'Home', shots: () => { let z = null; return [
+      cutTo(k => { meShot([8, 2.2, -17], [7, 2.4, -15], [0.4, 0.6, 14])(k); z.p.copy(byMe(-4 - 2 * k, 5 + k, 52 - 6 * k)); z.f.copy(fly.fwd); foeMove(z, 0); if (Math.random() < 0.55) { z.gs = -(z.gs || 1); const a = fA1.set(z.gs * 2.3, -0.2, -2.6).applyQuaternion(z.g.quaternion).add(z.p), b = byMe(rand(-7, 5), rand(-1, 6), 0).sub(a); streak(a, b.multiplyScalar(420 / b.length()).add(fly.vel), 0.4); sndPlay('gun_rifle', 0.2, 0.74, 2400); } }, () => { foesNone(); z = actor('zero', fly.p.x, fly.p.y, fly.p.z, 0); }),
+      cutTo(k => filmLook(V(WF.x + 92 + 5 * k, WF.h + 2.4, WF.z - 336), V(WF.x + 190, WF.h + 9, WF.z - 215)), () => { z.g.visible = false; for (const [x, y, s] of [[147, -262, 0.7], [135, -210, 0.8]]) fires.push({ x: WF.x + x, y: WF.h + 1, z: WF.z + y, k: s, t: 0 }); for (const [x, y] of [[112, -318], [124, -300]]) man('blue', x % 2, WF.x + x, WF.z + y, 0, 'hang', { speed: 6.4, walk: [[WF.x + x - 24, WF.z + y - 46]] }); }),
+      cutTo(k => { filmLook(fA1.copy(z.p).addScaledVector(z.f, 15 - 3 * k).add(fA2.set(7 - k, 2.6, 2)), fA2.copy(z.p).add(V(-1, -0.2, 0))); }, () => { z = actor('zero', 1500, 560, -5000, -1.0, 0.03, 0.22); })]; },
+    orders: ['7 DECEMBER 1941, 8:44 AM', 'NEAR WHEELER FIELD, OAHU', '', 'YOUR GUNS ARE EMPTY.', 'LAND, LOAD, AND GO BACK UP.', 'BRING YOUR PLANE HOME.'],
+    end: () => { const r = fly.right.clone(), f = fly.fwd.clone(), p = fly.p.clone(); return cutTo(k => filmLook(fA1.copy(p).addScaledVector(f, 21 + 26 * k).addScaledVector(r, -9 - 12 * k).add(V(0, 1.8 + 19 * k, 0)), fA2.copy(p).addScaledVector(f, 3 - 30 * k).add(V(0, 1 + 2 * k, 0)))).move; } },
+};
+const startWithFilm = n => { endStay = false; playIntro(n, () => freshPart(n)); };
+function winPart() { // you did it: the camera leaves your eyes, then the results
+  const wide = filmOn && !calmMotion(); $('endTitle').textContent = FILM_PARTS[G.part].title; timers.length = 0; if (wide) { G.phase = 'film'; calm(); G.look = null; }
+  playOutro(true, () => { endPart(true); endStay = wide; if (wide) { handsOff(true); film.end(1); } }, G.part);
+}
+const radioClick = () => { hush(1900, 0.1 * CONFIG.radio, 0.09); setTimeout(() => hush(1500, 0.045 * CONFIG.radio, 0.3), 70); }; // the click before your friend speaks
+let surf = null; function surfSound() { // the sea, when you are low over it; and everything is quieter behind the menu and the results
+  const ac = snd.ac; if (!ac || !snd.noise) return; const t = ac.currentTime, C = camera.position; if (!surf) { const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = surf = ac.createGain(); s.buffer = snd.noise; s.loop = true; s.playbackRate.value = 0.6; q.type = 'lowpass'; q.frequency.value = 700; g.gain.value = 0; s.connect(q); q.connect(g); g.connect(snd.out); s.start(); }
+  snd.out.gain.setTargetAtTime(CONFIG.sound * (G.phase === 'menu' ? 0.45 : G.phase === 'end' ? 0.6 : 1), t, 0.3); const c = performance.now() / 1000, low = landH(C.x, C.z) > 0.2 ? 0 : clamp(1 - (C.y - 6) / 90, 0, 1); surf.gain.setTargetAtTime(snd.on ? low * low * (0.55 + 0.45 * Math.sin(c * 0.8 + Math.sin(c * 0.23) * 2)) * CONFIG.surf : 0, t, 0.3);
+}
+
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  campFresh(); start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; G.phase = film.back; filmGame.release(); if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = film.fov; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  const ac = snd.ac, master = snd.out; if (ac && snd.on) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (G.phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; filmGame.live(dt);
+}
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = G.phase; G.phase = 'film'; film.fov = camera.fov; filmGame.hold(); handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = FILM_PARTS[film.part].night ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done, part) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0, end: FILM_PARTS[part] && FILM_PARTS[part].end ? FILM_PARTS[part].end() : null });
+  handsOff(true); film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  if (!film.end) filmGame.me(f); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  if (film.end) { film.end(1 - Math.pow(1 - u, 1.7)); if (u >= 1) endOutro(); return; } // (a part that ends indoors is seen from outside)
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; if (!glideIn.pending) handsOff(false); $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') filmGame.touch(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
 setTimeout(() => {
   const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
   landLoad().then(() => midLoad(['oahu.glb'])).then(() => { mdBuild(scene); flyBuild(); landBuild(); streaksBuild(); shadeBuild(); footBuild(); scrambleBuild(); rowBuild(); toMenu(); $('startBtn').textContent = 'Part 1: Scramble'; for (const b of ['startBtn', 'part2Btn', 'part3Btn']) $(b).disabled = false; ready = true; last = performance.now(); }).catch(no);

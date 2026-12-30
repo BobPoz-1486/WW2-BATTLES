@@ -32,6 +32,7 @@ body:not(.play) :is(#panel,#nose,#aim,#lead,#from,.foe){display:none!important}
 @media (max-width:760px),(max-height:480px){#fire{width:92px;height:92px;bottom:calc(44px + env(safe-area-inset-bottom))}#eye{width:60px;height:60px;bottom:calc(146px + env(safe-area-inset-bottom))}#thr{right:calc(130px + env(safe-area-inset-right));bottom:calc(44px + env(safe-area-inset-bottom));height:min(150px,36vh)}#stick{width:112px;height:112px}#panel{gap:10px;padding:4px 10px}#panel b{font-size:16px;min-width:38px}#panel .bar{width:56px}}
 @media (max-height:480px){body.touch #crew{left:calc(160px + env(safe-area-inset-left));right:calc(190px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;font-size:15px;line-height:1.25;bottom:calc(64px + env(safe-area-inset-bottom))}#msg{top:17%;font-size:20px}.tag{font-size:14px;padding:4px 9px}.tag b{font-size:18px}#obj{top:calc(64px + env(safe-area-inset-top));font-size:13px;max-width:40vw}}
 @media (orientation:portrait) and (max-width:760px){.touch #panel{bottom:calc(222px + env(safe-area-inset-bottom))}body.touch #crew{bottom:calc(284px + env(safe-area-inset-bottom));max-width:66vw}#thr{right:calc(24px + env(safe-area-inset-right));bottom:calc(224px + env(safe-area-inset-bottom))}#eye{right:calc(92px + env(safe-area-inset-right))}#panel .bar{width:44px}}
+/*FILM*/
 </style>
 </head>
 <body>
@@ -44,6 +45,7 @@ body:not(.play) :is(#panel,#nose,#aim,#lead,#from,.foe){display:none!important}
 </div>
 <div id="panel"><span class="fly"><b id="mph">0</b><small>mph</small></span><span class="fly"><b id="feet">0</b><small>feet up</small></span><span class="fly"><b id="kills">0</b><small>Shot down</small></span><span><small id="hullS">Plane</small><div class="bar" id="hull"><i></i></div></span></div>
 <div id="stick" class="pad"><i></i></div><div id="thr" class="pad fly"><span>POWER</span><i></i></div><button id="eye" class="pad fly">ZOOM</button><button id="fire" class="pad fly">FIRE</button>
+<!--FILM-->
 <div id="fade"></div><div id="title"></div>
 
 <div id="menu" class="screen">
@@ -62,7 +64,7 @@ body:not(.play) :is(#panel,#nose,#aim,#lead,#from,.foe){display:none!important}
       <b>Guns</b><span>Hold Space or the left mouse button · Q: zoom. Touch: hold FIRE, tap ZOOM</span>
       <b>Other</b><span>P or Esc: pause</span>
     </div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
 </div>
@@ -108,6 +110,7 @@ body:not(.play) :is(#panel,#nose,#aim,#lead,#from,.foe){display:none!important}
 //SCRAMBLE
 //ROW
 //AMMO
+//FILM
 setTimeout(() => {
   const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
   landLoad().then(() => midLoad(['oahu.glb'])).then(() => { mdBuild(scene); flyBuild(); landBuild(); streaksBuild(); shadeBuild(); footBuild(); scrambleBuild(); rowBuild(); toMenu(); $('startBtn').textContent = 'Part 1: Scramble'; for (const b of ['startBtn', 'part2Btn', 'part3Btn']) $(b).disabled = false; ready = true; last = performance.now(); }).catch(no);
