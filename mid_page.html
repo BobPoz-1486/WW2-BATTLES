@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: Midway</title>
+<meta name="description" content="A first-person World War II game about the Battle of Midway, 4 June 1942: the search, the dive and the last carrier, in a US Navy dive bomber.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--olive:#1f2d3a;--olive2:#2d3f50;--line:#56708a;--paper:#eee8d5;--red:#c8102e;--ink:#f3efe3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:16px/1.5 "Special Elite",ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#overlay{pointer-events:none} /* the 2D layer on top must let clicks and touches through to the game */
+#hud{position:fixed;inset:0;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.tag{font-family:Oswald,sans-serif;font-weight:500;font-size:17px;background:rgba(10,24,38,.66);padding:6px 12px;border-radius:6px;text-shadow:0 1px 2px #000;line-height:1.25}
+.tag b{font-weight:700;font-size:22px}
+.right{display:flex;gap:8px;align-items:flex-start}
+#pauseBtn,#skipBtn{pointer-events:auto;font:700 16px Oswald,sans-serif;color:var(--ink);background:rgba(10,24,38,.66);border:1px solid var(--line);border-radius:6px;min-width:44px;min-height:44px;cursor:pointer;padding:0 12px}
+#msg{position:absolute;left:0;right:0;top:18%;text-align:center;font:700 clamp(20px,3.4vw,30px) Oswald,sans-serif;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .4s;padding:0 16px}
+#crew{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));width:max-content;max-width:min(560px,82vw);text-align:center;font:500 18px Oswald,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 8px #000;opacity:0;transition:opacity .3s}
+#crew b{color:#9fd3ff;font-weight:500}
+#prompt{position:absolute;left:0;right:0;top:58%;text-align:center;font:700 clamp(26px,5vw,44px) Oswald,sans-serif;color:#ffe27a;text-shadow:0 2px 8px #000;display:none}
+#prompt small{display:block;font:500 16px Oswald,sans-serif;color:#f3efe3}
+#cutBar{width:min(260px,60vw);height:12px;margin:8px auto 0;border-radius:6px;background:rgba(10,24,38,.8);border:1px solid #0008;overflow:hidden;display:none}
+#cutBar i{display:block;height:100%;width:0;background:#e8b04a}
+#status{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(10,24,38,.66);border-radius:6px;padding:8px 12px;font:500 14px Oswald,sans-serif;display:none;min-width:150px}
+#status b{font:700 20px Oswald,sans-serif}
+#status .bar{height:8px;background:#20261a;border-radius:4px;overflow:hidden;margin-top:4px}
+#status .bar i{display:block;height:100%;width:100%;background:#9fc46a;transition:width .3s}
+#hint{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;font:500 14px Oswald,sans-serif;color:#d9d3bd;text-shadow:0 1px 3px #000;opacity:.9}
+body.sunlit #vignette{opacity:.22}body.sunlit #game+div{opacity:.5}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(4,4,8,.7))}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(200,16,46,.7));opacity:0}
+#blast{position:fixed;inset:0;pointer-events:none;background:#ffe2b0;opacity:0;mix-blend-mode:screen}
+#water{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(30,60,70,.12),rgba(8,24,30,.7));opacity:0;transition:opacity .4s}
+#fade{position:fixed;inset:0;pointer-events:none;background:#000;opacity:0;transition:opacity 1.2s}
+#obj{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(76px + env(safe-area-inset-top));max-width:min(380px,70vw);background:rgba(10,24,38,.66);border-left:3px solid #ffe27a;border-radius:4px;padding:6px 10px;font:500 15px/1.3 Oswald,sans-serif;display:none}
+.screen{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,8,12,.55);padding:16px;z-index:5}
+.card{background:var(--olive);border:2px solid var(--line);border-radius:10px;max-width:660px;width:100%;max-height:92vh;overflow:auto;padding:clamp(18px,4vw,32px);box-shadow:0 20px 60px #000a;touch-action:pan-y}
+.card h1{font:700 clamp(32px,6vw,50px)/1.05 Oswald,sans-serif;margin:0 0 6px}
+.card h2{font:700 clamp(24px,4vw,34px)/1.1 Oswald,sans-serif;margin:0 0 8px}
+.date{font:500 16px Oswald,sans-serif;color:#d9cf9f;margin:0 0 14px}
+.card p{margin:0 0 12px;max-width:66ch}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px;background:#15212c;border-radius:8px;padding:12px 14px;margin:6px 0 16px}
+.keys b{font:500 15px Oswald,sans-serif;color:#ffe27a}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.btn{font:700 18px Oswald,sans-serif;background:var(--red);color:#fff;border:0;border-radius:6px;padding:10px 22px;min-height:48px;cursor:pointer}
+.btn.alt{background:transparent;border:2px solid var(--paper);color:var(--paper)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,#pauseBtn:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:6px 0 14px}
+.stats div{background:#15212c;border-radius:8px;padding:8px 12px}
+.stats b{display:block;font:700 26px/1.1 Oswald,sans-serif;color:#ffe27a}
+.stats span{font-size:13px}
+.history{border-left:3px solid var(--red);padding-left:12px;font-size:15px}
+.small{font-size:13px;color:#cfc8ae}
+.hide{display:none!important}
+.diff{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
+.diff button{font:500 16px Oswald,sans-serif;min-height:44px;padding:6px 18px;border-radius:6px;border:2px solid var(--paper);background:transparent;color:var(--paper);cursor:pointer}
+.diff button[aria-pressed=true]{background:var(--paper);color:#1d2215}
+.diff button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.diff span{font:500 15px Oswald,sans-serif}
+#campLine{font-weight:700}
+
+/* ---------- The plane's own controls and numbers ---------- */
+#grey{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 18%,rgba(12,14,18,.96) 75%)}
+#nose,#mark,#aim{position:fixed;left:0;top:0;pointer-events:none}
+#nose{width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fffc;border-radius:50%;box-shadow:0 0 3px #000a}
+#aim{color:#ffd34d;font-size:14px;text-align:center;width:120px;margin:-10px 0 0 -60px;text-shadow:0 1px 3px #000}
+#aim i{display:block;width:16px;height:16px;margin:0 auto 3px;border:2px solid #ffd34d;transform:rotate(45deg)}#aim.edge i{border-radius:50%;background:#ffd34d}
+.pad{position:fixed;display:none;border-radius:50%;border:2px solid #fff6;background:rgba(10,24,38,.5);color:inherit;font:700 15px system-ui,sans-serif;align-items:center;justify-content:center}
+
+#bomb{right:calc(22px + env(safe-area-inset-right));bottom:calc(52px + env(safe-area-inset-bottom));width:92px;height:92px;background:rgba(160,50,30,.7)}#bomb.off{opacity:.35}
+#dive{right:calc(30px + env(safe-area-inset-right));bottom:calc(156px + env(safe-area-inset-bottom));width:80px;height:80px;background:rgba(190,140,30,.6)}#dive.on{background:#e0a53a;color:#201400}
+#eye{right:calc(126px + env(safe-area-inset-right));bottom:calc(120px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:13px}#eye.on{background:#2f6d95}
+#stick{left:calc(30px + env(safe-area-inset-left));bottom:calc(40px + env(safe-area-inset-bottom));width:132px;height:132px;pointer-events:none}#stick i{width:54px;height:54px;border-radius:50%;background:#fff6}
+#thr{border-radius:12px;right:calc(210px + env(safe-area-inset-right));bottom:calc(48px + env(safe-area-inset-bottom));width:50px;height:min(200px,38vh)}#thr i{position:absolute;left:4px;right:4px;height:30px;border-radius:7px;background:#e8b04a}#thr span{position:absolute;top:-20px;font-size:12px}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));display:flex;gap:16px;padding:6px 14px;pointer-events:none;white-space:nowrap;text-align:center;background:rgba(10,24,38,.62);border-radius:8px;font-family:Oswald,sans-serif}
+#panel b{display:block;font-size:19px;line-height:1.1;min-width:46px}#panel small{font-weight:500;font-size:13px;opacity:.9}#panel .bar{width:80px;height:9px;border-radius:5px;background:#0008;overflow:hidden;margin-top:5px}#panel .bar i{display:block;height:100%;width:100%;background:#9fc46a}#fuelBar i{background:#e8b04a!important}#heatBar i{background:#ff7a3c!important}
+#lead{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid #ffd34d;border-radius:50%;pointer-events:none;box-shadow:0 0 4px #000a,inset 0 0 4px #000a;display:none}#lead.good{border-color:#7dff8a}
+.foe{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;display:none}.foe i{position:absolute;left:-7px;top:-9px;border:7px solid transparent;border-top:11px solid #ff5a3c;border-bottom:0;filter:drop-shadow(0 1px 1px #000)}.foe.edge i{border:11px solid transparent;border-bottom:18px solid #ff5a3c;border-top:0;left:-11px;top:-9px}
+#fire{right:calc(26px + env(safe-area-inset-right));bottom:calc(58px + env(safe-area-inset-bottom));width:108px;height:108px;background:rgba(160,50,30,.75);font-size:18px}
+body.touch.play #stick,body.touch.play:not(.rear) #thr,body.touch.play.rear #fire{display:flex}
+body:not(.play) #panel,body:not(.play) #nose,body:not(.play) #aim,body:not(.play) #lead,body:not(.play) #from{display:none!important}
+body.rear .fly,body:not(.rear) .gun{display:none!important}
+#hint{bottom:auto;top:calc(136px + env(safe-area-inset-top))}#crew{pointer-events:none;bottom:calc(78px + env(safe-area-inset-bottom));z-index:2;background:rgba(6,14,22,.4);border-radius:6px;padding:3px 10px}#crew b{color:#f0c26a}#crew:empty{display:none}#hud{z-index:1}#msg{top:15%}
+#from{position:fixed;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .3s;pointer-events:none}#from::before{content:"";position:absolute;left:-22px;top:-24vmin;border:22px solid transparent;border-top-width:0;border-bottom:16px solid #dc1e1e}
+#glasses{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at calc(100% - 19vmin) 50%,transparent 36vmin,#000 37.5vmin),radial-gradient(circle at 19vmin 50%,transparent 36vmin,#000 37.5vmin);background-size:50% 100%;background-repeat:no-repeat;background-position:left,right}#glasses.on{opacity:1}
+body.glass #nose,body.glass #aim{display:none!important}
+#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 clamp(24px,5vw,44px) Oswald,sans-serif;opacity:0;transition:opacity .5s;pointer-events:none;z-index:3;text-align:center}
+@media (max-height:480px){body.touch #crew{left:calc(160px + env(safe-area-inset-left));right:calc(250px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;font-size:15px;line-height:1.25;bottom:calc(64px + env(safe-area-inset-bottom))}#msg{top:17%;font-size:20px}#panel b{font-size:16px}#panel .bar{width:56px}#fire{width:92px;height:92px}.tag{font-size:14px;padding:4px 9px}.tag b{font-size:18px}#obj{top:calc(64px + env(safe-area-inset-top));font-size:13px;max-width:40vw}#thr{right:calc(30px + env(safe-area-inset-right))!important;bottom:calc(56px + env(safe-area-inset-bottom))!important}}
+#thr{right:calc(40px + env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom))}
+@media (orientation:portrait) and (max-width:760px){.touch #panel{bottom:calc(210px + env(safe-area-inset-bottom))}body.touch #crew{bottom:calc(272px + env(safe-area-inset-bottom));max-width:92vw}#thr{right:calc(26px + env(safe-area-inset-right))!important;bottom:calc(30px + env(safe-area-inset-bottom))!important;height:150px!important}#panel{gap:9px}#panel .bar{width:50px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="vignette"></div><div id="hurt"></div><div id="grey"></div>
+<div id="glasses"></div><div id="nose" class="fly"></div><div id="aim"><i></i><span></span></div><div id="lead" class="gun"></div><div id="from"></div>
+<div id="hud" class="hide">
+  <div class="top"><div class="tag"><span id="phaseName"></span><br><b id="clock"></b></div><div class="right"><button id="pauseBtn" aria-label="Pause">II</button></div></div>
+  <div id="msg"></div><div id="crew"></div><div id="hint"></div><div id="obj"></div>
+</div>
+<div id="panel"><span class="fly"><b id="mph">0</b><small>mph</small></span><span class="fly"><b id="feet">0</b><small>feet</small></span><span class="fly"><small>Fuel</small><div class="bar" id="fuelBar"><i></i></div></span><span class="gun"><b id="kills">0</b><small>Zeros down</small></span><span class="gun"><small id="heatS">Guns ready</small><div class="bar" id="heatBar"><i></i></div></span><span><small>Plane</small><div class="bar" id="hull"><i></i></div></span></div>
+<div id="stick" class="pad"><i></i></div><div id="thr" class="pad"><span>POWER</span><i></i></div><button id="fire" class="pad">FIRE</button>
+<div id="fade"></div><div id="title"></div>
+
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>Midway</h1>
+    <p class="date">4 June 1942 · The Pacific Ocean</p>
+    <p>Six months after Pearl Harbor, four Japanese aircraft carriers are heading for the tiny island of Midway. The US Navy knows they are coming. You fly a <b>Dauntless dive bomber</b> from USS <i>Enterprise</i>, with Walt Kowalski facing backwards behind you, on the machine guns.</p>
+    <p><b>Part 1: The Search.</b> Take off from a crowded deck and join your squadron. The enemy isn't where they should be, and your <b>fuel is running low</b>. Fly between the clouds, follow what Walt sees on the water, and find the fleet. When Zeros attack, you jump to the <b>rear guns</b>.</p>
+    <p class="small">Part 2: The Dive and Part 3: The Last Carrier are still being built.</p>
+    <p><b>Medals:</b> finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
+    <div class="keys">
+      <b>Flying</b><span>Mouse or arrow keys fly · W and S: power · hold the right mouse button to look round. Touch: left thumb flies, slide POWER, drag on the right to look round</span>
+      <b>Rear guns</b><span>Mouse aims · click or Space fires · short bursts keep the guns cool. Touch: drag on the right (or the left thumb) aims, hold FIRE</span>
+      <b>Other</b><span>P or Esc: pause</span>
+    </div>
+    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
+    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><a class="btn alt" href="midway_look.html" style="text-decoration:none">Flying tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <p class="small" id="bestLine" style="margin-top:12px"></p>
+  </div>
+</div>
+<div id="pause" class="screen hide">
+  <div class="card">
+    <h2>Paused</h2>
+    <div class="btns">
+      <button class="btn" id="resumeBtn">Resume</button>
+      <button class="btn alt" id="restartBtn">Restart</button>
+      <button class="btn alt" id="menuBtn">Mission menu</button>
+      <button class="btn alt" id="qualityBtn2">Picture: Auto</button>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="screen hide">
+  <div class="card">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="stats" id="endStats"></div>
+    <p class="small" id="campLine"></p>
+    <p class="history" id="endHistory"></p>
+    <p class="small" id="endNext"></p>
+    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn hide" id="nextBtn">Next part</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+//KIT
+</script>
+<script>
+{
+//SETTINGS
+//CAMP
+//TOOLS
+//SKY
+//PLANE
+//SHIPS
+//GAME
+//SEARCH
+setTimeout(() => {
+  const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
+  try { mdBuild(scene); } catch (e) { no(e); return; }
+  midLoad(['midway.glb', 'midfleet.glb']).then(() => { flyBuild(); fleetBuild(); gameBuild(); searchBuild(); toMenu(); $('startBtn').textContent = 'Part 1: The Search'; $('startBtn').disabled = false; ready = true; last = performance.now(); }).catch(no);
+}, 60);
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

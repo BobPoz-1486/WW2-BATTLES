@@ -21,7 +21,7 @@ function shipMake(kind, name, x, z, turn, o = {}) {
   const D = SHIPS[kind], g = new THREE.Group(), s = { kind, D, name, g, pos: V(x, 0, z), turn, vel: V(), speed: o.speed ?? FL.speed, y: D.y, foe: kind[0] === 'j', cv: !!D.cv, hits: 0, fires: [], smokeT: 0, bob: Math.random() * 9, hit(p) { const q = shipLocal(this, p, flP); return Math.abs(q.x) < D.W + 1 && Math.abs(q.z) < D.L / 2; }, miss(p) { const q = shipLocal(this, p, flP); return Math.hypot(Math.max(0, Math.abs(q.x) - D.W), Math.max(0, Math.abs(q.z) - D.L / 2)); } };
   const body = s.body = new THREE.Mesh(G3[kind], fleet.mats[kind]); g.add(body); s.parts = [[body, G3[kind], G3[kind + '_m']]]; if (D.isle) { const m = new THREE.Mesh(G3.jp_isle, fleet.mats[kind]); m.position.set(D.isle * (o.side || 1), D.y, D.isleZ); g.add(m); s.parts.push([m, G3.jp_isle, G3.jp_isle_m]); }
   if (D.cv) { const b = new THREE.Mesh(D.isle ? G3.jp_isle_m : G3[kind + '_m'], fleet.mats[kind + '_dark']); if (D.isle) { const q = G3.jp_isle_m.clone(); q.translate(D.isle * (o.side || 1), D.y, D.isleZ); b.geometry = q; } g.add(b); s.dark = [b]; } else s.dark = [];
-  const w = mdWake(D.wake[0], D.wake[1], [D.L / 2, D.W * 0.95]); g.add(w); s.wake = w; g.rotation.order = 'YXZ'; scene.add(g); fleet.ships.push(s); return s;
+  const k = o.wake || D.wake, w = mdWake(k[0], k[1], [D.L / 2, D.W * 0.95]); g.add(w); s.wake = w; g.rotation.order = 'YXZ'; scene.add(g); fleet.ships.push(s); return s;
 }
 const shipLocal = (s, p, out) => out.copy(p).sub(s.pos).applyAxisAngle(Y1, -s.turn);
 function parkPlanes(s, geo, list, mat) { // planes standing on a deck: [x, z, turn]

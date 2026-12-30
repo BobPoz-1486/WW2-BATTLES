@@ -41,7 +41,7 @@ function star(B, f) { // white star in a blue circle, laid on a surface: f(x, y)
 }
 
 /* ---------- The whole outside ---------- */
-function sbdBody() {
+function sbdBody(guns) { // guns: true = with the gunner's machine guns (only for planes far away; close ones get the shape sbd_guns, which swings)
   const B = new Piece(), zs = [-1.98, -1.75, -1.5, -1.25, -1.0, -0.86, -0.859, -0.6, -0.3, 0, 0.3, 0.6, 0.95, 1.3, 1.65, 2, 2.3, 2.619, 2.62, 3, 3.4, 3.8, 4.3, 4.8, 5.3, 5.7, 6.1, 6.4, 6.55], n = 34;
   sheet(B, n, zs.length - 1, (u, v, i, j) => { const z = zs[j], s = open(z) ? sill(z) : Math.PI / 2; return hullAt(z, Math.PI - s + u * (Math.PI + 2 * s)); }, hullPaint, false);
   // the engine cowling: a rounded lip, the ring, the flaps behind, and the big radial engine inside
@@ -59,9 +59,9 @@ function sbdBody() {
   for (const m of [-1, 1]) for (const s of [1, -1]) star(B, (a, b, l) => { const x = m * 4.75 + a * 0.56 * (s > 0 ? 1 : -1), z = 0.18 - b * 0.56, w = wing(x); return onWing(x, clamp((z - w.z) / w.c, 0, 1), s, l); })(); for (const m of [-1, 1]) star(B, (a, b, l) => { const z = 3.55 + m * a * -0.4, y = 0.06 + b * 0.4, r = ring(z), h = (r[2] - r[3]) / 2, k = clamp(Math.abs((y - (r[2] + r[3]) / 2) / h), 0, 0.99), c = Math.pow(1 - Math.pow(k, r[4]), 1 / r[4]); return [m * (r[1] * c + l), y, z]; })();
   // mast and wire, hook, tail wheel, bomb fork
   tube(B, [-0.4, 0.5, -1.3], [-0.42, 1.5, -1.2], 0.018, '#59636a', 8, 0.01); tube(B, [-0.42, 1.48, -1.2], [0, 1.75, 6.05], 0.004, '#22262a', 4); tube(B, [0, -0.28, 5.1], [0, -0.42, 6.25], 0.02, '#c9c6b8', 8); B.add(rod(0.13, 0.08, 14), '#191919', at(0, -0.1, 5.9, 0, 0, alongZ)); for (const s of [-1, 1]) tube(B, [s * 0.2, -0.78, -1.35], [s * 0.2, -0.92, -0.35], 0.018, '#7a8288', 6);
-  // the long glass roof: hoops over the crew, with rails between them (the pilot's part is pushed back, so the front is open)
-  for (const z of [0.42, 0.98, 1.5, 2.02]) hoop(B, z, z > 1.9 ? 0.9 : 1, 0.016); for (const a of [0.42, 0.95, Math.PI / 2, Math.PI - 0.95, Math.PI - 0.42]) rope([0.42, 0.98, 1.5, 2.02].map(z => hoopAt(z, a, z > 1.9 ? 0.9 : 1)), 0.011, 5, '#53636f', B); windFrame(B, '#53636f');
-  for (const s of [-1, 1]) { tube(B, [s * 0.05, 0.86, 2.2], [s * 0.05, 0.98, 3.05], 0.013, '#232527', 8); B.add(box(0.06, 0.1, 0.34), '#2a2c2d', at(s * 0.05, 0.86, 2.15, 0.14)); } // the gunner's pair of machine guns
+  // the long glass roof: hoops over the crew, with rails between them (the pilot's part is pushed back, so the front is open; the gunner's end is open too)
+  for (const z of [0.42, 0.98, 1.5]) hoop(B, z, 1, 0.016); for (const a of [0.42, 0.95, Math.PI / 2, Math.PI - 0.95, Math.PI - 0.42]) rope([0.42, 0.98, 1.5].map(z => hoopAt(z, a)), 0.011, 5, '#53636f', B); windFrame(B, '#53636f');
+  if (guns) for (const s of [-1, 1]) { tube(B, [s * 0.05, 0.86, 2.2], [s * 0.05, 0.98, 3.05], 0.013, '#232527', 8); B.add(box(0.06, 0.1, 0.34), '#2a2c2d', at(s * 0.05, 0.86, 2.15, 0.14)); } // the gunner's pair of machine guns
   return B;
 }
 const hoopAt = (z, a, k = 1) => [Math.cos(a) * 0.5 * k * (Math.sin(a) < 0.5 ? 1 : 0.96), 0.52 + Math.pow(Math.sin(a), 0.8) * 0.82 * k, z];
@@ -72,7 +72,7 @@ function windFrame(B, col) { // the windshield: a flat front pane, two side pane
 }
 function sbdGlass() {
   const B = new Piece(), q = (a, b, c, d) => sheet(B, 1, 1, (u, v) => { const p = V(...a).lerp(V(...b), u), r = V(...d).lerp(V(...c), u); return p.lerp(r, v).toArray(); }, '#ffffff'); q(...WS); for (const s of [-1, 1]) { const top = wsHoop(s > 0 ? 1.1 : Math.PI - 1.1); q([s * 0.225, 0.705, -1.0], [s * 0.5, 0.52, -0.34], top, [s * 0.19, 1.26, -0.58]); } q([-0.19, 1.26, -0.58], [0.19, 1.26, -0.58], wsHoop(1.1), wsHoop(Math.PI - 1.1));
-  sheet(B, 12, 3, (u, v, i, j) => hoopAt([0.42, 0.98, 1.5, 2.02][j], u * Math.PI, j === 3 ? 0.9 : 1), '#ffffff'); return B;
+  sheet(B, 12, 2, (u, v, i, j) => hoopAt([0.42, 0.98, 1.5][j], u * Math.PI), '#ffffff'); return B;
 }
 
 /* ---------- Inside: what the pilot sees ---------- */
@@ -100,6 +100,14 @@ function sbdPit() {
   B.add(box(0.7, 0.02, 1.4), '#3a3f34', at(0, -0.52, -0.25)); B.add(soft(0.44, 0.07, 0.42, 0.3), leather('#4a3a29'), at(0, 0.02, 0.1)); B.add(soft(0.44, 0.62, 0.06, 0.3), steel('#4e5a44', 0.4), at(0, 0.36, 0.34, 0.12)); B.add(soft(0.36, 0.2, 0.05, 0.4), leather('#3b2e22'), at(0, 0.93, 0.44)); for (const s of [-1, 1]) { rope([[s * 0.12, 0.7, 0.33], [s * 0.13, 0.5, 0.27], [s * 0.15, 0.2, 0.22], [s * 0.18, 0.07, 0.02]], 0.014, 5, '#a3977a', B); B.add(soft(0.1, 0.16, 0.03, 0.2), steel('#6b6e6a', 0.4), at(s * 0.17, -0.42, -0.82, -0.4)); }
   return B;
 }
+function sbdRear() { // the gunner's place, facing the tail
+  const B = new Piece(), g = cloth(GREEN, { dirt: 0.5, dust: '#3b4030' }), b1 = steel('#2a2c2a', 0.3), zs = [1.0, 1.2, 1.45, 1.7, 1.95, 2.2, 2.45, 2.6]; sheet(B, 24, zs.length - 1, (u, v, i, j) => { const z = zs[j], s = sill(z); return hullAt(z, Math.PI - s + u * (Math.PI + 2 * s), -0.03 - 0.04 * Math.sin(u * Math.PI)); }, (x, y, z) => mul(g(x, y, z), 0.7 + 0.35 * step(-0.6, 0.4, y)), true);
+  sheet(B, 20, 4, (u, v) => { const p = hullAt(2.58, u * 6.2832, -0.03); return [p[0] * v, (p[1] - 0.05) * v + 0.05, 2.58]; }, (x, y, z) => mul(rgb('#4a553f'), 0.8 + 0.3 * noise(x * 9, y * 9, 1)), true); for (const z of [1.3, 1.75, 2.2]) { const s = sill(z); for (const m of [0, 1]) rope(Array.from({ length: 9 }, (_, i) => hullAt(z, m ? s - i * 0.16 : Math.PI - s + i * 0.16, -0.045)), 0.014, 5, '#4d5b40', B); }
+  for (const s of [-1, 1]) rope([1.0, 1.4, 1.8, 2.2, 2.55].map(z => { const p = hullAt(z, sill(z), -0.012); return [s * Math.abs(p[0]), p[1] + 0.014, z]; }), 0.022, 8, '#2b2d2a', B); rope(Array.from({ length: 13 }, (_, i) => { const p = hullAt(2.57, 0.55 + i / 12 * 2.04, 0.0); return [p[0], Math.max(p[1], 0.47) + 0.012, p[2]]; }), 0.022, 8, '#2b2d2a', B);
+  B.add(new THREE.TorusGeometry(0.36, 0.022, 8, 40), steel('#3a3d3c', 0.45), at(0, 0.4, 1.95, Math.PI / 2)); B.add(new THREE.TorusGeometry(0.33, 0.012, 6, 40), steel('#6c706e', 0.5), at(0, 0.425, 1.95, Math.PI / 2)); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.2832; B.add(rod(0.009, 0.02, 6), '#8f918b', at(Math.cos(a) * 0.36, 0.425, 1.95 + Math.sin(a) * 0.36)); } // the ring the guns ride on
+  for (const s of [-1, 1]) { B.add(soft(0.13, 0.24, 0.3, 0.12), b1, at(s * 0.36, 0.16, 2.28)); for (let k = 0; k < 9; k++) B.add(rod(0.011, 0.075, 6), k % 4 ? '#a8823a' : '#a13a2a', at(s * (0.36 - k * 0.028), 0.29 + 0.05 * Math.sin(k * 0.5), 2.25 - k * 0.012, alongZ)); } // ammunition boxes and belts
+  B.add(soft(0.42, 0.06, 0.36, 0.3), leather('#4a3a29'), at(0, 0.0, 1.62)); B.add(box(0.74, 0.02, 1.5), '#3a3f34', at(0, -0.5, 1.8)); B.add(soft(0.2, 0.16, 0.24, 0.1), b1, at(-0.4, 0.24, 1.55)); for (const y of [0.2, 0.27]) tube(B, [-0.3, y, 1.55], [-0.27, y, 1.55], 0.014, '#8d8b80', 9); return B;
+}
 function sbdStick() { const B = new Piece(); tube(B, [0, 0, 0], [0, 0.34, -0.03], 0.014, steel('#5c605d', 0.4), 10); tube(B, [0, 0.34, -0.03], [0, 0.47, -0.02], 0.02, '#161615', 12, 0.022); B.add(ball(0.024, 0.018, 0.024, 12, 6), '#161615', at(0, 0.475, -0.02)); tube(B, [0, 0.45, -0.042], [0, 0.43, -0.052], 0.008, '#7a201a', 8); B.add(loft([[-0.06, 0.07, 0.07], [0, 0.045, 0.045], [0.06, 0.018, 0.018]], 16), leather('#2f2721'), at(0, 0, 0)); return B; }
 function sbdLever() { const B = new Piece(); tube(B, [0, 0, 0], [0, 0.12, 0], 0.005, '#9a9c96', 7); B.add(ball(0.017, 0.02, 0.017, 12, 8), '#17181a', at(0, 0.13, 0)); return B; }
 function sbdCrew() { // the two men, as the other planes see them
@@ -115,7 +123,7 @@ function target() {
 }
 
 /* ---------- The list, and the file ---------- */
-const MAKE = { sbd_body: [sbdBody, 0.55, 0.075], sbd_pit: [sbdPit, 0.26], sbd_glass: [sbdGlass, 0], sbd_stick: [sbdStick, 0.08], sbd_lever: [sbdLever, 0], sbd_crew: [sbdCrew, 0.12, 0.05], sbd_prop: [sbdProp, 0.1], bomb: [bomb, 0.2], raft: [target, 3] };
+const MAKE = { sbd_body: [() => sbdBody(), 0.55, 0.075], sbd_rear: [sbdRear, 0.26], sbd_pit: [sbdPit, 0.26], sbd_glass: [sbdGlass, 0], sbd_stick: [sbdStick, 0.08], sbd_lever: [sbdLever, 0], sbd_crew: [sbdCrew, 0.12, 0.05], sbd_prop: [sbdProp, 0.1], bomb: [bomb, 0.2], raft: [target, 3] };
 module.exports = { T, tube, sheet, star, worn, steel, foil, sbdBody, sbdCrew, writeShapes };
 function writeShapes(MAKE, glb) { // makes the parts asked for, then the .glb (parts are kept in a temporary folder in between)
   const cacheDir = process.env.MID_CACHE || path.join(require('os').tmpdir(), 'mid_parts'); fs.mkdirSync(cacheDir, { recursive: true }); const again = process.argv[2] ? process.argv[2].split(',') : Object.keys(MAKE), file = k => path.join(cacheDir, k + '.json');

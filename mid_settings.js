@@ -39,6 +39,31 @@ const CONFIG = {
     deckPush: 7.2,           // how hard your engine pushes you down the deck
     wind: 17,                // wind over the deck, metres per second: it helps you get off
   },
+  // the gunner's pair of machine guns
+  rear: {
+    rate: 20,                // shots per second (both guns together)
+    speed: 760,              // bullet speed, metres per second
+    reach: 480,              // how far away you can hit a Zero, in metres
+    spread: 0.005,           // how much the bullets scatter
+    hitSize: { easy: 5.5, normal: 4.4, hard: 3.6 }, // how close to a Zero a bullet must pass to hit, in metres
+    toughness: { easy: 6, normal: 9, hard: 12 }, // hits to bring one down
+    leadRing: { easy: true, normal: true, hard: false }, // a yellow ring that shows where to aim, ahead of the Zero
+    help: 0.45,              // how much your aim is pulled toward the ring on a touch screen (0 = none; a mouse gets a third of it)
+    hotAfter: 5.5, cool: 2.4, // seconds of steady firing before the guns get too hot, and seconds to cool down
+    side: 1.1, up: 0.95, down: 0.42, // how far the guns swing (radians)
+  },
+  // Zeros attacking you
+  zero: { hit: 0.5, damage: 4.5, slow: 1 }, // chance that a burst hits you, its damage (you have 100), and how slowly they come in (1.3 = slower, easier)
+  // Part 1: The Search, 4 June 1942
+  search: {
+    fuel: { easy: 210, normal: 150, hard: 115 }, // seconds of fuel for the search
+    joinWithin: 170,         // how close to the squadron counts as joined up, in metres
+    arrowAfter: { easy: 4, normal: 9, hard: 18 }, // seconds before an arrow helps you find what your gunner has seen
+    waves: { easy: [1, 2, 2], normal: [2, 3, 4], hard: [2, 3, 4] }, // Zeros in each attack
+    passes: 2,               // how many times each Zero comes in before it gives up
+    scoring: { zero: 600, spot: 1000, join: 400, health: 15, fuel: 8 },
+    medals: { gold: 3 * 60 + 30, silver: 5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
+  },
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
   sound: 0.8,                // 0 = silent, 1 = loud
 };
