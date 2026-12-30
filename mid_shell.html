@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: Midway (flying tryout)</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#12304a;color:#f3f7fa;font:600 15px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.box{background:rgba(10,24,38,.6);border-radius:8px}
+#top{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));padding:7px 12px;pointer-events:none;max-width:36vw}
+#top small{display:block;font-weight:500;opacity:.9}
+#menu{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:56vw}
+#menu button{min-height:42px;padding:0 13px;border-radius:8px;border:1px solid #fff3;background:rgba(10,24,38,.66);color:inherit;font:inherit}
+#menu button.on{background:#2f6d95}
+#sight{pointer-events:none;display:none}#sight.on{display:block}
+#grey{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 18%,rgba(12,14,18,.96) 75%)}
+#nose,#mark,#aim{position:fixed;left:0;top:0;pointer-events:none}
+#nose{width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fffc;border-radius:50%;box-shadow:0 0 3px #000a}
+#mark{width:46px;height:46px;margin:-23px 0 0 -23px;border:3px solid #ffd34d;border-radius:50%;box-shadow:0 0 4px #000a,inset 0 0 4px #000a}
+#mark:after{content:"";position:absolute;left:17px;top:17px;width:6px;height:6px;border-radius:50%;background:#ffd34d}
+#mark.good{border-color:#7dff8a}#mark.good:after{background:#7dff8a}
+#aim{color:#ffd34d;font-size:14px;text-align:center;width:120px;margin:-10px 0 0 -60px;text-shadow:0 1px 3px #000}
+#aim i{display:block;width:16px;height:16px;margin:0 auto 3px;border:2px solid #ffd34d;transform:rotate(45deg)}#aim.edge i{border-radius:50%;background:#ffd34d}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));display:flex;gap:18px;padding:6px 16px;pointer-events:none;white-space:nowrap;text-align:center}
+#panel b{display:block;font-size:19px;line-height:1.1;min-width:52px}#panel small{font-weight:500;opacity:.85}
+#say{position:fixed;left:50%;top:20%;transform:translateX(-50%);padding:8px 16px;font-size:18px;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center}
+.pad{position:fixed;display:none;border-radius:50%;border:2px solid #fff6;background:rgba(10,24,38,.5);color:inherit;font:700 15px system-ui,sans-serif;align-items:center;justify-content:center}
+.touch .pad{display:flex}
+#bomb{right:calc(22px + env(safe-area-inset-right));bottom:calc(52px + env(safe-area-inset-bottom));width:92px;height:92px;background:rgba(160,50,30,.7)}#bomb.off{opacity:.35}
+#dive{right:calc(30px + env(safe-area-inset-right));bottom:calc(156px + env(safe-area-inset-bottom));width:80px;height:80px;background:rgba(190,140,30,.6)}#dive.on{background:#e0a53a;color:#201400}
+#eye{right:calc(126px + env(safe-area-inset-right));bottom:calc(120px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:13px}#eye.on{background:#2f6d95}
+#stick{left:calc(30px + env(safe-area-inset-left));bottom:calc(40px + env(safe-area-inset-bottom));width:132px;height:132px;pointer-events:none}#stick i{width:54px;height:54px;border-radius:50%;background:#fff6}
+#thr{border-radius:12px;right:calc(210px + env(safe-area-inset-right));bottom:calc(48px + env(safe-area-inset-bottom));width:50px;height:min(200px,38vh)}#thr i{position:absolute;left:4px;right:4px;height:30px;border-radius:7px;background:#e8b04a}#thr span{position:absolute;top:-20px;font-size:12px}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#12304a;font-size:20px;text-align:center;padding:20px}
+@media (max-width:760px),(max-height:480px){body{font-size:13px}#menu button{min-height:38px;padding:0 9px}#menu{max-width:62vw}#help{display:none!important}#panel{gap:10px;padding:4px 10px}#bomb{width:80px;height:80px;bottom:calc(40px + env(safe-area-inset-bottom))}#dive{width:68px;height:68px;bottom:calc(128px + env(safe-area-inset-bottom))}#eye{width:58px;height:58px;right:calc(108px + env(safe-area-inset-right));bottom:calc(98px + env(safe-area-inset-bottom))}#thr{right:calc(178px + env(safe-area-inset-right));height:min(150px,36vh)}#stick{width:112px;height:112px}}
+@media (orientation:portrait) and (max-width:760px){.touch #panel{bottom:calc(236px + env(safe-area-inset-bottom))}#thr{right:calc(16px + env(safe-area-inset-right));bottom:calc(214px + env(safe-area-inset-bottom))}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas><canvas id="sight"></canvas><div id="grey"></div>
+<div id="nose"></div><div id="mark"></div><div id="aim"><i></i><span></span></div>
+<div id="top" class="box">Midway: flying tryout<small id="speed">...</small><small id="help"></small></div>
+<div id="menu"></div><div id="say" class="box"></div>
+<div id="panel" class="box"><span><b id="mph">0</b><small>mph</small></span><span><b id="feet">0</b><small>feet</small></span><span><b id="hits">0</b><small>hits</small></span></div>
+<div id="stick" class="pad"><i></i></div><div id="thr" class="pad"><span>POWER</span><i></i></div><button id="eye" class="pad">SIGHT</button><button id="dive" class="pad">DIVE</button><button id="bomb" class="pad">BOMB</button>
+<div id="load">Filling the Pacific...</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+//KIT
+</script>
+<script>
+//SETTINGS
+const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), pick = l => l[Math.floor(Math.random() * l.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DETAIL = CONFIG.detail === 'auto' ? (matchMedia('(pointer:coarse)').matches ? 0.75 : 1) : clamp(+CONFIG.detail || 1, 0.3, 1.5);
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(66, 1, 1.2, 200000);
+//SKY
+//PLANE
+/* ---------- The practice target ---------- */
+const raft = { g: null, pos: V(0, 0, -2600), vel: V(), hits: 0, turn: 0, hit(p) { const q = fA.copy(p).sub(this.pos).applyAxisAngle(Y1, -this.turn); return Math.abs(q.x) < 14 && Math.abs(q.z) < 61; }, miss(p) { const q = fA.copy(p).sub(this.pos).applyAxisAngle(Y1, -this.turn); return Math.hypot(Math.max(0, Math.abs(q.x) - 13), Math.max(0, Math.abs(q.z) - 60)); } };
+function raftBuild() { const g = raft.g = new THREE.Group(); g.add(new THREE.Mesh(G3.raft, mats.plain), mdWake(620, 260, [60, 13])); scene.add(g); }
+function raftUpdate(dt) { raft.vel.set(-Math.sin(raft.turn), 0, -Math.cos(raft.turn)).multiplyScalar(CONFIG.practice.targetSpeed); raft.pos.addScaledVector(raft.vel, dt); raft.g.position.copy(raft.pos); raft.g.rotation.y = raft.turn; }
+/* ---------- Where to start ---------- */
+const PLACES = [['High up', () => { flyPlace(0, CONFIG.practice.height, 0, 0); raftAt(0, -2500, -0.55); say('Fly over the target, then press DIVE.', 3.4); }], ['In the clouds', () => { flyPlace(0, 980, 0, 0); raftAt(300, -4200, 0.6); say('Weave between them, or fly right through.', 3); }], ['Over the waves', () => { flyPlace(0, 22, 0, 0, 90); raftAt(-120, -2400, 1.2); say('Stay low. Mind the water!', 3); }]]; let place = 0;
+function raftAt(x, z, turn) { raft.pos.set(x, 0, z); raft.turn = turn; fly.told = {}; }
+function flyLost() { PLACES[place][1](); say('You hit the sea. Try again!', 2.6); }
+function bombSay() { say('Bomb away! Pull up!', 1.8); }
+function bombLanded(miss) { if (!miss) { raft.hits++; say(pick(['Direct hit!', 'Right on the deck!']), 3); } else say(miss < 25 ? `So close! ${Math.round(miss * 3.28)} feet off.` : miss < 900 ? `Missed by ${Math.round(miss * 3.28)} feet.` : 'A long way off.', 3); fly.reload = 6; }
+/* ---------- Controls ---------- */
+const keys = {}, stick = { id: null, x: 0, y: 0, x0: 0, y0: 0 }, eye = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, mouse = { on: false, x: 0, y: 0 }; let touch = matchMedia('(pointer:coarse)').matches, sayT = 0; const game = $('game');
+function useTouch(on) { touch = on; mouse.on = mouse.on && !on; document.body.classList.toggle('touch', on); $('help').innerHTML = on ? 'Left thumb: fly · right side: look round' : 'Mouse or arrows: fly · W and S: power · F: DIVE · Q: bomb sight · Space: drop the bomb<br>Hold the right mouse button: look round · V: see the plane · N: next place · R: start again'; } useTouch(touch);
+function say(t, s = 1.8) { $('say').textContent = t; $('say').style.opacity = 1; sayT = s; }
+const nextPlace = () => { place = (place + 1) % PLACES.length; PLACES[place][1](); }, outside = () => { fly.outside = !fly.outside; }, sight = () => { fly.sight = !fly.sight; }, again = () => PLACES[place][1]();
+addEventListener('keydown', e => { if (e.repeat) return; sndStart(); keys[e.code] = true; const f = { KeyF: diveSwitch, KeyQ: sight, Space: bombAway, KeyB: bombAway, KeyV: outside, KeyN: nextPlace, KeyR: again }[e.code]; if (f && ready) f(); if (/^(Space|Arrow)/.test(e.code)) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.on = false; fly.lookHeld = false; }); game.addEventListener('contextmenu', e => e.preventDefault());
+game.addEventListener('pointerdown', e => { sndStart(); if ((e.pointerType === 'touch') !== touch) useTouch(e.pointerType === 'touch'); if (touch) { if (e.clientX < innerWidth * 0.45 && stick.id === null) Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); else if (eye.id === null) Object.assign(eye, { id: e.pointerId, x: e.clientX, y: e.clientY }); } else if (e.button === 2) Object.assign(eye, { id: e.pointerId, x: e.clientX, y: e.clientY }); });
+addEventListener('pointermove', e => { if (e.pointerId === stick.id) { stick.x = clamp((e.clientX - stick.x0) / 60, -1, 1); stick.y = clamp((stick.y0 - e.clientY) / 60, -1, 1); } else if (e.pointerId === eye.id) { const t = touch ? 0.0062 * CONFIG.look.touch : 0.0045 * CONFIG.look.mouse; eye.dx += (e.clientX - eye.x) * t; eye.dy += (e.clientY - eye.y) * t; eye.x = e.clientX; eye.y = e.clientY; } else if (e.pointerType === 'mouse') { mouse.on = !touch && e.target === game; const r = Math.min(innerWidth, innerHeight) * 0.42; mouse.x = clamp((e.clientX - innerWidth / 2) / r, -1, 1); mouse.y = clamp((innerHeight / 2 - e.clientY) / r, -1, 1); } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; } if (e.pointerId === eye.id) eye.id = null; }); document.addEventListener('mouseleave', () => { mouse.on = false; });
+for (const [id, f] of [['bomb', bombAway], ['dive', diveSwitch], ['eye', sight]]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); sndStart(); if (ready) f(); });
+{ const t = $('thr'), set = e => { const r = t.getBoundingClientRect(); fly.thr = clamp(1 - (e.clientY - r.top - 15) / (r.height - 30), 0, 1); }; t.addEventListener('pointerdown', e => { e.preventDefault(); t.setPointerCapture(e.pointerId); set(e); }); t.addEventListener('pointermove', e => { if (t.hasPointerCapture(e.pointerId)) set(e); }); }
+addEventListener('wheel', e => { fly.thr = clamp(fly.thr - e.deltaY * 0.0008, 0, 1); }, { passive: true });
+const menu = (name, fn) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { if (ready) fn(b); b.blur(); }; $('menu').append(b); return b; }, times = [['Morning', 'morning'], ['Late day', 'late']].map(([n, k], i) => menu(n, () => { mdTime(k); times.forEach((b, j) => b.classList.toggle('on', i === j)); })); times[0].classList.add('on');
+menu('Next place', nextPlace); menu('See the plane', b => { outside(); b.textContent = fly.outside ? 'Cockpit' : 'See the plane'; }); menu('Sound on', b => { sndStart(); snd.on = !snd.on; b.textContent = snd.on ? 'Sound on' : 'Sound off'; }); menu('Start again', again);
+/* ---------- Marks on the glass ---------- */
+const sightC = $('sight'), sg = sightC.getContext('2d');
+function sightDraw() { const w = sightC.width = innerWidth, h = sightC.height = innerHeight, r = Math.min(w * 0.49, h * 0.47), x = w / 2, y = h / 2; sg.clearRect(0, 0, w, h); const q = sg.createRadialGradient(x, y, r * 0.86, x, y, r); q.addColorStop(0, 'rgba(6,8,10,0)'); q.addColorStop(0.9, 'rgba(6,8,10,.5)'); q.addColorStop(1, 'rgba(6,8,10,1)'); sg.fillStyle = q; sg.fillRect(0, 0, w, h); sg.strokeStyle = 'rgba(10,12,14,.85)'; sg.lineWidth = 1.6; for (const [a, b, c, d] of [[-0.9, 0, -0.06, 0], [0.06, 0, 0.9, 0], [0, -0.9, 0, -0.06], [0, 0.06, 0, 0.9]]) { sg.beginPath(); sg.moveTo(x + a * r, y + b * r); sg.lineTo(x + c * r, y + d * r); sg.stroke(); } for (const k of [0.2, 0.45]) { sg.beginPath(); sg.arc(x, y, r * k, 0, 7); sg.stroke(); } }
+const at2 = (el, p) => { el.style.transform = `translate(${(p.x + 1) * innerWidth / 2}px,${(1 - p.y) * innerHeight / 2}px)`; };
+function marks(dt) {
+  if (touch) { $('stick').firstChild.style.transform = `translate(${stick.x * 34}px,${-stick.y * 34}px)`; $('thr').lastChild.style.bottom = `calc(${fly.thr * 100}% - ${fly.thr * 30}px)`; } $('mph').textContent = Math.round(fly.speed * 2.237); $('feet').textContent = (Math.round(fly.p.y * 0.3281) * 10).toLocaleString('en-US'); $('hits').textContent = raft.hits; $('grey').style.opacity = fly.grey; $('dive').classList.toggle('on', fly.brakes); $('dive').textContent = fly.brakes ? 'STOP' : 'DIVE'; $('bomb').classList.toggle('off', !fly.bomb); $('eye').classList.toggle('on', fly.sight); sightC.classList.toggle('on', fly.zoom > 0.6);
+  const p = fB.copy(camera.position).addScaledVector(fly.fwd, 900).project(camera), n = $('nose'); n.style.display = p.z < 1 && !fly.outside && fly.zoom < 0.5 ? '' : 'none'; at2(n, p); const m = $('mark'), t = aimSpot(fA), show = DC.mark && fly.bomb && fly.pitch < -0.55 && !fly.outside && !fly.dead; m.style.display = show ? '' : 'none'; if (show) { at2(m, fB.copy(fA).addScaledVector(raft.vel, -t).project(camera)); const n = bombSpot(fA); m.classList.toggle('good', raft.hit(fA.addScaledVector(raft.vel, -n).clone())); }
+  const a = $('aim'), dist = fly.p.distanceTo(raft.pos); fB.copy(raft.pos).applyMatrix4(camera.matrixWorldInverse); const back = fB.z > 0; fB.applyMatrix4(camera.projectionMatrix); let x = fB.x, y = fB.y; const off = back || Math.abs(x) > 0.92 || Math.abs(y) > 0.86; if (off) { if (back) { x = -x; y = -y; } const k = 1 / Math.max(Math.abs(x) / 0.88, Math.abs(y) / (y < 0 ? 0.5 : 0.62), 1e-3); x *= k; y *= k; } a.classList.toggle('edge', off); at2(a, { x, y }); a.lastChild.textContent = dist > 1609 ? (dist / 1609).toFixed(1) + ' miles' : Math.round(dist * 3.28 / 100) * 100 + ' feet'; a.style.display = dist < 260 || fly.outside || (fly.pitch < -0.7 && !off) ? 'none' : '';
+  const flat = Math.hypot(raft.pos.x - fly.p.x, raft.pos.z - fly.p.z), T = fly.told || (fly.told = {}); if (!T.dive && !fly.brakes && fly.bomb && fly.p.y > 1500 && flat < (fly.p.y - 200) / Math.tan(DC.angle * RAD) + 520 && raft.pos.clone().sub(fly.p).dot(fly.fwd) > 0) { T.dive = 1; say(touch ? 'Target under your nose. Press DIVE!' : 'Target under your nose. Press F to dive!', 3); } if (fly.brakes && fly.bomb && fly.pitch < -0.7) for (const f of [5000, 3000]) if (!T[f] && fly.p.y * 3.281 < f) { T[f] = 1; say(f === 5000 ? '5,000 feet! Put the yellow ring on the target.' : '3,000 feet! Drop it when the ring turns green!', f === 5000 ? 2.4 : 2); }
+  if (fly.reload && (fly.reload -= dt) <= 0) { fly.reload = 0; fly.bomb = true; fly.told = {}; say('New bomb loaded. Climb, or tap Start again.', 2.6); } if (sayT > 0 && (sayT -= dt) <= 0) $('say').style.opacity = 0; if (Math.hypot(fly.p.x - raft.pos.x, fly.p.z - raft.pos.z) > 14000 && sayT <= 0) say('That is far enough. Turn back.', 1.5);
+}
+function size() { renderer.setSize(innerWidth, innerHeight, false); for (const c of [camera, ownCam]) { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); } sightDraw(); } addEventListener('resize', size); size();
+const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-midway-quality', onChange: () => renderer.setSize(innerWidth, innerHeight, false) }), go = { x: 0, y: 0, thr: 0, lookX: 0, lookY: 0, target: raft };
+function step(dt) { // one moment of the game
+  const K = (a, b) => (keys[a] || keys[b] ? 1 : 0), bend = v => { const a = Math.max(0, Math.abs(v) - 0.08) / 0.92; return Math.sign(v) * a * (0.55 + 0.45 * a); }, held = eye.id !== null; go.x = clamp(K('ArrowRight', 'KeyD') - K('ArrowLeft', 'KeyA') + bend(stick.x) + (mouse.on && !held ? bend(mouse.x) : 0), -1, 1); go.y = clamp(K('ArrowUp') - K('ArrowDown') + bend(stick.y) + (mouse.on && !held ? bend(mouse.y) : 0), -1, 1); go.thr = K('KeyW', 'ShiftLeft') - K('KeyS'); go.lookX = eye.dx; go.lookY = eye.dy; eye.dx = eye.dy = 0; fly.lookHeld = held;
+  raftUpdate(dt); flyUpdate(dt, go); matesUpdate(); dropsUpdate(dt, raft); flyCamera(dt, go); mdUpdate(dt); marks(dt); sndEngine();
+}
+let last = 0, frames = 0, since = 0, ready = false;
+function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000; last = now; quality.update(real); step(clamp(real, 0.001, 0.05)); flyDraw(); frames++; if (now - since > 1000) { $('speed').textContent = `${Math.round(frames * 1000 / (now - since))} pictures a second`; frames = 0; since = now; } }
+setTimeout(() => { try { mdBuild(scene); $('load').textContent = 'Starting the engine...'; midLoad(['midway.glb']).then(() => { flyBuild(); raftBuild(); PLACES[0][1](); $('load').remove(); ready = true; since = last = performance.now(); }).catch(e => { $('load').textContent = 'The plane could not be loaded: ' + e.message; throw e; }); } catch (e) { $('load').textContent = 'The sea could not be made: ' + e.message; throw e; } }, 60);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
