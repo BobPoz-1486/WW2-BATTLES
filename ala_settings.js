@@ -29,6 +29,31 @@ const CONFIG = {
     speed: 4.2,              // how fast enemy tanks drive, metres per second
     sees: 520,               // how far away they notice you
   },
+  // you, on foot
+  foot: {
+    walk: 3.1, run: 5.2, crouch: 1.7, // metres per second
+    jump: 0.5,               // how high a jump is, in metres
+    health: 100, healAfter: 4, healRate: 9, // seconds out of fire before you recover, and how fast
+  },
+  // your Thompson submachine gun and grenades
+  gun: { clip: 30, spare: 120, reload: 2.8, rate: 11, spread: 0.012, grenades: 4, grenadeReach: 5.5 },
+  // your tank's armour in battle
+  armour: { strength: 100, front: 20, side: 34, enemyReload: 7.5 }, // damage from a hit on the front, and on the side or back; seconds between an enemy tank's shots
+  // enemy soldiers
+  foes: { sees: 62, seesLit: 120, accuracy: 0.24, damage: 13 }, // how far they spot you in the dark and under a flare (metres); chance to hit up close; damage per hit
+  // Part 1: The Devil's Garden, 23 October 1942
+  garden: {
+    moonlight: 1.35,         // how bright the night is
+    quiet: 9,                // seconds of silence before the guns open fire
+    laneHalf: 3.2,           // half the width of the cleared lane, in metres
+    mineWarn: 0.4, mineBang: 1.7, // metres past the tape: when you are warned, and when a mine goes off
+    liftTime: 2.6,           // seconds to lift a mine
+    flareLit: 8.5, flareDark: 5.5, // seconds a flare burns, and seconds of darkness between flares
+    mgHit: 0.1, mgDamage: 14, // the machine gun: chance each bullet hits you in the open under a flare, and its damage
+    foes: { easy: 4, normal: 6, hard: 8 }, // soldiers round the gun nest
+    scoring: { mine: 400, lane: 1000, foe: 100, nest: 2000, tank: 1500, health: 10 },
+    medals: { gold: 4.5 * 60, silver: 6.5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
+  },
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)

@@ -65,9 +65,9 @@ function iwLandMat() {
     vec3 c = mix(mix(gravel, sand, soft), stone, rock); c = mix(c, vec3(.43, .345, .235) * (.86 + .28 * sm.r), vK.y * .72 * (1. - rock));   // worn tracks, and earth thrown up by shells
     vec2 g = vec2(texture2D(grain, q / 7.7 + vec2(.006, 0.)).r - sm.r, texture2D(grain, q / 7.7 + vec2(0., .006)).r - sm.r) * 2.6 * (1. - smoothstep(60., 260., d)) * (1. - soft * .6) + (vec2(tiny.g, texture2D(grain, p / 1.9 + .013).g) - .5) * .4 * near * (1. - soft * .55);
     g += soft * vec2(.6, .8) * (cos(q.y * 14. + wob * 2.2) * .2 * (1. - smoothstep(5., 26., d)) + cos(q.y * 1.15 + mid.r * 9.) * .05 * mid1) * (1. - vK.y); g += rock * mid1 * vec2(lay2.r - .5, lay.g - .5) * .8; N = normalize(N + vec3(-g.x, 0., -g.y));
-    float lit = m.r * max(dot(N, sun), 0.); vec3 E = normalize(cameraPosition - vW); c = c * vK.x * (skyC * m.g * (.6 + .4 * N.y) + sunC * lit);
+    float lit = m.r * max(dot(N, sun), 0.); vec3 E = normalize(cameraPosition - vW); vec3 c0 = c * vK.x; c = c0 * (skyC * m.g * (.6 + .4 * N.y) + sunC * lit);
     float air = smoothstep(.0, .035, abs(E.y)); vec3 o = hazed(c, d, 0.); o = mix(mix(o, hazeC, .55 * smoothstep(260., 900., d)), o, air);                       // the shimmer low over hot ground far away
-    gl_FragColor = vec4(o + flashL.w * vec3(1., .7, .38) * c / (1. + .012 * dot(flashL.xyz - vW, flashL.xyz - vW)), 1.);`, { vary: 'varying vec3 vN; varying vec2 vK;', attr: 'attribute vec2 mk;' });
+    gl_FragColor = vec4(o + c0 * flare(N) + flashL.w * vec3(1., .7, .38) * c / (1. + .012 * dot(flashL.xyz - vW, flashL.xyz - vW)), 1.);`, { vary: 'varying vec3 vN; varying vec2 vK;', attr: 'attribute vec2 mk;' });
 }
 //IWO squares
 function alaBeyond() { // the flat plain outside the shaped land, out to the horizon
@@ -76,13 +76,14 @@ function alaBeyond() { // the flat plain outside the shaped land, out to the hor
 }
 
 /* ---------- The sky: hot and pale, a few high thin clouds; stars and a moon at night ---------- */
-const alaNight = { value: 0 }; iwU.night = alaNight;
+const alaNight = { value: 0 }, alaGuns = { value: 0 }; iwU.night = alaNight; iwU.guns = alaGuns; // guns = how hard the big guns fire along the horizon (0 = silent)
 function iwSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), iwShader('vD = position; vW = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww;', `
     vec3 D = normalize(vD); float up = max(D.y, 0.), s = max(dot(D, sun), 0.); vec3 c = mix(hazeC, zenC, pow(up, .42)); c += (1. - night) * sunC * (.07 * pow(s, 5.) + .2 * pow(s, 50.) + 6. * smoothstep(.99985, .99995, s));
     if (D.y > .02) { vec2 q = D.xz / (D.y + .16); float n = texture2D(grain, vec2(q.x * .05, q.y * .16) + time * .0003).r * .65 + texture2D(grain, vec2(q.x * .17, q.y * .5) + time * .0005).r * .35, cl = smoothstep(.5, .78, n) * smoothstep(.03, .25, D.y); c = mix(c, hazeC * .35 + sunC * .36 + skyC * .1, cl * .42 * (1. - night * .8)); }
     if (night > 0.) { c += night * vec3(.9, .95, 1.) * (.12 * pow(s, 60.) + smoothstep(.99955, .99965, s) * (.8 + .2 * texture2D(grain, D.xy * 9.).r)); vec3 a = abs(D); vec2 u = (a.y > a.x && a.y > a.z ? D.xz / a.y : a.x > a.z ? D.zy / a.x : D.xy / a.z) * 46.; vec2 i = floor(u), f = fract(u) - .5; float h = fract(sin(dot(i, vec2(127.1, 311.7)) + dot(sign(D), vec3(3., 7., 13.))) * 43758.5453), h2 = fract(h * 91.7); c += night * step(.8, h) * h2 * h2 * smoothstep(.16, .03, length(f - (vec2(h2, fract(h * 37.)) - .5) * .6)) * smoothstep(.03, .3, D.y); }
-    gl_FragColor = vec4(c, 1.);`, { vary: 'varying vec3 vD;', head: 'uniform float night;', more: { side: THREE.BackSide, depthWrite: false } }));
+    if (guns > 0.) { float az = atan(D.x, abs(D.z)), east = step(0., D.z), sum = 0.; for (int k = 0; k < 4; k++) { float fk = float(k), n = 5. + fk * 1.7, j = az * n + fk * .37, i = floor(j), ph = fract(sin(i * 91.7 + fk * 17.3 + east * 5.) * 437.58), q = fract(time * (.7 + .6 * ph) + ph * 7.), w = (fract(j) - .5) * .5 / n * 2.; float s2 = w * w + (up - .004) * (up - .004) * 1.5, R = mix(520., 1500., ph); float in1 = 1. - 4. * (fract(j) - .5) * (fract(j) - .5); sum += exp(-q * 7.) * in1 * in1 * (exp(-s2 * R) * 1.5 + .16 * exp(-up * 16.)); } c += guns * vec3(1., .6, .26) * (sum + .1 * exp(-up * 14.)) * mix(.3, 1.3, east) * smoothstep(0., .3, abs(D.z)); }   // flashes of hundreds of guns behind you, and shells bursting far ahead
+    gl_FragColor = vec4(c, 1.);`, { vary: 'varying vec3 vD;', head: 'uniform float night, guns;', more: { side: THREE.BackSide, depthWrite: false } }));
   m.frustumCulled = false; m.renderOrder = -2; return m;
 }
 

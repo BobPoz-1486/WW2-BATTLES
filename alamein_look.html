@@ -832,6 +832,31 @@ const CONFIG = {
     speed: 4.2,              // how fast enemy tanks drive, metres per second
     sees: 520,               // how far away they notice you
   },
+  // you, on foot
+  foot: {
+    walk: 3.1, run: 5.2, crouch: 1.7, // metres per second
+    jump: 0.5,               // how high a jump is, in metres
+    health: 100, healAfter: 4, healRate: 9, // seconds out of fire before you recover, and how fast
+  },
+  // your Thompson submachine gun and grenades
+  gun: { clip: 30, spare: 120, reload: 2.8, rate: 11, spread: 0.012, grenades: 4, grenadeReach: 5.5 },
+  // your tank's armour in battle
+  armour: { strength: 100, front: 20, side: 34, enemyReload: 7.5 }, // damage from a hit on the front, and on the side or back; seconds between an enemy tank's shots
+  // enemy soldiers
+  foes: { sees: 62, seesLit: 120, accuracy: 0.24, damage: 13 }, // how far they spot you in the dark and under a flare (metres); chance to hit up close; damage per hit
+  // Part 1: The Devil's Garden, 23 October 1942
+  garden: {
+    moonlight: 1.35,         // how bright the night is
+    quiet: 9,                // seconds of silence before the guns open fire
+    laneHalf: 3.2,           // half the width of the cleared lane, in metres
+    mineWarn: 0.4, mineBang: 1.7, // metres past the tape: when you are warned, and when a mine goes off
+    liftTime: 2.6,           // seconds to lift a mine
+    flareLit: 8.5, flareDark: 5.5, // seconds a flare burns, and seconds of darkness between flares
+    mgHit: 0.1, mgDamage: 14, // the machine gun: chance each bullet hits you in the open under a flare, and its damage
+    foes: { easy: 4, normal: 6, hard: 8 }, // soldiers round the gun nest
+    scoring: { mine: 400, lane: 1000, foe: 100, nest: 2000, tank: 1500, health: 10 },
+    medals: { gold: 4.5 * 60, silver: 6.5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
+  },
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)
@@ -879,7 +904,7 @@ const iwSoftMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN;\n' + IW_COMMON).replace('#include <fog_fragment>', `
     vec3 fN = normalize(vN); if (!gl_FrontFacing) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b), sunny = mix(1., im.r, onLand), s = dot(fN, sun); vec3 E = normalize(eyeP - vW);
     float edge = pow(1. - max(dot(fN, E), 0.), 3.) * (.35 + .65 * max(fN.y, 0.));                                  // sky light catching the edges
-    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, eyeP), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * .8 * caveLight(fN);`);
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, eyeP), vW.y); { vec3 fl = flashL.xyz - vW; gl_FragColor.rgb += diffuseColor.rgb * (flare(fN) + vec3(1., .7, .38) * flashL.w * max(dot(fN, normalize(fl)), 0.) / (1. + .05 * dot(fl, fl))); } if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * .8 * caveLight(fN);`);
 }; return m; };
 
 /* ---------- Soft shadows on the ground, leaning away from the sun ---------- */
@@ -954,11 +979,12 @@ function iwGrain(seed) { // a repeating picture: red = soft patches, green = gra
 /* ---------- Colours shared by land, sea and sky ---------- */
 const iwU = { eyeP: { value: camera.position }, // one set of numbers for every shader, so the haze always matches the horizon
   time: { value: 0 }, sun: { value: IW_SUN }, sunC: { value: new THREE.Color(IW.sunColour).multiplyScalar(IW.sunPower) }, skyC: { value: new THREE.Color(IW.shadeColour).multiplyScalar(IW.shadePower) },
-  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, grey: { value: 0 }, caveOn: { value: 0 }, torchP: { value: V() }, torchD: { value: V(0, 0, -1) }, torchC: { value: new THREE.Color(0, 0, 0) }, lamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, flashL: { value: new THREE.Vector4(0, 0, 0, 0) },
+  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, grey: { value: 0 }, caveOn: { value: 0 }, torchP: { value: V() }, torchD: { value: V(0, 0, -1) }, torchC: { value: new THREE.Color(0, 0, 0) }, lamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, flareL: { value: new THREE.Vector4(0, 0, 0, 0) }, flashL: { value: new THREE.Vector4(0, 0, 0, 0) },
   isle: { value: null }, grain: { value: null }, box: { value: new THREE.Vector4(IW_MAP.x0, IW_MAP.z0, 1 / IW_MAP.w, 1 / IW_MAP.d) },
 };
 const IW_COMMON = `
-  uniform float time, haze; uniform vec3 eyeP, sun, sunC, skyC, hazeC, zenC; uniform sampler2D isle, grain; uniform vec4 box, dry, flashL, lamps[4]; uniform float grey, caveOn; uniform vec3 torchP, torchD, torchC; varying vec3 vW;
+  uniform float time, haze; uniform vec3 eyeP, sun, sunC, skyC, hazeC, zenC; uniform sampler2D isle, grain; uniform vec4 box, dry, flashL, flareL, lamps[4]; uniform float grey, caveOn; uniform vec3 torchP, torchD, torchC; varying vec3 vW;
+  vec3 flare(vec3 N) { vec3 f = flareL.xyz - vW; return vec3(1., .93, .78) * flareL.w * (.12 + .88 * max(dot(N, normalize(f)), 0.)) / (1. + dot(f, f) / 7000.); }
   vec3 caveLight(vec3 N) { // under the ground: your flashlight, the nearest lamps (w below 0 = daylight coming in), and gun flashes
     vec3 d = vW - torchP; float r = length(d); d /= max(r, .001); float c = dot(d, torchD), cone = .5 * smoothstep(.78, .93, c) + .6 * smoothstep(.92, .985, c); vec3 L = vec3(.02, .022, .028) * (.7 + .3 * N.y) + torchC * (cone * (.2 + .8 * max(dot(N, -d), 0.)) / (1. + .02 * r + .022 * r * r) + .07 / (1. + r));
     for (int i = 0; i < 4; i++) { vec3 q = lamps[i].xyz - vW; float s = length(q), w = lamps[i].w; L += (w < 0. ? vec3(.8, .92, 1.) * -w : vec3(1., .56, .24) * w) * (.35 + .65 * max(dot(N, q / max(s, .001)), 0.)) / (1. + .55 * s * s); }
@@ -986,9 +1012,9 @@ function iwLandMat() {
     vec3 c = mix(mix(gravel, sand, soft), stone, rock); c = mix(c, vec3(.43, .345, .235) * (.86 + .28 * sm.r), vK.y * .72 * (1. - rock));   // worn tracks, and earth thrown up by shells
     vec2 g = vec2(texture2D(grain, q / 7.7 + vec2(.006, 0.)).r - sm.r, texture2D(grain, q / 7.7 + vec2(0., .006)).r - sm.r) * 2.6 * (1. - smoothstep(60., 260., d)) * (1. - soft * .6) + (vec2(tiny.g, texture2D(grain, p / 1.9 + .013).g) - .5) * .4 * near * (1. - soft * .55);
     g += soft * vec2(.6, .8) * (cos(q.y * 14. + wob * 2.2) * .2 * (1. - smoothstep(5., 26., d)) + cos(q.y * 1.15 + mid.r * 9.) * .05 * mid1) * (1. - vK.y); g += rock * mid1 * vec2(lay2.r - .5, lay.g - .5) * .8; N = normalize(N + vec3(-g.x, 0., -g.y));
-    float lit = m.r * max(dot(N, sun), 0.); vec3 E = normalize(cameraPosition - vW); c = c * vK.x * (skyC * m.g * (.6 + .4 * N.y) + sunC * lit);
+    float lit = m.r * max(dot(N, sun), 0.); vec3 E = normalize(cameraPosition - vW); vec3 c0 = c * vK.x; c = c0 * (skyC * m.g * (.6 + .4 * N.y) + sunC * lit);
     float air = smoothstep(.0, .035, abs(E.y)); vec3 o = hazed(c, d, 0.); o = mix(mix(o, hazeC, .55 * smoothstep(260., 900., d)), o, air);                       // the shimmer low over hot ground far away
-    gl_FragColor = vec4(o + flashL.w * vec3(1., .7, .38) * c / (1. + .012 * dot(flashL.xyz - vW, flashL.xyz - vW)), 1.);`, { vary: 'varying vec3 vN; varying vec2 vK;', attr: 'attribute vec2 mk;' });
+    gl_FragColor = vec4(o + c0 * flare(N) + flashL.w * vec3(1., .7, .38) * c / (1. + .012 * dot(flashL.xyz - vW, flashL.xyz - vW)), 1.);`, { vary: 'varying vec3 vN; varying vec2 vK;', attr: 'attribute vec2 mk;' });
 }
 function iwPatch(x0, z0, size) { // one square of land with a skirt round it, so no gaps show between big and small squares
   const n = iwLand.n, s = size / n, W = n + 3, h = new Float32Array(W * W), MK = new Float32Array(((n + 1) * (n + 1) + 4 * (n + 1)) * 2), P = new Float32Array(((n + 1) * (n + 1) + 4 * (n + 1)) * 3), N = new Float32Array(P.length), v = V(); let o = 0;
@@ -1033,13 +1059,14 @@ function alaBeyond() { // the flat plain outside the shaped land, out to the hor
 }
 
 /* ---------- The sky: hot and pale, a few high thin clouds; stars and a moon at night ---------- */
-const alaNight = { value: 0 }; iwU.night = alaNight;
+const alaNight = { value: 0 }, alaGuns = { value: 0 }; iwU.night = alaNight; iwU.guns = alaGuns; // guns = how hard the big guns fire along the horizon (0 = silent)
 function iwSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), iwShader('vD = position; vW = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww;', `
     vec3 D = normalize(vD); float up = max(D.y, 0.), s = max(dot(D, sun), 0.); vec3 c = mix(hazeC, zenC, pow(up, .42)); c += (1. - night) * sunC * (.07 * pow(s, 5.) + .2 * pow(s, 50.) + 6. * smoothstep(.99985, .99995, s));
     if (D.y > .02) { vec2 q = D.xz / (D.y + .16); float n = texture2D(grain, vec2(q.x * .05, q.y * .16) + time * .0003).r * .65 + texture2D(grain, vec2(q.x * .17, q.y * .5) + time * .0005).r * .35, cl = smoothstep(.5, .78, n) * smoothstep(.03, .25, D.y); c = mix(c, hazeC * .35 + sunC * .36 + skyC * .1, cl * .42 * (1. - night * .8)); }
     if (night > 0.) { c += night * vec3(.9, .95, 1.) * (.12 * pow(s, 60.) + smoothstep(.99955, .99965, s) * (.8 + .2 * texture2D(grain, D.xy * 9.).r)); vec3 a = abs(D); vec2 u = (a.y > a.x && a.y > a.z ? D.xz / a.y : a.x > a.z ? D.zy / a.x : D.xy / a.z) * 46.; vec2 i = floor(u), f = fract(u) - .5; float h = fract(sin(dot(i, vec2(127.1, 311.7)) + dot(sign(D), vec3(3., 7., 13.))) * 43758.5453), h2 = fract(h * 91.7); c += night * step(.8, h) * h2 * h2 * smoothstep(.16, .03, length(f - (vec2(h2, fract(h * 37.)) - .5) * .6)) * smoothstep(.03, .3, D.y); }
-    gl_FragColor = vec4(c, 1.);`, { vary: 'varying vec3 vD;', head: 'uniform float night;', more: { side: THREE.BackSide, depthWrite: false } }));
+    if (guns > 0.) { float az = atan(D.x, abs(D.z)), east = step(0., D.z), sum = 0.; for (int k = 0; k < 4; k++) { float fk = float(k), n = 5. + fk * 1.7, j = az * n + fk * .37, i = floor(j), ph = fract(sin(i * 91.7 + fk * 17.3 + east * 5.) * 437.58), q = fract(time * (.7 + .6 * ph) + ph * 7.), w = (fract(j) - .5) * .5 / n * 2.; float s2 = w * w + (up - .004) * (up - .004) * 1.5, R = mix(520., 1500., ph); float in1 = 1. - 4. * (fract(j) - .5) * (fract(j) - .5); sum += exp(-q * 7.) * in1 * in1 * (exp(-s2 * R) * 1.5 + .16 * exp(-up * 16.)); } c += guns * vec3(1., .6, .26) * (sum + .1 * exp(-up * 14.)) * mix(.3, 1.3, east) * smoothstep(0., .3, abs(D.z)); }   // flashes of hundreds of guns behind you, and shells bursting far ahead
+    gl_FragColor = vec4(c, 1.);`, { vary: 'varying vec3 vD;', head: 'uniform float night, guns;', more: { side: THREE.BackSide, depthWrite: false } }));
   m.frustumCulled = false; m.renderOrder = -2; return m;
 }
 
@@ -1049,7 +1076,7 @@ const iwLitMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors:
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 iwP = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\niwP = instanceMatrix * iwP;\n#endif\nvW = (modelMatrix * iwP).xyz;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + IW_COMMON).replace('#include <fog_fragment>', `
     vec3 fN = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(fN, eyeP - vW) < 0.) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b);
-    gl_FragColor.rgb = hazed(diffuseColor.rgb * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * max(dot(fN, sun), 0.) * mix(1., im.r, onLand)), distance(vW, eyeP), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * caveLight(fN);`);
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * max(dot(fN, sun), 0.) * mix(1., im.r, onLand)), distance(vW, eyeP), vW.y); { vec3 fl = flashL.xyz - vW; gl_FragColor.rgb += diffuseColor.rgb * (flare(fN) + vec3(1., .7, .38) * flashL.w * max(dot(fN, normalize(fl)), 0.) / (1. + .05 * dot(fl, fl))); } if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * caveLight(fN);`);
 }; m.extensions = { derivatives: true }; return m; };
 const iwMats = {};
 function iwScatter(G, geo, n, place, far = 1) { // many copies of one shape, in groups by area so the ones behind you aren't drawn
@@ -1135,7 +1162,7 @@ const tkPaint = iwShader('vC = color; vP = position; vN = normalize(mat3(modelMa
   c = mix(c, c * .62, smoothstep(.5, .8, g3.r) * .45 * (1. - abs(vO.y)) * (1. - dark));                                                 // streaks
   c = mix(c, vec3(.56, .455, .315), clamp(max(vO.y, 0.) * (.18 + .5 * smoothstep(.4, .75, g1.r)) + dark * .22 * g2.r, 0., .7));          // dust
   vec3 b = vec3(g2.g - .5, g1.g - .5, g2.r - .5) * .16; N = normalize(N + b); vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float low = smoothstep(.1, 1.3, vP.y);
-  vec3 L = skyC * (.42 + .36 * N.y) * (.45 + .55 * low) + vec3(.3, .235, .155) * sunC * (.42 - .4 * N.y) * (.5 + .5 * im.r) * (.6 + .4 * low) + sunC * max(dot(N, sun), 0.) * im.r; vec3 o = c * L * .92 + sunC * im.r * .05 * pow(max(dot(N, normalize(E + sun)), 0.), 24.) + skyC * .05 * pow(1. - max(dot(N, E), 0.), 4.);
+  vec3 L = skyC * (.42 + .36 * N.y) * (.45 + .55 * low) + vec3(.3, .235, .155) * sunC * (.42 - .4 * N.y) * (.5 + .5 * im.r) * (.6 + .4 * low) + sunC * max(dot(N, sun), 0.) * im.r + flare(N); vec3 o = c * L * .92 + sunC * im.r * .05 * pow(max(dot(N, normalize(E + sun)), 0.), 24.) + skyC * .05 * pow(1. - max(dot(N, E), 0.), 4.);
   vec3 f = flashL.xyz - vW; o += c * vec3(1., .7, .38) * flashL.w * max(dot(N, normalize(f)), 0.) / (1. + .1 * dot(f, f)); gl_FragColor = vec4(hazed(o, distance(vW, cameraPosition), 0.), 1.);`, { attr: 'attribute vec3 color;', vary: 'varying vec3 vC, vP, vN, vO;', more: { side: THREE.DoubleSide } });
 function tkBuild() {
   tk.g = new THREE.Group(); tk.g.rotation.order = 'YXZ'; tk.turret = new THREE.Group(); tk.barrel = new THREE.Group(); tk.barrel.position.set(0, 2.33, 1.2);
@@ -1571,7 +1598,7 @@ function folkRunOver() { const s = Math.sin(tk.yaw), c = Math.cos(tk.yaw); for (
 
 /* ---------- Your own crew ---------- */
 const CREW = { Harris: 'Harris, driver', Reid: 'Reid, gunner', Owens: 'Owens, loader', Mercer: 'Mercer, radio' }, crewUp = { list: [], t: 0 };
-function crewSay(who, text, s = 2.6) { if (crewUp.t > 1.2 && who !== 'Reid') return; const el = $('crew'); el.innerHTML = ''; const b = document.createElement('b'); b.textContent = CREW[who] + ': '; el.append(b, text); el.style.opacity = 1; crewUp.t = s; }
+function crewSay(who, text, s = 2.6) { if (crewUp.t > 1.2 && who !== 'Reid') return; const el = $('crew'); el.innerHTML = ''; const b = document.createElement('b'); b.textContent = (CREW[who] || who) + ': '; el.append(b, text); el.style.opacity = 1; crewUp.t = s; }
 function crewBuild() { // the driver and the radio operator ride with their heads out of the front hatches
   for (const [k, x, face] of [['crew0', 0.52, 0], ['crew3', -0.52, 3]]) { const g = new THREE.Group(), [head, body] = mnCut(IG[k], 1.485), h = new THREE.Mesh(head, iwMats.soft), pivot = new THREE.Group(); pivot.position.y = 1.47; h.position.y = -1.47; pivot.add(h); g.add(new THREE.Mesh(body, iwMats.soft), pivot); for (const s of [-1, 1]) { const a = new THREE.Mesh(IG.tommy_arm, iwMats.soft), f = new THREE.Mesh(IG.tommy_fore, iwMats.soft); a.position.set(s * 0.215, 1.36, 0); a.rotation.set(-0.62, 0, s * 0.2); f.position.set(s * 0.255, 1.12, 0.17); f.rotation.set(-1.5, 0, -s * 0.45); g.add(a, f); }
     const rim = new THREE.Mesh(mergeColored([[tf(new THREE.CylinderGeometry(0.27, 0.27, 0.02, 18), 0, 0, 0), '#0b0a08'], [tf(new THREE.TorusGeometry(0.28, 0.022, 6, 20).rotateX(Math.PI / 2), 0, 0.01, 0), '#8b7650'], [tf(new THREE.BoxGeometry(0.5, 0.035, 0.42), x > 0 ? 0.5 : -0.5, 0.05, 0, 0, 0, x > 0 ? 0.25 : -0.25), '#94805a']]), tkPaint); rim.position.set(x, 2.095, 1.02); tk.g.add(rim, g); g.position.set(x, 0.86, 0.98); crewUp.list.push({ g, pivot, x, up: 1, seed: face }); }
@@ -1586,9 +1613,9 @@ function folkClear() { // takes everyone away, ready to be put out afresh
 }
 /* ---------- Every frame ---------- */
 function folkUpdate(dt) {
-  if (!folk.ready) return; for (const T of folk.tanks) folkTankMove(T, dt); for (const G of folk.guns) folkGunMove(G, dt); folkRunOver(); crewMove(dt); for (const B of folk.batch.values()) B.n = 0; const cx = camera.position.x, cz = camera.position.z, fx = -Math.sin(camera.rotation.y), fz = -Math.cos(camera.rotation.y); player.pos.set(tk.x, 0, tk.z);
+  if (!folk.ready) return; for (const T of folk.tanks) folkTankMove(T, dt); for (const G of folk.guns) folkGunMove(G, dt); folkRunOver(); crewMove(dt); for (const B of folk.batch.values()) B.n = 0; const cx = camera.position.x, cz = camera.position.z, fx = -Math.sin(camera.rotation.y), fz = -Math.cos(camera.rotation.y); player.pos.set(foot.on ? foot.x : tk.x, 0, foot.on ? foot.z : tk.z);
   for (const s of soldiers) {
-    s.moving = 0; if (s.alive && s.walk) folkWalk(s, dt); if (s.alive && s.watch) { const d = Math.hypot(tk.x - s.pos.x, tk.z - s.pos.z), on = d < 260; s.seen = on; s.target = on ? player : null; if (on) s.yaw += clamp(tkTurn(Math.atan2(tk.x - s.pos.x, tk.z - s.pos.z) - s.yaw), -2 * dt, 2 * dt); }
+    s.moving = 0; if (s.alive && s.walk) folkWalk(s, dt); if (s.alive && s.watch) { const P = player.pos, d = Math.hypot(P.x - s.pos.x, P.z - s.pos.z), on = d < 260; s.seen = on; s.target = on ? player : null; if (on) s.yaw += clamp(tkTurn(Math.atan2(P.x - s.pos.x, P.z - s.pos.z) - s.yaw), -2 * dt, 2 * dt); }
     if (s.alive && s.de) { const ux = s.pos.x - tk.x, uz = s.pos.z - tk.z; if (ux * ux + uz * uz < 12 && Math.abs(tk.speed) > 1.5) folkKill(s); } else if (s.alive) { const ux = s.pos.x - tk.x, uz = s.pos.z - tk.z, d = Math.hypot(ux, uz); if (d < 3.4 && d > 0.01) { s.pos.x = tk.x + ux / d * 3.4; s.pos.z = tk.z + uz / d * 3.4; } } // your own men jump clear
     const dx = s.pos.x - cx, dz = s.pos.z - cz, d = Math.hypot(dx, dz), far = folkFar(d), show = d < CONFIG.men.seen && (d < 6 || dx * fx + dz * fz > d * 0.25); s.skip += dt; s.g.visible = false; if (!show) { if (!s.alive && !s.mm.still) menAnimate(s, Math.min(s.skip, 0.1)); s.skip = 0; continue; }
     const near = far < CONFIG.men.near; iwDetail(s, near); if (!(far > 45 && s.skip < 0.07)) { menAnimate(s, Math.min(s.skip, 0.2)); s.skip = 0; } if (near || s.mm.still) s.g.visible = true; else folkBatch(s); if (d < 170 && s.alive) iwShadeAdd(s.pos.x, s.pos.z, s.crouch ? 0.9 : 0.75, s.crouch ? 1.5 : 2.3);

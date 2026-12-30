@@ -17,7 +17,7 @@ const tkPaint = iwShader('vC = color; vP = position; vN = normalize(mat3(modelMa
   c = mix(c, c * .62, smoothstep(.5, .8, g3.r) * .45 * (1. - abs(vO.y)) * (1. - dark));                                                 // streaks
   c = mix(c, vec3(.56, .455, .315), clamp(max(vO.y, 0.) * (.18 + .5 * smoothstep(.4, .75, g1.r)) + dark * .22 * g2.r, 0., .7));          // dust
   vec3 b = vec3(g2.g - .5, g1.g - .5, g2.r - .5) * .16; N = normalize(N + b); vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float low = smoothstep(.1, 1.3, vP.y);
-  vec3 L = skyC * (.42 + .36 * N.y) * (.45 + .55 * low) + vec3(.3, .235, .155) * sunC * (.42 - .4 * N.y) * (.5 + .5 * im.r) * (.6 + .4 * low) + sunC * max(dot(N, sun), 0.) * im.r; vec3 o = c * L * .92 + sunC * im.r * .05 * pow(max(dot(N, normalize(E + sun)), 0.), 24.) + skyC * .05 * pow(1. - max(dot(N, E), 0.), 4.);
+  vec3 L = skyC * (.42 + .36 * N.y) * (.45 + .55 * low) + vec3(.3, .235, .155) * sunC * (.42 - .4 * N.y) * (.5 + .5 * im.r) * (.6 + .4 * low) + sunC * max(dot(N, sun), 0.) * im.r + flare(N); vec3 o = c * L * .92 + sunC * im.r * .05 * pow(max(dot(N, normalize(E + sun)), 0.), 24.) + skyC * .05 * pow(1. - max(dot(N, E), 0.), 4.);
   vec3 f = flashL.xyz - vW; o += c * vec3(1., .7, .38) * flashL.w * max(dot(N, normalize(f)), 0.) / (1. + .1 * dot(f, f)); gl_FragColor = vec4(hazed(o, distance(vW, cameraPosition), 0.), 1.);`, { attr: 'attribute vec3 color;', vary: 'varying vec3 vC, vP, vN, vO;', more: { side: THREE.DoubleSide } });
 function tkBuild() {
   tk.g = new THREE.Group(); tk.g.rotation.order = 'YXZ'; tk.turret = new THREE.Group(); tk.barrel = new THREE.Group(); tk.barrel.position.set(0, 2.33, 1.2);

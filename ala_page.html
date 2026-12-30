@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: El Alamein</title>
+<meta name="description" content="A first-person World War II game about El Alamein, October and November 1942: the minefields, the gun line and the breakout, in a British Sherman tank.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--olive:#2b2f33;--olive2:#3b4046;--line:#5d656d;--paper:#eee8d5;--red:#c8102e;--ink:#f3efe3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:16px/1.5 "Special Elite",ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#overlay{pointer-events:none} /* the 2D layer on top must let clicks and touches through to the game */
+#hud{position:fixed;inset:0;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.tag{font-family:Oswald,sans-serif;font-weight:500;font-size:17px;background:rgba(18,22,14,.66);padding:6px 12px;border-radius:6px;text-shadow:0 1px 2px #000;line-height:1.25}
+.tag b{font-weight:700;font-size:22px}
+.right{display:flex;gap:8px;align-items:flex-start}
+#pauseBtn,#skipBtn{pointer-events:auto;font:700 16px Oswald,sans-serif;color:var(--ink);background:rgba(18,22,14,.66);border:1px solid var(--line);border-radius:6px;min-width:44px;min-height:44px;cursor:pointer;padding:0 12px}
+#msg{position:absolute;left:0;right:0;top:18%;text-align:center;font:700 clamp(20px,3.4vw,30px) Oswald,sans-serif;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .4s;padding:0 16px}
+#crew{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));width:max-content;max-width:min(560px,82vw);text-align:center;font:500 18px Oswald,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 8px #000;opacity:0;transition:opacity .3s}
+#crew b{color:#9fd3ff;font-weight:500}
+#prompt{position:absolute;left:0;right:0;top:58%;text-align:center;font:700 clamp(26px,5vw,44px) Oswald,sans-serif;color:#ffe27a;text-shadow:0 2px 8px #000;display:none}
+#prompt small{display:block;font:500 16px Oswald,sans-serif;color:#f3efe3}
+#cutBar{width:min(260px,60vw);height:12px;margin:8px auto 0;border-radius:6px;background:rgba(18,22,14,.8);border:1px solid #0008;overflow:hidden;display:none}
+#cutBar i{display:block;height:100%;width:0;background:#e8b04a}
+#status{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(18,22,14,.66);border-radius:6px;padding:8px 12px;font:500 14px Oswald,sans-serif;display:none;min-width:150px}
+#status b{font:700 20px Oswald,sans-serif}
+#status .bar{height:8px;background:#20261a;border-radius:4px;overflow:hidden;margin-top:4px}
+#status .bar i{display:block;height:100%;width:100%;background:#9fc46a;transition:width .3s}
+#hint{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;font:500 14px Oswald,sans-serif;color:#d9d3bd;text-shadow:0 1px 3px #000;opacity:.9}
+body.sunlit #vignette{opacity:.22}body.sunlit #game+div{opacity:.5}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(4,4,8,.7))}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(200,16,46,.7));opacity:0}
+#blast{position:fixed;inset:0;pointer-events:none;background:#ffe2b0;opacity:0;mix-blend-mode:screen}
+#water{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(30,60,70,.12),rgba(8,24,30,.7));opacity:0;transition:opacity .4s}
+#fade{position:fixed;inset:0;pointer-events:none;background:#000;opacity:0;transition:opacity 1.2s}
+#actBtn{position:fixed;right:calc(18px + env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom));width:100px;height:100px;border-radius:50%;background:rgba(200,16,46,.85);border:3px solid #f3efe3aa;color:#fff;font:700 19px Oswald,sans-serif;display:none;touch-action:none}
+body.touch #actBtn.show{display:block}
+#obj{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(76px + env(safe-area-inset-top));max-width:min(380px,70vw);background:rgba(18,22,14,.66);border-left:3px solid #ffe27a;border-radius:4px;padding:6px 10px;font:500 15px/1.3 Oswald,sans-serif;display:none}
+#ammo{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(18,22,14,.66);border-radius:6px;padding:8px 12px;font:500 14px Oswald,sans-serif;display:none;min-width:150px;text-align:right}
+#ammo b{font:700 28px Oswald,sans-serif}
+#ammo .bar{height:8px;background:#20261a;border-radius:4px;overflow:hidden;margin-top:6px}
+#ammo .bar i{display:block;height:100%;width:100%;background:#9fc46a;transition:width .3s}
+#footBtns{display:none}
+body.touch.foot #footBtns{display:block}
+body.touch.foot #ammo{bottom:auto;top:calc(10px + env(safe-area-inset-top));right:calc(66px + env(safe-area-inset-right));padding:4px 10px;min-width:110px;line-height:1.2}
+body.touch.foot #ammo b{font-size:22px}
+.fb{position:fixed;border-radius:50%;background:rgba(18,22,14,.6);border:2px solid #f3efe388;color:#fff;font:700 14px Oswald,sans-serif;width:62px;height:62px;padding:0;touch-action:none;z-index:2}
+.fb.on{background:rgba(232,176,74,.55)}
+#fbFire{right:calc(20px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:96px;height:96px;background:rgba(200,16,46,.8);font-size:18px}
+#fbAim{right:calc(128px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
+#fbReload{right:calc(126px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom))}
+#fbNade{right:calc(62px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom))}
+#fbCricket{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom))}
+#fbCrouch{right:calc(196px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
+#fbJump{right:calc(132px + env(safe-area-inset-right));bottom:calc(182px + env(safe-area-inset-bottom));display:none}
+#fbJump.show{display:block}
+#fbUse{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom));display:none;background:rgba(232,176,74,.75)}
+#fbUse.show{display:block}
+body.foot #hint{bottom:auto;top:calc(130px + env(safe-area-inset-top))}
+body.foot #msg{top:30%}
+#flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
+#flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}
+@media(max-width:600px){#hint{bottom:auto;top:calc(86px + env(safe-area-inset-top));font-size:13px;padding:0 12px}}
+.screen{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,8,12,.55);padding:16px;z-index:5}
+.card{background:var(--olive);border:2px solid var(--line);border-radius:10px;max-width:660px;width:100%;max-height:92vh;overflow:auto;padding:clamp(18px,4vw,32px);box-shadow:0 20px 60px #000a;touch-action:pan-y}
+.card h1{font:700 clamp(32px,6vw,50px)/1.05 Oswald,sans-serif;margin:0 0 6px}
+.card h2{font:700 clamp(24px,4vw,34px)/1.1 Oswald,sans-serif;margin:0 0 8px}
+.date{font:500 16px Oswald,sans-serif;color:#d9cf9f;margin:0 0 14px}
+.card p{margin:0 0 12px;max-width:66ch}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px;background:#202428;border-radius:8px;padding:12px 14px;margin:6px 0 16px}
+.keys b{font:500 15px Oswald,sans-serif;color:#ffe27a}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.btn{font:700 18px Oswald,sans-serif;background:var(--red);color:#fff;border:0;border-radius:6px;padding:10px 22px;min-height:48px;cursor:pointer}
+.btn.alt{background:transparent;border:2px solid var(--paper);color:var(--paper)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,#pauseBtn:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:6px 0 14px}
+.stats div{background:#202428;border-radius:8px;padding:8px 12px}
+.stats b{display:block;font:700 26px/1.1 Oswald,sans-serif;color:#ffe27a}
+.stats span{font-size:13px}
+.history{border-left:3px solid var(--red);padding-left:12px;font-size:15px}
+.small{font-size:13px;color:#cfc8ae}
+.hide{display:none!important}
+.diff{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
+.diff button{font:500 16px Oswald,sans-serif;min-height:44px;padding:6px 18px;border-radius:6px;border:2px solid var(--paper);background:transparent;color:var(--paper);cursor:pointer}
+.diff button[aria-pressed=true]{background:var(--paper);color:#1d2215}
+.diff button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.diff span{font:500 15px Oswald,sans-serif}
+#campLine{font-weight:700}
+/* ---------- Phone text layout: keep messages clear of the buttons and of each other ---------- */
+/* Landscape phones: the buttons fill the bottom right, so talk and tips go in the bottom left, the big prompt just under the crosshair */
+@media (orientation: landscape) {
+  body.touch.foot #crew{left:calc(14px + env(safe-area-inset-left));right:calc(272px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;bottom:calc(10px + env(safe-area-inset-bottom));text-align:left;font-size:15px;line-height:1.25;background:rgba(0,0,0,.35);border-radius:6px;padding:3px 8px;pointer-events:none}
+  body.touch.foot #hint{top:auto;bottom:calc(62px + env(safe-area-inset-bottom));left:calc(14px + env(safe-area-inset-left));right:calc(272px + env(safe-area-inset-right));text-align:left;font-size:13px;line-height:1.25;padding:0;pointer-events:none}
+  body.touch.foot #prompt{top:calc(50% + 16px);left:0;right:calc(272px + env(safe-area-inset-right));padding-left:calc(14px + env(safe-area-inset-left));font-size:clamp(20px,3.6vw,28px);pointer-events:none}
+  body.touch.foot #prompt small{font-size:14px}
+  body.touch.foot #msg{top:calc(138px + env(safe-area-inset-top));font-size:clamp(18px,3vw,24px)}
+  body.touch.foot #fbUse{right:calc(196px + env(safe-area-inset-right));bottom:calc(180px + env(safe-area-inset-bottom))}
+}
+/* Upright phones: the buttons fill the bottom, so talk sits above them */
+@media (orientation: portrait) {
+  body.touch.foot #crew{bottom:calc(300px + env(safe-area-inset-bottom));max-width:92vw;font-size:16px;pointer-events:none}
+  body.touch.foot #prompt{top:33%;font-size:clamp(22px,6vw,30px);pointer-events:none}
+}
+
+#fbSwap{right:calc(196px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom));display:none}
+#fbSwap.show{display:block}
+
+/* ---------- The tank's own controls and numbers ---------- */
+#sight{position:fixed;inset:0;pointer-events:none;display:none}
+#sight.on{display:block}
+#aim{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ffe2a0;border-radius:50%;pointer-events:none;box-shadow:0 0 0 1px #0007,inset 0 0 0 1px #0007}
+#aim:after{content:"";position:absolute;left:13px;top:13px;width:4px;height:4px;border-radius:50%;background:#ffe2a0}
+#aim.load{border-style:dashed;opacity:.6}
+#eye{position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fffc;box-shadow:0 0 2px #000;pointer-events:none}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:14px;align-items:center;padding:7px 14px;pointer-events:none;white-space:nowrap}
+#panel b{display:block;font-size:19px;line-height:1.1}
+#panel small{font-weight:500;opacity:.85}
+#bar{width:96px;height:9px;border-radius:5px;background:#0008;overflow:hidden;margin-top:5px}
+#bar i{display:block;height:100%;width:100%;background:#e0a54a}
+.pad{position:fixed;display:none;border-radius:50%;border:2px solid #fff5;background:rgba(24,19,13,.5);color:inherit;font:700 16px system-ui,sans-serif;align-items:center;justify-content:center}
+#fire{right:calc(22px + env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom));width:96px;height:96px;background:rgba(150,54,24,.7)}
+#mg{right:calc(130px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:13px}
+#swap{right:calc(34px + env(safe-area-inset-right));bottom:calc(174px + env(safe-area-inset-bottom));width:72px;height:72px;font-size:13px}
+#stick{left:calc(30px + env(safe-area-inset-left));bottom:calc(40px + env(safe-area-inset-bottom));width:132px;height:132px;pointer-events:none}
+#stick i{width:54px;height:54px;border-radius:50%;background:#fff6}
+.box{background:rgba(18,22,14,.62);border-radius:8px;font-family:Oswald,sans-serif}
+#hull{width:80px;height:9px;border-radius:5px;background:#0008;overflow:hidden;margin-top:5px}#hull i{display:block;height:100%;width:100%;background:#9fc46a}
+#crew{pointer-events:none}#hud{z-index:1}#crew b{color:#f0bd6a}
+.foot #panel,.foot #aim,.foot #eye,body:not(.play) #aim,body:not(.play) #eye,body:not(.play) #panel,body:not(.tank) #panel{display:none!important}
+.tank #ammo{display:none!important}.foot #ammo{display:block}
+.touch.play #stick{display:flex}.touch.play.tank #fire,.touch.play.tank #mg,.touch.play.tank #swap{display:flex}
+body.touch.foot #footBtns{display:none}body.touch.foot.play #footBtns{display:block}
+#fbJump{display:block;right:calc(196px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom))}
+#footBtns #fbUse{right:calc(150px + env(safe-area-inset-right))}
+body.touch.tank #fbUse.show{display:block}body.touch.tank.play #footBtns{display:block}body.touch.tank #footBtns .fb:not(#fbUse){display:none}
+body.tank #hint{bottom:auto;top:calc(130px + env(safe-area-inset-top))}
+body.foot #prompt{top:27%;bottom:auto}
+#fbUse{width:76px;height:76px;font-size:17px}
+#mark{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:1}#mark div{position:absolute;left:-60px;width:120px;top:-34px;text-align:center;font:500 14px Oswald,sans-serif;color:#ffc85a;text-shadow:0 1px 3px #000}#mark div::before{content:"";display:block;width:12px;height:12px;margin:0 auto 2px;border:2px solid #ffc85a;transform:rotate(45deg);background:#0006}
+#cross{--g:8px;position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;color:#fffd}#cross i{position:absolute;background:currentColor;box-shadow:0 0 2px #000}#cross i:nth-child(1){left:-1px;width:2px;height:8px;bottom:var(--g)}#cross i:nth-child(2){left:-1px;width:2px;height:8px;top:var(--g)}#cross i:nth-child(3){top:-1px;height:2px;width:8px;right:var(--g)}#cross i:nth-child(4){top:-1px;height:2px;width:8px;left:var(--g)}#cross.hit{color:#ff5a3c}
+#from{position:fixed;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .3s;pointer-events:none}#from::before{content:"";position:absolute;left:-22px;top:-24vmin;border:22px solid transparent;border-top-width:0;border-bottom:16px solid #dc1e1e}
+body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + env(safe-area-inset-top));bottom:auto;left:calc(14px + env(safe-area-inset-left));right:auto;max-width:42vw;text-align:left;font-size:14px;line-height:1.25;padding:0}
+@media(orientation:portrait){body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{max-width:86vw;top:calc(118px + env(safe-area-inset-top))}.touch.foot #stick{width:84px;height:84px}.touch #panel{bottom:calc(216px + env(safe-area-inset-bottom))}body.touch.tank #crew{bottom:calc(290px + env(safe-area-inset-bottom));max-width:92vw}#hull,#bar{width:60px}}
+@media(orientation:landscape) and (max-height:480px){body.touch.tank #crew{bottom:auto;top:calc(26% + 40px);font-size:15px;left:27vw;right:37vw;transform:none;max-width:none}#panel{padding:4px 10px;gap:10px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="sight"></canvas>
+<div id="vignette"></div><div id="hurt"></div>
+<div id="aim"></div><div id="eye"></div><div id="cross"><i></i><i></i><i></i><i></i></div><div id="from"></div><div id="mark"><div id="markD"></div></div>
+<div id="hud" class="hide">
+  <div class="top"><div class="tag"><span id="phaseName"></span><br><b id="clock"></b></div><div class="right"><button id="pauseBtn" aria-label="Pause">II</button></div></div>
+  <div id="msg"></div><div id="crew"></div>
+  <div id="prompt"><span id="promptText"></span><small id="promptSmall"></small><div id="cutBar"><i id="cutFill"></i></div></div>
+  <div id="hint"></div><div id="obj"></div>
+  <div id="ammo"><b id="ammoNum"></b> / <span id="ammoSpare"></span><br><span id="nades"></span><div class="bar"><i id="hpBar2"></i></div></div>
+</div>
+<div id="panel" class="box"><svg id="icon" width="44" height="44" viewBox="-22 -22 44 44"><g id="iHull"><rect x="-9" y="-14" width="18" height="28" rx="3" fill="#cdb68a"/><rect x="-11" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/><rect x="7" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/></g><g id="iTur"><rect x="-1.6" y="-21" width="3.2" height="19" fill="#e0a54a"/><circle r="6.5" fill="#e0a54a" stroke="#3a2d1a"/></g></svg><span><b id="kmh">0</b><small>km/h</small></span><span><small id="gunS">Gun ready</small><div id="bar"><i></i></div></span><span><small>Armour</small><div id="hull"><i></i></div></span></div>
+<div id="stick" class="pad"><i></i></div><button id="swap" class="pad">SIGHT</button><button id="mg" class="pad">MG</button><button id="fire" class="pad">FIRE</button>
+<div id="footBtns"><button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button><button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbJump">JUMP</button><button class="fb" id="fbUse">USE</button></div>
+<div id="fade"></div>
+
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>El Alamein</h1>
+    <p class="date">October and November 1942 · Egypt</p>
+    <p>For months the British army and Rommel's Germans and Italians have faced each other across the desert, near a small railway station called El Alamein. Now the British are going to break through. You command a <b>Sherman tank</b>, with Harris driving, Reid on the gun, Owens loading and Mercer on the radio.</p>
+    <p><b>Part 1: The Devil's Garden.</b> The night of 23 October. Hundreds of guns light up the desert. Drive up to the minefield, climb down, and <b>lead your tank on foot</b> along a lane marked with white tape and small lamps. Lift the mines the engineers missed. When <b>flares</b> light you up, get behind sandbags and crouch; run while it is dark. Take the <b>machine gun nest</b>, climb back in, and fight your way out.</p>
+    <p class="small">Part 2: The Gun Line, and Part 3: Breakout, are still being built.</p>
+    <p><b>Medals:</b> finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
+    <div class="keys">
+      <b>Tank</b><span>WASD drive · mouse aims · click fires · right button or Space: machine gun · E or Q: gun sight. Touch: left thumb drives, right side aims</span>
+      <b>On foot</b><span>WASD walk · Shift run · C crouch · Space jump · click fires · right-click aims · R reload · G grenade. Touch: push the left thumb all the way to run</span>
+      <b>Use</b><span>E (or USE) climbs in and out. Hold it to lift a mine</span>
+      <b>Other</b><span>P or Esc: pause</span>
+    </div>
+    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
+    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><a class="btn alt" href="alamein_look.html" style="text-decoration:none">Tank tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <p class="small" id="bestLine" style="margin-top:12px"></p>
+  </div>
+</div>
+<div id="pause" class="screen hide">
+  <div class="card">
+    <h2>Paused</h2>
+    <div class="btns">
+      <button class="btn" id="resumeBtn">Resume</button>
+      <button class="btn alt" id="restartBtn">Restart</button>
+      <button class="btn alt" id="menuBtn">Mission menu</button>
+      <button class="btn alt" id="qualityBtn2">Picture: Auto</button>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="screen hide">
+  <div class="card">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="stats" id="endStats"></div>
+    <p class="small" id="campLine"></p>
+    <p class="history" id="endHistory"></p>
+    <p class="small" id="endNext"></p>
+    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+//KIT
+</script>
+<script>
+{
+//SETTINGS
+//TOOLS
+//DESERT
+//TANK
+//PEOPLE
+//GAME
+//GARDEN
+setTimeout(() => {
+  const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
+  try { iwBuild(scene); } catch (e) { no(e); return; }
+  iwLoadShapes(['alatank.glb', 'alamein.glb', 'ww2weapons.glb']).then(() => { tkBuild(); folkBuild(); crewBuild(); hands.L = IG.hand_l; hands.R = IG.hand_r; inHands(gunView, gunFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]); gardenBuild(); toMenu(); $('startBtn').textContent = 'Part 1: The Devil\'s Garden'; $('startBtn').disabled = false; ready = true; last = performance.now(); }).catch(no);
+}, 60);
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
