@@ -83,7 +83,7 @@ function postHit(p) { // your bullet struck here: into the slit? Then the gun fa
   for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 1.7) { P.mg.hush = BE.mgHush; P.mg.t = 0.2; foot.hitMarker = 0.2; if (!foot.said.hush) { foot.said.hush = 1; callout("You hit the slit! They've ducked, go, go!", true, 'Cpl. Reyes'); } }
 }
 function postBlast(p, mine) { if (part > 1) return cavesBlast(p); for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 2.7) postOut(P, mine); } // a grenade at the slit
-function postOut(P, mine) {
+function postOut(P, mine) { if (mine) slowMoment(1.6);
   P.alive = false; P.mg.flash.material.opacity = 0; const s = slitOf(P); explosion(T1.copy(s), 4); for (let k = 0; k < 7; k++) puff(smokePool, s, { life: rand(2, 4), s0: 0.6, s1: 3.4, color: '#1d1b1a', op: 0.85, vx: Math.sin(P.a) * rand(1, 4) + rand(-1, 1), vy: rand(0.5, 2), vz: Math.cos(P.a) * rand(1, 4) }); shake = Math.max(shake, 0.6);
   if (mine) { foot.kills += 2; foot.killMarker = 0.4; } if (P.i === 1 && mine) { foot.score += BE.scoring.extraPost; msg('The second gun post is out: bonus', 2); }
 }
@@ -262,7 +262,7 @@ function boatsLoad() { // your squad and three more with you, three men in each 
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)) }; }
 const START = { ride: [40, -5, 0], quiet: [35.4, -7.4, 0], storm: [33, -27, 0.4], post: [-9, -56, 0.6], off: [-40.5, -80, 0.5] };
 function startPart(cp = 'ride', keepMouse) {
-  if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
+  if (!ready) return; endStay = false; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
   clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0;
   clearPools(); impacts.length = incoming.length = timers.length = groundFires.length = 0; part = CAVE_START[cp] ? 2 : FLAG_START[cp] ? 3 : 1; cavesReset(cp); flagReset(cp); mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true;
   Object.assign(barrage, { on: false, quietT: 0, salvoT: 0, left: 0, n: 1, thin: 1 }); war.on = false; war.navalT = 1; for (const P of POSTS) P.alive = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
@@ -293,7 +293,7 @@ function checkpoint(cp, text) {
 function burnBoat() { const L = boats[1]; addGroundFire(-46, iwH(-46, -88) + 0.2, -88, 1.2); addGroundFire(12, iwH(12, -47) + 0.1, -47, 1); addGroundFire(L.x, iwH(L.x, L.z) + 1.7, L.z, 1.7); }
 function openFire(quick) { // every gun and mortar on the island at once
   const go = () => {
-    war.on = true; barrage.on = true; barrage.quietT = 5.5; POSTS.forEach((P, i) => { P.mg.t = i * 0.4; }); burnBoat(); if (!quick) { explosion(V(boats[1].x, iwH(boats[1].x, boats[1].z) + 1.5, boats[1].z), 9); shake = 1; }
+    war.on = true; barrage.on = true; barrage.quietT = 5.5; POSTS.forEach((P, i) => { P.mg.t = i * 0.4; }); burnBoat(); if (!quick) { slowMoment(); explosion(V(boats[1].x, iwH(boats[1].x, boats[1].z) + 1.5, boats[1].z), 9); shake = 1; }
     for (const s of soldiers) if (!s.de && !s.name && s.alive && !s.on) { const h = holeSpot(s.hole ?? 0); s.home.set(h[0], 0, h[1]); s.speed = rand(3.6, 4.6); s.stay = true; s.lucky = true; }
     const open = soldiers.filter(s => s.lucky && s.pos.distanceTo(s.home) > 3); for (let k = 0; k < Math.min(4, open.length - 4); k++) { const s = open[k * 2] || open[k]; later(rand(0.3, 3.2), () => { if (s.alive) killSoldier(s, false); }); } later(6, () => { for (const s of soldiers) s.lucky = false; });
     spawnFoes('storm');
@@ -334,7 +334,7 @@ function updateStage(dt) {
     if (gun) { mark.p.set(NEST.x, hmg.position.y + 1.6, NEST.z); mark.label = 'Machine gun'; } else { mark.p.set(GOAL.x, iwH(GOAL.x, GOAL.z) + 1.6, GOAL.z); mark.label = 'Off the beach'; }
     say('a', 8, 'Machine gun ahead, in the pit! Go round it!', 'Cpl. Reyes'); if (!gun && !foot.said.nest) { foot.said.nest = 1; foot.score += S.nest; msg('Machine gun silenced', 2); }
     if (d < 9) { foot.stage = 'won'; foot.stageT = 0; foot.score += S.off; mark.on = false; barrage.on = false; msg('Off the beach', 3); callout("We made it across. Look at that thing. Tomorrow we start on the mountain.", true, 'Sgt. Dolan'); calloutT = 5; }
-  } else if (st === 'won') { setObjective('Off the beach'); if (foot.stageT > 6.5) endPart(true); }
+  } else if (st === 'won') { setObjective('Off the beach'); if (foot.stageT > 6.5) winPart(); }
 }
 function setUse(kind) { // show or hide the "press E" prompt
   if (kind === foot.useKind) return; foot.useKind = kind; if (kind) setPrompt(kind === 'skip' ? '' : USE_LABEL[kind] || CAVE_USE[kind] || FLAG_USE[kind], usingMouse ? 'Press E' : 'Tap USE'); else setPrompt(null);
@@ -375,8 +375,8 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); flagReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
-$('startBtn').onclick = () => { campFresh(); startPart('ride'); }; $('part2Btn').onclick = () => { campFresh(); startPart('ash'); }; $('part3Btn').onclick = () => { campFresh(); startPart('climb'); }; $('nextBtn').onclick = () => { campFresh(); startPart(PARTS[part + 1].first); }; $('againBtn').onclick = () => { campFresh(); startPart(PARTS[part].first); };
+function toMenu() { endStay = false; camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); flagReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
+$('startBtn').onclick = () => { startWithFilm('ride'); }; $('part2Btn').onclick = () => { startWithFilm('ash'); }; $('part3Btn').onclick = () => { startWithFilm('climb'); }; $('nextBtn').onclick = () => { startWithFilm(PARTS[part + 1].first); }; $('againBtn').onclick = () => { startWithFilm(PARTS[part].first); };
 $('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); };
 $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-iwo-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
@@ -390,8 +390,11 @@ function updateMenuView(dt) { // behind the menu: the beach and the volcano from
 /* ---------- Every frame ---------- */
 let last = performance.now();
 function loop(now) {
-  requestAnimationFrame(loop); if (!ready) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; updateWar(dt); pathBudget = COZY.pathsPerFrame; onesLeft = 1;
-  if (phase === 'menu' || phase === 'end') updateMenuView(dt);
+  requestAnimationFrame(loop); if (!ready) return; const real = Math.min(0.05, (now - last) / 1000); last = now; const opening = updateFilm(real), dt = filmTime(real); updateWar(real); updateSurf(); pathBudget = COZY.pathsPerFrame; onesLeft = 1;
+  if (opening) { /* the opening shots: the part hasn't started yet */ }
+  else if (film.mode === 'outro') { film.mt = mt; film.clock = dt; filmGame.live(dt); updateOutro(real); }
+  else if (phase === 'end' && endStay) { film.mt = mt; film.clock = dt; filmGame.live(dt); }
+  else if (phase === 'menu' || phase === 'end') updateMenuView(dt);
   else if (phase !== 'paused') {
     if (nextPlace) { const cp = nextPlace; nextPlace = ''; if (phase === 'foot') { checkpoint(cp, ''); startPart(cp, true); } }
     mt += dt; player.invuln -= dt; shake = Math.max(0, shake - dt * 2); flashScore *= Math.exp(-dt * 8); if (phase === 'foot') quality.update(dt);

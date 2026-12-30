@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>WW2: Iwo Jima</title>
-<meta name="description" content="A first-person World War II game about the landing on Iwo Jima, February 1945. Part 1, Black Sand.">
+<meta name="description" content="A first-person World War II game about Iwo Jima, February 1945: the black sand, the caves and the flag.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
@@ -91,6 +91,24 @@ body.foot #msg{top:30%}
 .diff button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
 .diff span{font:500 15px Oswald,sans-serif}
 #campLine{font-weight:700}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film #hud,body.film #hurt{visibility:hidden}
+body.film #footBtns{display:none!important}
 /* ---------- Phone text layout: keep messages clear of the buttons and of each other ---------- */
 /* Landscape phones: the buttons fill the bottom right, so talk and tips go in the bottom left, the big prompt just under the crosshair */
 @media (orientation: landscape) {
@@ -137,6 +155,7 @@ body.foot #msg{top:30%}
   <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbJump">JUMP</button><button class="fb" id="fbSwap">SWAP</button>
 </div>
 <div id="fade"></div>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FIELD ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 
 <!-- Main menu / briefing -->
 <div id="menu" class="screen">
@@ -163,7 +182,7 @@ body.foot #msg{top:30%}
       <button class="btn" id="part3Btn" disabled>Part 3: The Flag</button>
       <a class="btn alt" href="iwo_look.html" style="text-decoration:none">Look round the island</a>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small hide" id="modelLine"></p>
     
     <p class="small" id="bestLine" style="margin-top:12px"></p>
@@ -1059,6 +1078,7 @@ const CONFIG = {
     hard:   { movers: 2, nerve: 0.9, flank: 0.08, rest: 6,  blind: 3 },
   },
   look: { touchSensitivity: 1 },
+  surf: 0.3,                 // how loud the waves are at the water's edge (0 = off)
   clockStart: 8 * 60 + 56,   // 8:56 AM, 19 February 1945
   clockMinutesPerSecond: 0.1,
   detail: 'auto',            // 'auto', or a number from 0.3 (fast) to 1.5 (more smoke, rocks and bushes)
@@ -1300,7 +1320,7 @@ function warBlast(vol, tone = 700, rate = 1) { // one of the big shells: the low
 }
 function updateWar(dt) { // how loud the battle is depends on where you are; silent in the menus and when paused
   if (!WAR.gain || (WAR.checkT -= dt) > 0) return; WAR.checkT = 0.2;
-  const quiet = phase === 'menu' || phase === 'paused' || phase === 'between' || phase === 'end', v = quiet ? 0 : warLevel(), slow = 1;
+  const quiet = phase === 'menu' || phase === 'paused' || phase === 'between' || phase === 'end', v = quiet ? 0 : warLevel(), slow = film.slowT > 0 ? 0.55 : 1;
   if (v !== WAR.vol) { WAR.vol = v; WAR.gain.gain.setTargetAtTime(v, ac.currentTime, quiet ? 0.12 : 1.2); }
   for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
   if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
@@ -1894,7 +1914,7 @@ function updateFoot(dt) {
   camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, foot.tilt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
-  setSound(foot.seated ? 0.16 : tankHum(), part === 3 ? 0.02 + 0.05 * clamp((player.pos.x + 200) / -160, 0, 1) : 0.02, 1.25); // (it is windier up on the volcano)
+  setSound(foot.seated ? 0.16 : tankHum(), part === 3 ? 0.06 + 0.09 * clamp((player.pos.x + 200) / -160, 0, 1) : 0.02, 1.25); // (it is windier up on the volcano)
   updateWeapons(dt);
   // ammo display
   $('ammoNum').textContent = foot.reloadT > 0 ? '…' : foot.ammo; $('ammoSpare').textContent = foot.spare; $('nades').textContent = `${WNAME[foot.weapon]} · Grenades ${foot.nades}`;
@@ -2744,7 +2764,7 @@ function tankShell() { // the big gun at the concrete post
   tank.gunT = 2.6; tank.shells++; const p = tankMuzzle(V()); tankGun(p, 1.2); puff(glowPool, p, { life: 0.2, s0: 4, s1: 1.5, color: '#ffd48a' }); for (let i = 0; i < 6; i++) puff(smokePool, p, { life: rand(1, 2.4), s0: 0.8, s1: 3.2, color: '#8a8378', op: 0.6, vx: rand(-3, 1), vy: rand(0, 1.4), vz: rand(-1, 1) }); shake = Math.max(shake, 0.5);
   later(0.12, () => { explosion(T1.copy(FORT.gun), tank.shells >= 3 ? 9 : 5); if (tank.shells >= 3) fortOut(); });
 }
-function fortOut() { FORT.alive = false; tank.done = true; fortHole.visible = true; foot.score += CA.scoring.fort; msg('The gun post is cracked open', 2.2); callout("Look at that! There's a tunnel behind it. It goes right under the mountain.", true, 'Cpl. Reyes'); calloutT = 4; }
+function fortOut() { slowMoment(1.6); FORT.alive = false; tank.done = true; fortHole.visible = true; foot.score += CA.scoring.fort; msg('The gun post is cracked open', 2.2); callout("Look at that! There's a tunnel behind it. It goes right under the mountain.", true, 'Cpl. Reyes'); calloutT = 4; }
 function cavesHit(p) { if (foot.stage === 'tank' && FORT.alive && FORT.gun.distanceTo(p) < 1.8) { fortMG.hush = 3; foot.hitMarker = 0.2; } }
 function cavesBlast(p) { if (foot.stage === 'cave') return; for (const k in mouths) { const M = mouths[k]; if (M.open && Math.hypot(M.x - p.x, M.z - p.z) < 4) M.hush = CA.nadeHush; } if (FORT.alive && FORT.gun.distanceTo(p) < 5) fortMG.hush = 7; } // a grenade keeps them in for a while
 
@@ -2860,7 +2880,7 @@ function cavesStage(dt) {
     const L = ['F', 'G', 'H'], n = sealing(L), M = markMouth(L); say('a', 2.6, 'That whole tunnel just went. Good work!'); if (t > 4.5) mouthOpen('F', ['Cpl. Reyes', 'Up on the slope! Two more!']); if (t > 5.5) mouthOpen('G'); if (n >= 1 && !foot.hT) foot.hT = t + 3; if (foot.hT && t > foot.hT) mouthOpen('H', ['Pvt. Whitlock', 'Behind you! By the tank!']);
     const d = Math.hypot(x + 197, z + 121.5); setObjective(n < 3 ? `Seal the last tunnel mouths: ${n} of 3` : 'Reach the path up the volcano'); if (n === 3) { mark.on = true; mark.p.set(-198, iwH(-198, -121) + 2, -121); mark.label = 'The path'; say('b', 0, "That's the last one. Now where's the way up this thing?");
       if (d < 5) { foot.hT = 0; foot.stage = 'won'; foot.stageT = 0; foot.score += CA.scoring.path; mark.on = false; msg('The foot of the volcano', 3); callout('There it is. A path, all the way to the top. Get some sleep. We climb in the morning.', true, 'Sgt. Dolan'); calloutT = 5; } }
-  } else if (st === 'won') { setObjective('The foot of the volcano'); if (foot.stageT > 6.5) endPart(true); }
+  } else if (st === 'won') { setObjective('The foot of the volcano'); if (foot.stageT > 6.5) winPart(); }
 }
 function cavesUse(kind) { if (kind === 'seal' && foot.mouth) setCharge(foot.mouth); else if (kind === 'enter') goTo('cave'); else if (kind === 'fuse') { foot.fuse = caLevel().fuse; foot.throwT = 0.7; callout('It\'s lit! Run!', true, 'You'); calloutT = 2.5; for (const s of soldiers) s.alerted = true; } }
 const lampNear = [];
@@ -3001,7 +3021,7 @@ function flagStage(dt) {
     if (!FL.over && (left <= 0 || n === 4)) { FL.over = 0.01; for (const q of M) mouths[q].hush = 999; foot.score += FC.scoring.hold; callout("That's the rest of the company coming up! Hold on!", true, 'Sgt. Dolan'); calloutT = 3.5; for (let i = 0; i < 6; i++) { const [a, b] = pathAt(0.955 - i * 0.008, i % 2 ? 1 : -1), s = addSoldier(false, 'hold', a, b, { yaw: -1.5 }); s.home.set(FLAG_AT.x - 1 + (i % 3) * 2, 0, FLAG_AT.z + (i < 3 ? -6 - i : 5 + i)); s.speed = 4.6; } }
     if (FL.over) { FL.over += dt; setObjective('Hold on: more Marines are coming up'); mark.on = false; setUse(null); if (FL.over > 5 && (FL.clearT = (FL.clearT || 0) - dt) <= 0) { FL.clearT = 1; const s = soldiers.find(s => s.de && s.alive); if (s) killSoldier(s, false); else { foot.stage = 'won'; foot.stageT = 0; msg('The summit is ours', 3); callout('It\'s quiet. Look at it fly.', true, 'Sgt. Dolan'); calloutT = 5; } } return; }
     setObjective(FL.fallen > 0 ? 'The flag is down! Cover the squad while they raise it again' : `Hold the summit: ${fmtTime(Math.max(0, Math.ceil(left)))} · caves sealed ${n} of 4`); markMouth(M); say('a', 14, 'Seal those caves and it\'s over sooner! Watch for men with charges!');
-  } else if (st === 'won') { setObjective('The summit of Mount Suribachi'); mark.on = false; if (foot.stageT > 8.5) endPart(true); }
+  } else if (st === 'won') { setObjective('The summit of Mount Suribachi'); mark.on = false; if (foot.stageT > 8.5) winPart(); }
 }
 function flagUse(kind) {
   if (kind === 'seal') return cavesUse('seal'); if (kind === 'pipe') { foot.step = 2; foot.carry = true; FL.pipe.visible = false; FL.arm.visible = true; gunUp(false); foot.aimTouch = false; noise(0.2, 'bandpass', 900, 0.2); callout("That'll do. It weighs a ton. Bring it up here!", true, 'Cpl. Reyes'); calloutT = 3; } if (kind === 'raise') startRaise();
@@ -3009,6 +3029,165 @@ function flagUse(kind) {
 function flagUpdate(dt) { // every frame in this part
   rollsTick(dt); if (FL.fallen > 0) { FL.fallen -= dt; const k = FC.fallen - FL.fallen, up = k < 1 ? 1 - 0.75 * iwStep(0, 1, k) : 0.25 + 0.75 * iwStep(3, FC.fallen, k); poleTilt(up); FL.open = 0.25 + 0.75 * up; if (FL.fallen <= 0) { poleTilt(1); FL.open = 1; callout("It's back up!", true, 'Cpl. Reyes'); } } if (FL.cloth.visible) clothMove();
 }
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, lastSlow: -1e9, fov: 70, end: null, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+/* ---------- Film moments on Iwo Jima: the opening shots of each part, and the view when you win. The film itself is film_core.js, shared with the other battles ---------- */
+const glideIn = { pending: false }, handsOff = on => { if (on) { rifleView.visible = tommyView.visible = FL.arm.visible = false; } };
+const shotAt = (x, z, h) => V(x, Math.max(0, iwH(x, z)) + h, z); // a camera place: h metres above the ground or the sea
+const overGround = move => k => { move(k); const p = camera.position, y = Math.max(0, iwH(p.x, p.z)) + 1; if (p.y < y) p.y = y; }; // (never under the sand)
+const cut = (move, start) => ({ move: overGround(move), start: () => { jumped = true; if (start) start(); } });
+const squadCut = () => { // your squad from just behind, with the volcano ahead of them
+  const L = soldiers.filter(s => s.name && s.alive), c = V(), f = [-Math.sin(foot.yaw), -Math.cos(foot.yaw)]; for (const s of L) { c.x += s.pos.x / L.length; c.z += s.pos.z / L.length; }
+  const at = (a, b, h) => shotAt(c.x + f[0] * a - f[1] * b, c.z + f[1] * a + f[0] * b, h); return cut(moveShot(at(-5.4, 1.6, 1.9), at(-4.5, 1.1, 1.8), at(12, 0, 3.6))); };
+const climbers = () => { // your squad coming up the path toward the camera (the part starts afresh afterwards, so they can be put anywhere)
+  const [ax, az] = pathAt(0.536, -0.6), [bx, bz] = pathAt(0.533, -0.5), [cx, cz] = pathAt(0.512); return cut(moveShot(shotAt(ax, az, 1.5), shotAt(bx, bz, 1.55), shotAt(cx, cz, 1.3)), () => {
+    const [px, pz] = pathAt(0.6); player.pos.set(px, 0, pz); soldiers.filter(s => s.name).forEach((s, i) => { const [x, z, , a] = pathAt(0.514 - i * 0.004, [-1.5, 1.3, 0][i]); s.pos.set(x, 0, z); s.yaw = a; s.mm.x = x; s.mm.z = z; }); }); };
+const filmGame = {
+  hold() { film.mt = mt; player.invuln = 99; }, touch: () => setTouchMode(),
+  release() { startPart(PARTS[part].first, true); }, // the part begins afresh, exactly as it would without the film
+  me() { const a = foot.yaw + Math.PI, s = addSoldier(false, 'hold', player.pos.x, player.pos.z, { yaw: a, gun: 'garand' }); s.stay = true; }, // you, standing where you stood
+  live(dt) { // the war goes on behind the film
+    mt = film.mt + film.clock; for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); }
+    updateBoats(dt); updateSoldiers(dt); updateBullets(dt); updateFires(dt); updatePosts(dt); if (part === 1) navalFire(dt); if (part > 1) cavesUpdate(dt); if (part === 3) flagUpdate(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); shake = 0; screenFlash = Math.max(0, screenFlash - dt * 2);
+  } };
+const FILM_PARTS = {
+  1: { title: 'Off the beach', shots: () => { const L = boats[0]; return [
+      cut(moveShot(V(120, 30, 262), V(104, 24, 222), V(-70, 26, -70)), () => { for (let i = 0; i < 4; i++) later(i * 0.3, () => { war.navalT = 0; }); }),
+      cut(k => filmLook(V(L.x - 8.5 + k * 2, 2.1, L.z - 12 + k * 2), V(L.x + 0.5, 1.9, L.z + 1))),
+      cut(moveShot(V(-30, 7, 62), V(-44, 6, 44), V(-260, 52, -130)), () => { war.navalT = 0; })]; },
+    orders: ['19 FEBRUARY 1945, 8:55 AM', 'GREEN BEACH, IWO JIMA', '', 'LAND AT THE FOOT OF THE VOLCANO.', 'GET OFF THE SAND.', 'CUT THE VOLCANO OFF.'],
+    end: () => { const p = player.pos; return moveShot(shotAt(p.x - 7, p.z - 5, 2.6), shotAt(p.x - 26, p.z - 30, 30), shotAt(p.x, p.z, 1.3), V(20, 0, 40)); } },
+  2: { title: 'The caves are sealed', shots: () => { const s = soldiers.find(s => s.de && s.alive), list = [cut(moveShot(shotAt(-52, -92, 17), shotAt(-66, -104, 15), V(-215, 40, -145)))];
+      if (s) { const a = s.yaw, x = s.pos.x, z = s.pos.z, at = (f, r, h) => shotAt(x + Math.sin(a) * f + Math.cos(a) * r, z + Math.cos(a) * f - Math.sin(a) * r, h); list.push(cut(moveShot(at(-2.6, 1.3, 1.75), at(-2.1, 1.0, 1.65), at(14, 0, 1)))); } list.push(squadCut()); return list; },
+    orders: ['20 FEBRUARY 1945', 'MOUNT SURIBACHI, IWO JIMA', '', 'SEAL THE CAVES.', 'KEEP THE TANK ALIVE.', 'OPEN THE WAY TO THE TOP.'],
+    end: () => { const p = player.pos; return moveShot(shotAt(p.x + 6, p.z + 4, 2.4), shotAt(p.x + 42, p.z + 26, 24), shotAt(p.x, p.z, 1.3), V(VOLC.x + 90, VOLC.h * 0.62, VOLC.z)); } },
+  3: { title: 'The flag is flying', shots: () => { const [x, z] = pathAt(0.6), [x2, z2] = pathAt(0.62); return [
+      cut(moveShot(V(-90, 62, 40), V(-112, 74, 22), V(VOLC.x + 50, 74, VOLC.z))),
+      cut(moveShot(shotAt(x, z, 2.2), shotAt(x2, z2, 2.6), V(120, 0, -190))), climbers()]; },
+    orders: ['23 FEBRUARY 1945, 8:30 AM', 'MOUNT SURIBACHI, IWO JIMA', '', 'CLIMB THE PATH.', 'RAISE THE FLAG.', 'HOLD THE SUMMIT.'],
+    end: () => { const F = FLAG_AT, y = iwH(F.x, F.z); return moveShot(V(F.x - 7, y + 2.2, F.z + 5), V(F.x - 24, y + 11, F.z + 17), V(F.x, y + 3.4, F.z), V(F.x + 8, y + 1.5, F.z - 6)); } },
+};
+const startWithFilm = cp => playIntro(CAVE_START[cp] ? 2 : FLAG_START[cp] ? 3 : 1, () => startPart(cp));
+let endStay = false; // after the film the camera stays where it ended, behind the results
+function winPart() { // you did it: the camera leaves your eyes, then the results
+  $('endTitle').textContent = FILM_PARTS[part].title; const wide = filmOn && !calmMotion(); if (wide) { phase = 'film'; foot.trigger = false; document.exitPointerLock?.(); setUse(null); camera.fov = 60; camera.updateProjectionMatrix(); jumped = true; filmGame.me(); setSound(0, part === 3 ? 0.06 : 0.02); }
+  playOutro(true, () => { endStay = wide; endPart(true); if (wide) { camera.fov = 60; camera.updateProjectionMatrix(); } }, part);
+}
+
+/* ---------- The surf: waves breaking on the sand, louder the nearer you are to the water ---------- */
+let surfGain = null;
+function updateSurf() {
+  if (!ac || !noiseBuf) return;
+  if (!surfGain) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(); s.buffer = noiseBuf; s.loop = true; s.playbackRate.value = 0.6; f.type = 'lowpass'; f.frequency.value = 620; surfGain = ac.createGain(); surfGain.gain.value = 0; s.connect(f); f.connect(surfGain); surfGain.connect(master); s.start(); }
+  const on = phase === 'foot' || phase === 'footDead' || phase === 'film', p = camera.position, near = on && !iwU.caveOn.value ? clamp(1 - iwInland(p.x, p.z) / 75, 0, 1) * clamp(1 - (p.y - 4) / 60, 0, 1) : 0, t = performance.now() / 1000;
+  surfGain.gain.setTargetAtTime(near * near * CONFIG.surf * (0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 0.8 + Math.sin(t * 0.23) * 2), 2)), ac.currentTime, 0.25);
+}
+
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  campFresh(); start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; phase = film.back; filmGame.release(); if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = film.fov; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  if (ac) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); warBlast(0.9, 6000, 0.9); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; filmGame.live(dt);
+}
+function explosionFlash(m) { puff(glowPool, m, { life: 0.25, s0: 5, s1: 1.5, color: '#ffd27a' }); for (let k = 0; k < 9; k++) puff(smokePool, T1.copy(m).add(T2.set(rand(-1.4, 1.4), rand(-0.3, 1.2), rand(-2, 0.5))), { life: rand(1.6, 3), s0: 1.2, s1: 4.6, color: '#b9b6ac', op: 0.6, vy: 0.9, vx: rand(-1, 1), vz: -1.5 }); }
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = phase; phase = 'film'; film.fov = camera.fov; filmGame.hold(); handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = FILM_PARTS[film.part].night ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done, part) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0, end: FILM_PARTS[part] && FILM_PARTS[part].end ? FILM_PARTS[part].end() : null });
+  handsOff(true); film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  if (!film.end) filmGame.me(f); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  if (film.end) { film.end(1 - Math.pow(1 - u, 1.7)); if (u >= 1) endOutro(); return; } // (a part that ends indoors is seen from outside)
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; if (!glideIn.pending) handsOff(false); $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') filmGame.touch(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
 /* =====================================================================
    PART 1: BLACK SAND, 19 February 1945. Ride in with your squad, climb the first bank of loose sand while the beach is
    quiet, then go from crater to crater when everything opens up, knock out the concrete gun post, and get off the beach.
@@ -3094,7 +3273,7 @@ function postHit(p) { // your bullet struck here: into the slit? Then the gun fa
   for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 1.7) { P.mg.hush = BE.mgHush; P.mg.t = 0.2; foot.hitMarker = 0.2; if (!foot.said.hush) { foot.said.hush = 1; callout("You hit the slit! They've ducked, go, go!", true, 'Cpl. Reyes'); } }
 }
 function postBlast(p, mine) { if (part > 1) return cavesBlast(p); for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 2.7) postOut(P, mine); } // a grenade at the slit
-function postOut(P, mine) {
+function postOut(P, mine) { if (mine) slowMoment(1.6);
   P.alive = false; P.mg.flash.material.opacity = 0; const s = slitOf(P); explosion(T1.copy(s), 4); for (let k = 0; k < 7; k++) puff(smokePool, s, { life: rand(2, 4), s0: 0.6, s1: 3.4, color: '#1d1b1a', op: 0.85, vx: Math.sin(P.a) * rand(1, 4) + rand(-1, 1), vy: rand(0.5, 2), vz: Math.cos(P.a) * rand(1, 4) }); shake = Math.max(shake, 0.6);
   if (mine) { foot.kills += 2; foot.killMarker = 0.4; } if (P.i === 1 && mine) { foot.score += BE.scoring.extraPost; msg('The second gun post is out: bonus', 2); }
 }
@@ -3273,7 +3452,7 @@ function boatsLoad() { // your squad and three more with you, three men in each 
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)) }; }
 const START = { ride: [40, -5, 0], quiet: [35.4, -7.4, 0], storm: [33, -27, 0.4], post: [-9, -56, 0.6], off: [-40.5, -80, 0.5] };
 function startPart(cp = 'ride', keepMouse) {
-  if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
+  if (!ready) return; endStay = false; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
   clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0;
   clearPools(); impacts.length = incoming.length = timers.length = groundFires.length = 0; part = CAVE_START[cp] ? 2 : FLAG_START[cp] ? 3 : 1; cavesReset(cp); flagReset(cp); mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true;
   Object.assign(barrage, { on: false, quietT: 0, salvoT: 0, left: 0, n: 1, thin: 1 }); war.on = false; war.navalT = 1; for (const P of POSTS) P.alive = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
@@ -3304,7 +3483,7 @@ function checkpoint(cp, text) {
 function burnBoat() { const L = boats[1]; addGroundFire(-46, iwH(-46, -88) + 0.2, -88, 1.2); addGroundFire(12, iwH(12, -47) + 0.1, -47, 1); addGroundFire(L.x, iwH(L.x, L.z) + 1.7, L.z, 1.7); }
 function openFire(quick) { // every gun and mortar on the island at once
   const go = () => {
-    war.on = true; barrage.on = true; barrage.quietT = 5.5; POSTS.forEach((P, i) => { P.mg.t = i * 0.4; }); burnBoat(); if (!quick) { explosion(V(boats[1].x, iwH(boats[1].x, boats[1].z) + 1.5, boats[1].z), 9); shake = 1; }
+    war.on = true; barrage.on = true; barrage.quietT = 5.5; POSTS.forEach((P, i) => { P.mg.t = i * 0.4; }); burnBoat(); if (!quick) { slowMoment(); explosion(V(boats[1].x, iwH(boats[1].x, boats[1].z) + 1.5, boats[1].z), 9); shake = 1; }
     for (const s of soldiers) if (!s.de && !s.name && s.alive && !s.on) { const h = holeSpot(s.hole ?? 0); s.home.set(h[0], 0, h[1]); s.speed = rand(3.6, 4.6); s.stay = true; s.lucky = true; }
     const open = soldiers.filter(s => s.lucky && s.pos.distanceTo(s.home) > 3); for (let k = 0; k < Math.min(4, open.length - 4); k++) { const s = open[k * 2] || open[k]; later(rand(0.3, 3.2), () => { if (s.alive) killSoldier(s, false); }); } later(6, () => { for (const s of soldiers) s.lucky = false; });
     spawnFoes('storm');
@@ -3345,7 +3524,7 @@ function updateStage(dt) {
     if (gun) { mark.p.set(NEST.x, hmg.position.y + 1.6, NEST.z); mark.label = 'Machine gun'; } else { mark.p.set(GOAL.x, iwH(GOAL.x, GOAL.z) + 1.6, GOAL.z); mark.label = 'Off the beach'; }
     say('a', 8, 'Machine gun ahead, in the pit! Go round it!', 'Cpl. Reyes'); if (!gun && !foot.said.nest) { foot.said.nest = 1; foot.score += S.nest; msg('Machine gun silenced', 2); }
     if (d < 9) { foot.stage = 'won'; foot.stageT = 0; foot.score += S.off; mark.on = false; barrage.on = false; msg('Off the beach', 3); callout("We made it across. Look at that thing. Tomorrow we start on the mountain.", true, 'Sgt. Dolan'); calloutT = 5; }
-  } else if (st === 'won') { setObjective('Off the beach'); if (foot.stageT > 6.5) endPart(true); }
+  } else if (st === 'won') { setObjective('Off the beach'); if (foot.stageT > 6.5) winPart(); }
 }
 function setUse(kind) { // show or hide the "press E" prompt
   if (kind === foot.useKind) return; foot.useKind = kind; if (kind) setPrompt(kind === 'skip' ? '' : USE_LABEL[kind] || CAVE_USE[kind] || FLAG_USE[kind], usingMouse ? 'Press E' : 'Tap USE'); else setPrompt(null);
@@ -3386,8 +3565,8 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); flagReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
-$('startBtn').onclick = () => { campFresh(); startPart('ride'); }; $('part2Btn').onclick = () => { campFresh(); startPart('ash'); }; $('part3Btn').onclick = () => { campFresh(); startPart('climb'); }; $('nextBtn').onclick = () => { campFresh(); startPart(PARTS[part + 1].first); }; $('againBtn').onclick = () => { campFresh(); startPart(PARTS[part].first); };
+function toMenu() { endStay = false; camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); flagReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
+$('startBtn').onclick = () => { startWithFilm('ride'); }; $('part2Btn').onclick = () => { startWithFilm('ash'); }; $('part3Btn').onclick = () => { startWithFilm('climb'); }; $('nextBtn').onclick = () => { startWithFilm(PARTS[part + 1].first); }; $('againBtn').onclick = () => { startWithFilm(PARTS[part].first); };
 $('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); };
 $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-iwo-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
@@ -3401,8 +3580,11 @@ function updateMenuView(dt) { // behind the menu: the beach and the volcano from
 /* ---------- Every frame ---------- */
 let last = performance.now();
 function loop(now) {
-  requestAnimationFrame(loop); if (!ready) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; updateWar(dt); pathBudget = COZY.pathsPerFrame; onesLeft = 1;
-  if (phase === 'menu' || phase === 'end') updateMenuView(dt);
+  requestAnimationFrame(loop); if (!ready) return; const real = Math.min(0.05, (now - last) / 1000); last = now; const opening = updateFilm(real), dt = filmTime(real); updateWar(real); updateSurf(); pathBudget = COZY.pathsPerFrame; onesLeft = 1;
+  if (opening) { /* the opening shots: the part hasn't started yet */ }
+  else if (film.mode === 'outro') { film.mt = mt; film.clock = dt; filmGame.live(dt); updateOutro(real); }
+  else if (phase === 'end' && endStay) { film.mt = mt; film.clock = dt; filmGame.live(dt); }
+  else if (phase === 'menu' || phase === 'end') updateMenuView(dt);
   else if (phase !== 'paused') {
     if (nextPlace) { const cp = nextPlace; nextPlace = ''; if (phase === 'foot') { checkpoint(cp, ''); startPart(cp, true); } }
     mt += dt; player.invuln -= dt; shake = Math.max(0, shake - dt * 2); flashScore *= Math.exp(-dt * 8); if (phase === 'foot') quality.update(dt);

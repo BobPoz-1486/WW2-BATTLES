@@ -109,7 +109,7 @@ function tankShell() { // the big gun at the concrete post
   tank.gunT = 2.6; tank.shells++; const p = tankMuzzle(V()); tankGun(p, 1.2); puff(glowPool, p, { life: 0.2, s0: 4, s1: 1.5, color: '#ffd48a' }); for (let i = 0; i < 6; i++) puff(smokePool, p, { life: rand(1, 2.4), s0: 0.8, s1: 3.2, color: '#8a8378', op: 0.6, vx: rand(-3, 1), vy: rand(0, 1.4), vz: rand(-1, 1) }); shake = Math.max(shake, 0.5);
   later(0.12, () => { explosion(T1.copy(FORT.gun), tank.shells >= 3 ? 9 : 5); if (tank.shells >= 3) fortOut(); });
 }
-function fortOut() { FORT.alive = false; tank.done = true; fortHole.visible = true; foot.score += CA.scoring.fort; msg('The gun post is cracked open', 2.2); callout("Look at that! There's a tunnel behind it. It goes right under the mountain.", true, 'Cpl. Reyes'); calloutT = 4; }
+function fortOut() { slowMoment(1.6); FORT.alive = false; tank.done = true; fortHole.visible = true; foot.score += CA.scoring.fort; msg('The gun post is cracked open', 2.2); callout("Look at that! There's a tunnel behind it. It goes right under the mountain.", true, 'Cpl. Reyes'); calloutT = 4; }
 function cavesHit(p) { if (foot.stage === 'tank' && FORT.alive && FORT.gun.distanceTo(p) < 1.8) { fortMG.hush = 3; foot.hitMarker = 0.2; } }
 function cavesBlast(p) { if (foot.stage === 'cave') return; for (const k in mouths) { const M = mouths[k]; if (M.open && Math.hypot(M.x - p.x, M.z - p.z) < 4) M.hush = CA.nadeHush; } if (FORT.alive && FORT.gun.distanceTo(p) < 5) fortMG.hush = 7; } // a grenade keeps them in for a while
 
@@ -225,7 +225,7 @@ function cavesStage(dt) {
     const L = ['F', 'G', 'H'], n = sealing(L), M = markMouth(L); say('a', 2.6, 'That whole tunnel just went. Good work!'); if (t > 4.5) mouthOpen('F', ['Cpl. Reyes', 'Up on the slope! Two more!']); if (t > 5.5) mouthOpen('G'); if (n >= 1 && !foot.hT) foot.hT = t + 3; if (foot.hT && t > foot.hT) mouthOpen('H', ['Pvt. Whitlock', 'Behind you! By the tank!']);
     const d = Math.hypot(x + 197, z + 121.5); setObjective(n < 3 ? `Seal the last tunnel mouths: ${n} of 3` : 'Reach the path up the volcano'); if (n === 3) { mark.on = true; mark.p.set(-198, iwH(-198, -121) + 2, -121); mark.label = 'The path'; say('b', 0, "That's the last one. Now where's the way up this thing?");
       if (d < 5) { foot.hT = 0; foot.stage = 'won'; foot.stageT = 0; foot.score += CA.scoring.path; mark.on = false; msg('The foot of the volcano', 3); callout('There it is. A path, all the way to the top. Get some sleep. We climb in the morning.', true, 'Sgt. Dolan'); calloutT = 5; } }
-  } else if (st === 'won') { setObjective('The foot of the volcano'); if (foot.stageT > 6.5) endPart(true); }
+  } else if (st === 'won') { setObjective('The foot of the volcano'); if (foot.stageT > 6.5) winPart(); }
 }
 function cavesUse(kind) { if (kind === 'seal' && foot.mouth) setCharge(foot.mouth); else if (kind === 'enter') goTo('cave'); else if (kind === 'fuse') { foot.fuse = caLevel().fuse; foot.throwT = 0.7; callout('It\'s lit! Run!', true, 'You'); calloutT = 2.5; for (const s of soldiers) s.alerted = true; } }
 const lampNear = [];

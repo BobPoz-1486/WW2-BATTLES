@@ -113,6 +113,7 @@ const CONFIG = {
     hard:   { movers: 2, nerve: 0.9, flank: 0.08, rest: 6,  blind: 3 },
   },
   look: { touchSensitivity: 1 },
+  surf: 0.3,                 // how loud the waves are at the water's edge (0 = off)
   clockStart: 8 * 60 + 56,   // 8:56 AM, 19 February 1945
   clockMinutesPerSecond: 0.1,
   detail: 'auto',            // 'auto', or a number from 0.3 (fast) to 1.5 (more smoke, rocks and bushes)

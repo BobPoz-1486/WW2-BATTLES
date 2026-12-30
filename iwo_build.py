@@ -19,7 +19,8 @@ def write(page,out,*marks):
     for mark,text in marks:
         assert s.count(mark)==1,mark; s=s.replace(mark,text)
     open(os.path.join(H,out),'w',encoding='utf-8').write(s);print(out,'ok')
+film=part('film_core.js',('/*PARTS*/',R('iwo_film.js')),('{ bigBlast();','{ bigBlast(); warBlast(0.9, 6000, 0.9);')) # opening shots, orders, slow motion, the view when you win
 look=R('iwo_look.js');assert look.count('//MEN_MOVES\n')==1
 people=R('iwo_men.js')+R('iwo_lvt.js')
 write('iwo_shell.html','iwo_look.html',('//ISLAND\n',R('iwo_island.js')),('//PEOPLE\n',people+look.replace('//MEN_MOVES\n',R('manor_moves.js')+men)))
-write('iwo_page.html','iwo.html',('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('iwo_settings.js')),('//ENGINE\n',R('iwo_engine.js')),('//ISLAND\n',R('iwo_island.js')),('//PEOPLE\n',people+R('manor_moves.js')+men),('//PLAY\n',R('iwo_caves.js')+R('iwo_flag.js')+R('iwo_play.js')))
+write('iwo_page.html','iwo.html',('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('iwo_settings.js')),('//ENGINE\n',R('iwo_engine.js')),('//ISLAND\n',R('iwo_island.js')),('//PEOPLE\n',people+R('manor_moves.js')+men),('//PLAY\n',R('iwo_caves.js')+R('iwo_flag.js')+film+R('iwo_play.js')))

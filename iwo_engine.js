@@ -199,7 +199,7 @@ function warBlast(vol, tone = 700, rate = 1) { // one of the big shells: the low
 }
 function updateWar(dt) { // how loud the battle is depends on where you are; silent in the menus and when paused
   if (!WAR.gain || (WAR.checkT -= dt) > 0) return; WAR.checkT = 0.2;
-  const quiet = phase === 'menu' || phase === 'paused' || phase === 'between' || phase === 'end', v = quiet ? 0 : warLevel(), slow = 1;
+  const quiet = phase === 'menu' || phase === 'paused' || phase === 'between' || phase === 'end', v = quiet ? 0 : warLevel(), slow = film.slowT > 0 ? 0.55 : 1;
   if (v !== WAR.vol) { WAR.vol = v; WAR.gain.gain.setTargetAtTime(v, ac.currentTime, quiet ? 0.12 : 1.2); }
   for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
   if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
@@ -793,7 +793,7 @@ function updateFoot(dt) {
   camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, foot.tilt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
-  setSound(foot.seated ? 0.16 : tankHum(), part === 3 ? 0.02 + 0.05 * clamp((player.pos.x + 200) / -160, 0, 1) : 0.02, 1.25); // (it is windier up on the volcano)
+  setSound(foot.seated ? 0.16 : tankHum(), part === 3 ? 0.06 + 0.09 * clamp((player.pos.x + 200) / -160, 0, 1) : 0.02, 1.25); // (it is windier up on the volcano)
   updateWeapons(dt);
   // ammo display
   $('ammoNum').textContent = foot.reloadT > 0 ? '…' : foot.ammo; $('ammoSpare').textContent = foot.spare; $('nades').textContent = `${WNAME[foot.weapon]} · Grenades ${foot.nades}`;
