@@ -149,6 +149,24 @@ body.foot #prompt{top:27%;bottom:auto}
 body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + env(safe-area-inset-top));bottom:auto;left:calc(14px + env(safe-area-inset-left));right:auto;max-width:42vw;text-align:left;font-size:14px;line-height:1.25;padding:0}
 @media(orientation:portrait){body.touch.tank #prompt{top:22%}body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{max-width:86vw;top:calc(118px + env(safe-area-inset-top))}.touch.foot #stick{width:84px;height:84px}.touch.tank.shells #stick{width:84px;height:84px;left:14px}.touch #panel{bottom:calc(216px + env(safe-area-inset-bottom))}body.touch.tank #crew{bottom:calc(290px + env(safe-area-inset-bottom));max-width:92vw}#hull,#bar{width:60px}}
 @media(orientation:landscape) and (max-height:480px){body.touch.tank #crew{bottom:auto;top:calc(26% + 40px);font-size:15px;left:27vw;right:37vw;transform:none;max-width:none}#panel{padding:4px 10px;gap:10px}}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film #hud,body.film #hurt,body.film #panel,body.film #aim,body.film #eye,body.film #cross,body.film #from,body.film #mark,body.film #sight,body.film .pad{visibility:hidden!important}
+body.film #footBtns{display:none!important}
 </style>
 </head>
 <body>
@@ -167,6 +185,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
 <div id="stick" class="pad"><i></i></div><button id="shell" class="pad">HE</button><button id="spot" class="pad">CALL</button><button id="swap" class="pad">SIGHT</button><button id="mg" class="pad">MG</button><button id="fire" class="pad">FIRE</button>
 <div id="footBtns"><button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button><button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbJump">JUMP</button><button class="fb" id="fbUse">USE</button></div>
 <div id="fade"></div>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FIELD ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 
 <div id="menu" class="screen">
   <div class="card">
@@ -185,7 +204,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
     </div>
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><button class="btn" id="part2Btn" disabled>Part 2: The Gun Line</button><button class="btn" id="part3Btn" disabled>Part 3: Breakout</button><a class="btn alt" href="alamein_look.html" style="text-decoration:none">Tank tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
 </div>
@@ -1053,6 +1072,7 @@ const CONFIG = {
     scoring: { foe: 50, tank: 1500, thick: 2000, gun: 600, lorry: 250, column: 2500, mate: 400, health: 10 },
     medals: { gold: 5 * 60, silver: 7.5 * 60, deathPenalty: 20 },
   },
+  wind: { calm: 0.12, dust: 0.45, sea: 0.4 }, // how loud: the desert wind, the wind in the dust storm, the waves (0 = off)
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)
@@ -1141,7 +1161,7 @@ const iwSoftMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors
 /* ---------- Soft shadows on the ground, leaning away from the sun ---------- */
 const iwShade = { m: null, n: 0 };
 function iwShadeBuild(G, max) {
-  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat = iwShader('vU = position.xz * 2.; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= .0006 * gl_Position.w;', 'float r = length(vU); vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); gl_FragColor = vec4(.02, .025, .035, (1. - smoothstep(.15, 1., r)) * .62 * mix(.45, 1., im.r));', { vary: 'varying vec2 vU;', more: { transparent: true, depthWrite: false } });
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat = iwShader('vU = position.xz * 2.; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; vec4 nr = projectionMatrix * vec4((viewMatrix * w).xyz * .99, 1.); gl_Position.z = nr.z / nr.w * gl_Position.w;', 'float r = length(vU); vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); gl_FragColor = vec4(.02, .025, .035, (1. - smoothstep(.15, 1., r)) * .62 * mix(.45, 1., im.r));', { vary: 'varying vec2 vU;', more: { transparent: true, depthWrite: false } });
   iwShade.m = new THREE.InstancedMesh(g, mat, max); iwShade.m.frustumCulled = false; iwShade.m.count = 0; G.add(iwShade.m);
 }
 const iwSM = new THREE.Matrix4(), iwSX = V(), iwSY = V(), iwSZ = V();
@@ -1411,7 +1431,7 @@ function tkBuild() {
   for (const s of [-1, 1]) L.push([tf(new THREE.CylinderGeometry(0.24, 0.24, 0.035, 14, 1, false, 0, Math.PI), -0.42 + s * 0.3, 3.0, -0.1, 0, 0, s * -1.25).rotateY(0), '#8f7a56']);
   mesh(mergeColored(L), tk.turret);
   // its shadow: the tank itself pressed flat along the sunlight (each spot darkened only once)
-  const dark = iwShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= .0022 * gl_Position.w;', 'gl_FragColor = vec4(.03, .028, .035, .6);', { more: { transparent: true, depthWrite: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp } });
+  const dark = iwShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; vec4 nr = projectionMatrix * vec4((viewMatrix * w).xyz * .985, 1.); gl_Position.z = nr.z / nr.w * gl_Position.w;', 'gl_FragColor = vec4(.03, .028, .035, .6);', { more: { transparent: true, depthWrite: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp } });
   tk.flat = tk.parts.map(p => { const m = new THREE.Mesh(p.geometry, dark); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 1; scene.add(m); return [m, p]; });
   iwShadeBuild(scene, 160); tkTrailBuild(); alaPuffBuild(); alaClodBuild(); tk.ready = true;
 }
@@ -1519,7 +1539,7 @@ function alaClodsMove(dt) { let n = 0; for (const c of alaClods.list) { if (!c.o
 const tkTrail = { m: null, i: 0, n: 0, max: 620, last: null };
 function tkTrailBuild() {
   const T = tkTrail, g = new THREE.BufferGeometry(), I = []; T.p = new THREE.BufferAttribute(new Float32Array(T.max * 12), 3); T.u = new THREE.BufferAttribute(new Float32Array(T.max * 12), 3); for (let i = 0; i < T.max; i++) I.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3); g.setAttribute('position', T.p); g.setAttribute('tu', T.u); g.setIndex(I); g.setDrawRange(0, 0);
-  T.m = new THREE.Mesh(g, iwShader('vU = tu; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); gl_Position.z -= .0009 * gl_Position.w;', 'float d = distance(vW, cameraPosition), e = 1. - smoothstep(.55, 1., abs(vU.x)), near = 1. - smoothstep(14., 45., d), bar = smoothstep(.1, .45, sin(vU.y * 41.)) * smoothstep(1., .8, abs(vU.x)); gl_FragColor = vec4(mix(vec3(.17, .125, .08), vec3(.46, .37, .25), bar * near * .32) * (skyC * .7 + sunC * .7), e * (.34 + .16 * near) * vU.z * (1. - smoothstep(120., 260., d)));', { attr: 'attribute vec3 tu;', vary: 'varying vec3 vU;', more: { transparent: true, depthWrite: false } })); T.m.frustumCulled = false; scene.add(T.m);
+  T.m = new THREE.Mesh(g, iwShader('vU = tu; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); vec4 nr = projectionMatrix * vec4((viewMatrix * vec4(position, 1.)).xyz * .99, 1.); gl_Position.z = nr.z / nr.w * gl_Position.w;', 'float d = distance(vW, cameraPosition), e = 1. - smoothstep(.55, 1., abs(vU.x)), near = 1. - smoothstep(14., 45., d), bar = smoothstep(.1, .45, sin(vU.y * 41.)) * smoothstep(1., .8, abs(vU.x)); gl_FragColor = vec4(mix(vec3(.17, .125, .08), vec3(.46, .37, .25), bar * near * .32) * (skyC * .7 + sunC * .7), e * (.34 + .16 * near) * vU.z * (1. - smoothstep(120., 260., d)));', { attr: 'attribute vec3 tu;', vary: 'varying vec3 vU;', more: { transparent: true, depthWrite: false } })); T.m.frustumCulled = false; scene.add(T.m);
 }
 function tkTrailAdd() {
   const T = tkTrail, now = [1.27, -1.27].map(u => tkSpot(u, -1.4)), w = 0.24, cx = Math.cos(tk.yaw) * w, cz = -Math.sin(tk.yaw) * w; if (!T.last) { T.last = { at: now, cx, cz, d: 0 }; return; } const L = T.last, step = Math.hypot(now[0][0] - L.at[0][0], now[0][1] - L.at[0][1]) + Math.hypot(now[1][0] - L.at[1][0], now[1][1] - L.at[1][1]); if (step < 1.1) return; const lift = 0.035;
@@ -2019,7 +2039,7 @@ function flaresUpdate(dt) { // a burning ball under a little parachute
 /* ---------- Playing a part, checkpoints, the end ---------- */
 const show = id => { for (const k of ['menu', 'pause', 'end']) $(k).classList.toggle('hide', k !== id); };
 function startPart(n, cp) {
-  G.part = n; const P = PARTS[n]; cp = cp || P.first; if (cp === P.first && G.fresh) Object.assign(G, { time: 0, deaths: 0, score: 0, kills: 0, shots: 0, hits: 0, fresh: false }); if (cp === P.first) G.bank = [0, 0]; else if (G.bank) [G.score, G.kills] = G.bank; G.said = {}; timers.length = nades.length = flares.length = mgs.length = streaks.list.length = tkShells.length = tkTracers.length = 0; tk.kind = undefined; G.day = 0; G.sight = 0; document.body.classList.toggle('shells', !!P.shells); $('hud').querySelectorAll('.foe').forEach(e => { e.style.display = 'none'; }); Object.assign(G, { phase: 'play', stage: cp, stageT: 0, cp, inv: 2.5, light: 0, over: null, armour: AR.strength, look: null }); Object.assign(foot, { hp: ME.health, ammo: GU.clip, spare: Math.max(GU.spare, foot.spare), nades: GU.grenades, reloadT: 0, nadeT: 0, hurtT: 9, held: false, kick: 0 }); useThis(); goal(''); hint('', 0.1); msg('', 0.1); G.began = performance.now(); $('hurt').style.opacity = 0; $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0; show(null); document.body.classList.add('play'); P.place(cp); iwUpdate(0, true); if (!touch) grab();
+  endStay = false; if (!film.mode) handsOff(false); G.part = n; const P = PARTS[n]; cp = cp || P.first; if (cp === P.first && G.fresh) Object.assign(G, { time: 0, deaths: 0, score: 0, kills: 0, shots: 0, hits: 0, fresh: false }); if (cp === P.first) G.bank = [0, 0]; else if (G.bank) [G.score, G.kills] = G.bank; G.said = {}; timers.length = nades.length = flares.length = mgs.length = streaks.list.length = tkShells.length = tkTracers.length = 0; tk.kind = undefined; G.day = 0; G.sight = 0; document.body.classList.toggle('shells', !!P.shells); $('hud').querySelectorAll('.foe').forEach(e => { e.style.display = 'none'; }); Object.assign(G, { phase: 'play', stage: cp, stageT: 0, cp, inv: 2.5, light: 0, over: null, armour: AR.strength, look: null }); Object.assign(foot, { hp: ME.health, ammo: GU.clip, spare: Math.max(GU.spare, foot.spare), nades: GU.grenades, reloadT: 0, nadeT: 0, hurtT: 9, held: false, kick: 0 }); useThis(); goal(''); hint('', 0.1); msg('', 0.1); G.began = performance.now(); $('hurt').style.opacity = 0; $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0; show(null); document.body.classList.add('play'); P.place(cp); iwUpdate(0, true); if (!touch) grab();
 }
 function checkpoint(cp, text) { G.stage = G.cp = cp; G.stageT = 0; G.bank = [G.score, G.kills]; foot.hp = Math.min(ME.health, foot.hp + 35); foot.nades = Math.max(foot.nades, 2); foot.spare = Math.max(foot.spare, 60); if (text) msg(text, 2); }
 const fresh = (n, cp) => { G.fresh = true; G.deaths = 0; G.bank = null; campFresh(); startPart(n, cp); };
@@ -2034,9 +2054,9 @@ function endPart(won) {
 }
 function pauseGame() { G.phase = 'paused'; show('pause'); if (document.pointerLockElement) document.exitPointerLock(); foot.trigger = held.fire = held.mg = false; if (snd.ac) snd.ac.suspend(); }
 function resumeGame() { G.phase = 'play'; show(null); if (snd.ac) snd.ac.resume(); if (!touch) grab(); }
-function toMenu() { if (snd.ac) snd.ac.resume(); calm(); G.phase = 'menu'; G.part = 1; G.stage = ''; timers.length = 0; $('fade').style.opacity = 0; $('hurt').style.opacity = 0; show('menu'); showBest(); PARTS[1].menu(); }
+function toMenu() { endStay = false; handsOff(false); if (snd.ac) snd.ac.resume(); calm(); G.phase = 'menu'; G.part = 1; G.stage = ''; timers.length = 0; $('fade').style.opacity = 0; $('hurt').style.opacity = 0; show('menu'); showBest(); PARTS[1].menu(); }
 function showBest() { $('bestLine').innerHTML = Object.keys(PARTS).map(n => { const P = PARTS[n], b = loadBest(P.key), M = P.settings.medals; return `<b>Part ${n}</b>: ` + (b.medal ? `best ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${(+b.score || 0).toLocaleString()} pts` : `Gold under ${fmtTime(M.gold)} with no deaths · Silver under ${fmtTime(M.silver)}`); }).join('<br>'); }
-$('startBtn').onclick = () => { sndStart(); fresh(1); }; $('part2Btn').onclick = () => { sndStart(); fresh(2); }; $('part3Btn').onclick = () => { sndStart(); fresh(3); }; $('nextBtn').onclick = () => fresh(G.part + 1); $('againBtn').onclick = () => fresh(G.part); $('retryBtn').onclick = () => startPart(G.part, G.cp); $('resumeBtn').onclick = resumeGame; $('restartBtn').onclick = () => { if (snd.ac) snd.ac.resume(); if (G.cp !== PARTS[G.part].first) G.deaths++; else G.fresh = true; startPart(G.part, G.cp); }; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (playing()) pauseGame(); }; document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', showBest));
+$('startBtn').onclick = () => { sndStart(); startWithFilm(1); }; $('part2Btn').onclick = () => { sndStart(); startWithFilm(2); }; $('part3Btn').onclick = () => { sndStart(); startWithFilm(3); }; $('nextBtn').onclick = () => startWithFilm(G.part + 1); $('againBtn').onclick = () => startWithFilm(G.part); $('retryBtn').onclick = () => startPart(G.part, G.cp); $('resumeBtn').onclick = resumeGame; $('restartBtn').onclick = () => { if (snd.ac) snd.ac.resume(); if (G.cp !== PARTS[G.part].first) G.deaths++; else G.fresh = true; startPart(G.part, G.cp); }; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (playing()) pauseGame(); }; document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', showBest));
 
 /* ---------- Every frame ---------- */
 function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); sightDraw(); } addEventListener('resize', size); size();
@@ -2051,7 +2071,7 @@ function step(dt) { // one moment of the game
   const drive = !play ? still : P.drive ? P.drive(dt, go) || go : go; tkUpdate(dt, drive); if (!foot.on && G.phase === 'dead') camera.position.y -= Math.min(0.5, G.deadT); footUpdate(dt, go); flaresUpdate(dt); if (play) { foeUpdate(dt); mgUpdate(dt); foeTanks(dt); useUpdate(dt); } nadesUpdate(dt); folkUpdate(dt); P.update(dt); streaksDraw(dt); iwShadeDone(); if (G.phase === 'play' || G.phase === 'dead') hud(dt); if (G.phase === 'dead' && G.deadT > 2.4) endPart(false);
 }
 let last = 0, ready = false;
-function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000, dt = clamp(real, 0.001, 0.05); last = now; if (G.phase === 'paused') { renderer.render(scene, camera); return; } if (G.phase === 'play') quality.update(real); if (G.phase === 'menu' || G.phase === 'end') { G.menuT += dt; PARTS[G.part].idle(dt); } else step(dt); iwUpdate(dt, false); renderer.render(scene, camera); }
+function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000, dt0 = clamp(real, 0.001, 0.05); last = now; if (G.phase === 'paused') { renderer.render(scene, camera); return; } const opening = updateFilm(dt0), dt = filmTime(dt0); airSound(); if (G.phase === 'play') quality.update(real); if (opening) { /* the opening shots: the part hasn't started yet */ } else if (film.mode === 'outro') { filmGame.live(dt); updateOutro(dt0); } else if (G.phase === 'end' && endStay) { filmGame.live(dt); film.end(1); } else if (G.phase === 'menu' || G.phase === 'end') { G.menuT += dt; PARTS[G.part].idle(dt); } else step(dt); iwUpdate(dt, false); renderer.render(scene, camera); }
 /* =====================================================================
    PART 1: THE DEVIL'S GARDEN, the night of 23 October 1942.
    Stages: wait (the guns open fire) -> drive (follow the track) -> halt (climb down) -> lane (lead the tank between the tapes, lift two mines)
@@ -2169,10 +2189,10 @@ PARTS[1] = {
     if (st === 'lane' || st === 'flares') { const n = tapes(dt); minesUpdate(dt); if (G.phase !== 'play') return; garden.at = n.s;
       if (st === 'lane' && n.s > 105) { checkpoint('flares', ''); G.score += GD.scoring.lane / 2; wake(true); flareUp(foot.x + 6, foot.z - 26, [NEST.x, NEST.z]); garden.flareT = GD.flareDark + 1.1; later(0.9, () => { talk('Sgt. Coles', 'FLARE! Get down! Behind the sandbags!', 3); msg('FLARE! GET BEHIND COVER AND CROUCH!', 2.6); }); garden.firing = 0.55; G.inv = 2.2; this.flaresOn(); }
       if (st === 'flares') { flareTurn(dt, NEST.x); shellsNear(dt); if (!flares.length && garden.flareT < GD.flareDark - 0.6 && garden.flareT > 1) once('dark' + Math.floor(t / 14), () => msg('DARK: GO!', 1.1)); if (n.s >= LANE.len - 2) { G.score += GD.scoring.lane / 2; checkpoint('nest', 'Through the lane'); talk('Sgt. Coles', 'That\'s the end of the mines! That gun will stop everyone behind us. Get round the side of it!', 5); this.nestOn(); } } }
-    if (st === 'nest') { if (foot.z > laneAt(LANE.len)[1] + 2) tapes(dt); flareTurn(dt, NEST.x); const left = soldiers.filter(s => s.nest && s.alive); if (!mgs.some(m => m.s.alive)) once('mgout', () => { G.score += GD.scoring.nest; msg('Machine gun knocked out', 2); talk('Reid', left.length ? 'The gun\'s stopped! There are more of them in the pits!' : 'The gun\'s stopped!', 3); }); if (left.length) { const c = left.reduce((a, s) => (Math.hypot(s.pos.x - foot.x, s.pos.z - foot.z) < Math.hypot(a.pos.x - foot.x, a.pos.z - foot.z) ? s : a)); if (!mgs.some(m => m.s.alive)) goal(`Clear the pits: ${left.length} left`, c.pos.x, c.pos.z); } else { G.stage = 'climb'; G.stageT = 0; talk('Harris', 'Lovely work, sir! Hop back in, I\'ve kept your seat warm.', 4); } }
+    if (st === 'nest') { if (foot.z > laneAt(LANE.len)[1] + 2) tapes(dt); flareTurn(dt, NEST.x); const left = soldiers.filter(s => s.nest && s.alive); if (!mgs.some(m => m.s.alive)) once('mgout', () => { G.score += GD.scoring.nest; slowMoment(1.2); msg('Machine gun knocked out', 2); talk('Reid', left.length ? 'The gun\'s stopped! There are more of them in the pits!' : 'The gun\'s stopped!', 3); }); if (left.length) { const c = left.reduce((a, s) => (Math.hypot(s.pos.x - foot.x, s.pos.z - foot.z) < Math.hypot(a.pos.x - foot.x, a.pos.z - foot.z) ? s : a)); if (!mgs.some(m => m.s.alive)) goal(`Clear the pits: ${left.length} left`, c.pos.x, c.pos.z); } else { G.stage = 'climb'; G.stageT = 0; talk('Harris', 'Lovely work, sir! Hop back in, I\'ve kept your seat warm.', 4); } }
     if (st === 'climb') { goal('Get back in your tank', tk.x, tk.z, 3.4); garden.stopAt = LANE.len; if (Math.hypot(tk.x - foot.x, tk.z - foot.z) < 5.2) useThis('CLIMB IN', touch ? 'Tap USE' : 'Press E', 0, () => { sndClank(0.6); setFoot(false); checkpoint('out', ''); gardenMen('out'); this.outOn(); }); else useThis(); }
     if (st === 'out') { flareTurn(dt, 0); const up = folk.tanks.filter(T => T.alive).length, z0 = laneAt(LANE.len)[1]; if (tk.z > z0 + 3) { tk.z = z0 + 3; tk.speed = 0; if ((garden.warnT -= dt) <= 0) { garden.warnT = 2.5; talk('Harris', 'Not back there, sir! Mines!', 2); } } if (up < 2) once('one', () => { G.score += GD.scoring.tank; goal('Knock out the other tank and reach the ridge', FARE.x, FARE.z, 4); }); if (!up) once('two', () => { G.score += GD.scoring.tank; goal('Reach the ridge', FARE.x, FARE.z, 4); }); if (!up && tk.z < FARE.z + 14) { G.stage = 'won'; G.stageT = 0; G.clock = false; goal(''); flareUp(tk.x + 10, tk.z - 40); talk('Mercer', 'Signal from the Colonel, sir: "Well done. More to follow."', 5); msg('THROUGH THE DEVIL\'S GARDEN', 4); } }
-    if (st === 'won' && t > 6) endPart(true);
+    if (st === 'won' && t > 6) winPart();
   },
 };
 /* =====================================================================
@@ -2254,7 +2274,7 @@ PARTS[2] = {
   },
   lineOn() { dawn.stop = -304; dawn.keep = 4; folk.guns.forEach(q => { if (q.z > -400) { q.fights = true; q.shotT = rand(2, 9); } }); hint(touch ? 'Hollows hide you. Load HE for guns, keep moving, and tap CALL to have the others fire at a gun.' : 'Hollows hide you. Load HE for guns (X), keep moving, and press T to have the others fire at a gun.', 11); },
   trackOn(still1) { // a scripted hit: the track comes off
-    dawn.stop = tk.z - 6; dawn.keep = 4; dawn.fire = 0; useThis(); tk.speed = 0; dawn.side = 1; const [x, z] = tkSpot(1.27 * dawn.side, -2.9); dawn.strip.position.set(x, iwH0(x, z) + 0.02, z); dawn.strip.rotation.y = tk.yaw; dawn.strip.visible = true; for (const s of soldiers) if (s.pit) s.awake = true; if (!still1) { alaBlast(V(...[tkSpot(1.6, 0.6)].map(([a, b]) => [a, tk.y + 0.4, b])[0]), 0.8); sndClank(2); tk.shake = 1; }
+    dawn.stop = tk.z - 6; dawn.keep = 4; dawn.fire = 0; useThis(); tk.speed = 0; dawn.side = 1; const [x, z] = tkSpot(1.27 * dawn.side, -2.9); dawn.strip.position.set(x, iwH0(x, z) + 0.02, z); dawn.strip.rotation.y = tk.yaw; dawn.strip.visible = true; for (const s of soldiers) if (s.pit) s.awake = true; if (!still1) { slowMoment(); alaBlast(V(...[tkSpot(1.6, 0.6)].map(([a, b]) => [a, tk.y + 0.4, b])[0]), 0.8); sndClank(2); tk.shake = 1; }
     talk('Harris', 'Track\'s gone! She won\'t move, sir! It\'s come off on the left!', 4.5); goal('Climb down and mend the track'); G.inv = Math.max(G.inv, 1.5);
   },
   secondOn() { dawn.stop = -470; dawn.keep = 3; for (const s of soldiers) if (s.pit) s.awake = false; folk.guns.forEach(q => { if (q.z < -580) { q.fights = true; q.shotT = rand(3, 10); } }); talk('Reid', 'Second line ahead! They\'ve got eighty-eights, two of them!', 4); },
@@ -2281,7 +2301,7 @@ PARTS[2] = {
     if (st === 'track') this.track(dt, t);
     if (st === 'second') { const n = F.length, c = near1(F); if (n) goal(`Break the second line: ${n} left`, ...(t > 28 || c.seen > 0 ? [c.x, c.z, 4.5] : [])); else { goal('Take the ridge', 0, -650, 3); dawn.stop = -640; if (tk.z < -632) { checkpoint('tanks', ''); G.armour = Math.max(G.armour, 85); this.tanksOn(); } } }
     if (st === 'tanks') { const n = F.length, c = near1(F); if (n) goal(`Hold the ridge: ${n} tanks left`, c.x, c.z, 5); else { G.stage = 'won'; G.stageT = 0; G.clock = false; G.score += dawn.mates.filter(T => T.alive).length * GL.scoring.mate; goal(''); dawn.fire = 0; useThis(); msg('THE GUN LINE IS BROKEN', 4); talk('Mercer', 'More of our tanks coming up behind us, sir. Dozens of them.', 5); for (let i = 0; i < 4; i++) { const T = folkTank('sher', -60 + i * 40, tk.z + 90 + (i % 2) * 14, Math.PI); T.mate = true; T.aim = { x: T.x, z: -2000 }; T.walk = [[T.x, -900]]; } } if (tk.z < -712) { tk.z = -712; tk.speed *= 0.5; } }
-    if (st === 'won' && t > 8) { foot.hp = G.armour; endPart(true); }
+    if (st === 'won' && t > 8) { foot.hp = G.armour; winPart(); }
   },
   track(dt, t) {
     const [wx, wz] = tkSpot(1.35 * dawn.side, -3.7); if (!foot.on) { if (dawn.mended) { return; } if (t > 1.6) useThis('CLIMB DOWN', touch ? 'Tap USE' : 'Press E', 0, () => { setFoot(true, ...tkSpot(0.2, -5.6), tk.yaw + Math.PI); sndClank(0.6); hint(touch ? 'Hold USE beside the broken track. CROUCH, and keep the tank between you and them.' : 'Hold E beside the broken track. Crouch (C), and keep the tank between you and them.', 10); talk('Reid', 'I\'ll keep their heads down, sir!', 2.6); G.inv = 1.5; }); return; }
@@ -2301,7 +2321,7 @@ for (const [x, z] of [...HILL, ...REAR]) ALA_CLEAR.push([x, z, 8]);
 const brk = { built: false, k: 0, kWant: 1, puffT: 0, foeT: 0, lookT: 0, seenT: 0, killT: 0, count: 0, lorries: [], guards: [], stopped: false, gaveUp: false, base: 0 };
 function breakBuild() { // the tarred coast road with its poles and white stones, wrecks along the way, and stones round the dug-in tanks
   brk.built = true; const N = 420, P = [], U = [], I = []; for (let i = 0; i <= N; i++) { const z = -1500 + i * 3; for (const s of [-1, 1]) { P.push(ROAD + s * 3.4, Math.max(iwH0(ROAD + s * 3.4, z), iwH0(ROAD, z) - 0.1) + 0.07, z); U.push(s, z, 0); } if (i < N) I.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('tu', new THREE.Float32BufferAttribute(U, 3)); g.setIndex(I); const road = new THREE.Mesh(g, iwShader('vU = tu; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); gl_Position.z -= .0012 * gl_Position.w;', 'vec3 n = texture2D(grain, vW.xz / 3.).rgb, b = texture2D(grain, vW.xz / 19.).rgb; float e = 1. - smoothstep(.78, 1., abs(vU.x) + (n.r - .5) * .4), sand = smoothstep(.5, .75, b.g * .7 + n.r * .35 + .1 * abs(vU.x)); vec3 c = mix(vec3(.2, .185, .165), vec3(.42, .34, .23), .2 + sand * .5) * (.85 + .3 * n.g); vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); c *= skyC * .9 + sunC * im.r * max(sun.y, 0.); gl_FragColor = vec4(hazed(c, distance(vW, cameraPosition), 0.), e * .95);', { attr: 'attribute vec3 tu;', vary: 'varying vec3 vU;', more: { transparent: true, depthWrite: false } })); road.frustumCulled = false; scene.add(road);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('tu', new THREE.Float32BufferAttribute(U, 3)); g.setIndex(I); const road = new THREE.Mesh(g, iwShader('vU = tu; vW = position; vec4 m = viewMatrix * vec4(position, 1.), near = projectionMatrix * vec4(m.xyz * .994, 1.); gl_Position = projectionMatrix * m; gl_Position.z = near.z / near.w * gl_Position.w;', 'vec3 n = texture2D(grain, vW.xz / 3.).rgb, b = texture2D(grain, vW.xz / 19.).rgb; float e = 1. - smoothstep(.78, 1., abs(vU.x) + (n.r - .5) * .4), sand = smoothstep(.5, .75, b.g * .7 + n.r * .35 + .1 * abs(vU.x)); vec3 c = mix(vec3(.2, .185, .165), vec3(.42, .34, .23), .2 + sand * .5) * (.85 + .3 * n.g); vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); c *= skyC * .9 + sunC * im.r * max(sun.y, 0.); gl_FragColor = vec4(hazed(c, distance(vW, cameraPosition), 0.), e * .95);', { attr: 'attribute vec3 tu;', vary: 'varying vec3 vU;', more: { transparent: true, depthWrite: false } })); road.frustumCulled = false; scene.add(road);
   const L = []; for (let z = -1480; z < -500; z += 44) { const x = ROAD + 8, y = iwH0(x, z); L.push([tf(new THREE.CylinderGeometry(0.07, 0.1, 6.2, 6), x, y + 3, z, 0, 0, (iwHash(z, 1) - 0.5) * 0.08), '#4d3d2a'], [tf(new THREE.BoxGeometry(1.4, 0.1, 0.1), x, y + 5.7, z), '#4d3d2a'], [tf(new THREE.BoxGeometry(0.3, 0.7, 0.3), ROAD - 5, iwH0(ROAD - 5, z + 20) + 0.3, z + 20), '#d8d2c0']); }
   HILL.forEach(([x, z]) => { for (let k = 0; k < 26; k++) { const a = (k / 25 - 0.5) * 3.4; for (let j = 0; j < 3; j++) { const q = 4.6 + (iwHash(k, j) - 0.5) * 0.5, px = x + Math.sin(a) * q, pz = z + Math.cos(a) * q; L.push([tf(iwRock(k + j * 5, 0.8), px, iwH0(px, pz) + 0.15 + j * 0.3, pz, k, k * 2, 0, 0.5, 0.36, 0.42), ['#7c6a4e', '#8d7a5b', '#6b5b43'][(k + j) % 3]]); } } }); scene.add(new THREE.Mesh(mergeColored(L), iwMats.lit));
 }
@@ -2367,11 +2387,11 @@ PARTS[3] = {
     if (st === 'hill') { const live = F.filter(T => T.thick); if (live.length) { const c = near1(live), round = tk.z < c.z + 10; goal(round ? `Hit them from behind: ${live.length} left` : 'Go round the hill and hit them from behind', ...(round || live.length < BO.hill[level()] ? [c.x, c.z, 5] : [tk.x < -40 ? -118 : 118, -1180, 4])); } else { goal('Out into the open desert', 146, -1172, 4); if (Math.hypot(tk.x - 146, tk.z + 1172) < 34 || tk.x > 150) { checkpoint('run', ''); brk.kWant = 0.05; G.armour = Math.max(G.armour, 85); breakPeople('run'); this.runOn(); } } }
     if (st === 'run' || st === 'road') this.road(dt, st, t, lead, S); if (tk.z < -1290) { tk.z = -1290; tk.speed *= 0.8; } if (Math.abs(tk.x) > 190 && st !== 'run' && st !== 'road' && st !== 'won') { tk.x = Math.sign(tk.x) * 190; tk.speed *= 0.8; }
     if (tk.x > 815) { tk.x = 815; tk.speed *= 0.7; once('sea', () => talk('Harris', 'She\'s a tank, sir, not a boat!', 3)); }
-    if (st === 'won' && t > 9) { foot.hp = G.armour; endPart(true); }
+    if (st === 'won' && t > 9) { foot.hp = G.armour; winPart(); }
   },
   road(dt, st, t, lead, S) {
     if (lead.alive && !brk.stopped) { const d = Math.round((lead.z + 1290) / lead.pace); if (lead.z < -1290) { dieNow('The column got away'); return; } if (d < 40) once('hurry', () => talk('Mercer', 'They\'re nearly past us, sir! Hurry!', 3)); }
-    if (!lead.alive && !brk.stopped) { brk.stopped = true; msg('THE ROAD IS BLOCKED', 2.6); for (const T of [...brk.lorries, ...brk.guards]) T.walk = null; for (const T of brk.guards) { T.fights = true; if (T.alive) { T.walk = [[ROAD - 34, T.z - 20], [ROAD - 30, T.z + 24]]; T.pace = 3.4; } } }
+    if (!lead.alive && !brk.stopped) { brk.stopped = true; slowMoment(); msg('THE ROAD IS BLOCKED', 2.6); for (const T of [...brk.lorries, ...brk.guards]) T.walk = null; for (const T of brk.guards) { T.fights = true; if (T.alive) { T.walk = [[ROAD - 34, T.z - 20], [ROAD - 30, T.z + 24]]; T.pace = 3.4; } } }
     if (st === 'run') { if (!brk.stopped) goal('Race to the coast road and stop the first lorry', Math.hypot(lead.x - tk.x, lead.z - tk.z) < 260 ? lead.x : ROAD, Math.hypot(lead.x - tk.x, lead.z - tk.z) < 260 ? lead.z : -1176, 6); if (tk.x > 520) { G.bank = [G.score, G.kills]; checkpoint('road', ''); G.armour = Math.max(G.armour, 85); this.roadOn(); } return; }
     if (st === 'road') { const g = brk.guards.filter(T => T.alive); if (!brk.stopped) goal('Stop the first lorry', lead.x, lead.z, 5); else if (g.length) { const c = near1(g); goal(`Knock out the tanks guarding them: ${g.length} left`, c.x, c.z, 5); } else if (!brk.gaveUp) { for (const q of folk.guns) q.fights = false; giveUp(); } else { goal('Drive up onto the coast road', ROAD, tk.z, 3); if (tk.x > ROAD - 5) { G.stage = 'won'; G.stageT = 0; G.clock = false; goal(''); dawn.fire = 0; useThis(); G.score += dawn.mates.filter(T => T.alive).length * S.mate; msg('BREAKTHROUGH', 4.5); talk('Harris', 'Twelve days of sand, and there it is. Anyone fancy a swim?', 6); } } }
   },
@@ -2379,6 +2399,161 @@ PARTS[3] = {
     const foes = foesUp(); dawn.mates.forEach((T, i) => { if (!T.alive) return; const x = Math.min(tk.x + [16, -6, 4, -16][i % 4], ROAD - 30 - i * 8), z = clamp(tk.z + [-24, 26, 48, -46][i % 4], -1280, -900); T.walk = Math.hypot(x - T.x, z - T.z) > 9 && x > T.x - 6 ? [[Math.max(x, T.x + 8), z]] : null; T.wi = 0; const W = foes.length ? near1(foes) : null; T.aim = W || { x: T.x + 300, z: T.z, y: T.y }; if ((T.shotT -= dt) > 0 || !W || Math.hypot(W.x - T.x, W.z - T.z) > 330) return; T.shotT = rand(5, 9); mateFire(T, W, Math.random() < GL.mateHits); });
   },
 };
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, lastSlow: -1e9, fov: 70, end: null, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+/* ---------- Film moments at El Alamein: the opening shots of each part and the view when you win. The film itself is film_core.js, shared with the other battles ---------- */
+const glideIn = { pending: false }, noise = (secs, type, f, v, wait = 0) => { if (wait) setTimeout(() => hush(f, v, secs, type), wait * 1000); else hush(f, v, secs, type); };
+const filmMe = { g: null }; function handsOff(on) { // while the camera is away from your eyes, you can be seen standing in the hatch
+  if (on) gunView.visible = false; if (on && !filmMe.g && crewUp.list.length) { filmMe.g = crewUp.list[0].g.clone(); filmMe.g.visible = true; tk.turret.add(filmMe.g); filmMe.g.position.set(-0.42, 1.82, -0.2); } if (filmMe.g) filmMe.g.visible = on; }
+const shotAt = (x, z, h) => V(x, Math.max(ALA.sea, iwH(x, z)) + h, z), jumpCut = { on: false }; // a camera place: h metres above the ground
+const cutTo = (move, start) => ({ move: k => { move(k); const p = camera.position, y = Math.max(ALA.sea, iwH(p.x, p.z)) + 0.7; if (p.y < y) p.y = y; if (camera.fov !== 52) { camera.fov = 52; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); if (jumpCut.on) { jumpCut.on = false; iwUpdate(0, true); } }, start: () => { jumpCut.on = true; if (start) start(); } }); // the ground near the camera is worked out afresh at each cut
+const filmGame = {
+  hold() { G.inv = 99; }, touch: () => useTouch(true), me() {},
+  release() { G.fresh = true; G.deaths = 0; G.bank = null; handsOff(false); startPart(film.part, PARTS[film.part].first); }, // the part begins afresh, exactly as it would without the film
+  live(dt) { G.inv = 99; step(dt); if (G.part === 2 && film.mode === 'intro') wallUpdate(dt); }, // the war goes on behind the film
+};
+const tankShot = (a, b, h, h2, look = 1.7) => { const p = tkSpot(...a), q = tkSpot(...b); return moveShot(shotAt(p[0], p[1], h), shotAt(q[0], q[1], h2), V(tk.x, tk.y + look, tk.z)); }; // round your own tank: metres to the left, metres in front
+const rise = (at, side = 1, up = 1) => { const f = [Math.sin(tk.yaw), Math.cos(tk.yaw)], P = (a, b, h) => shotAt(tk.x + f[0] * a + f[1] * b * side, tk.z + f[1] * a - f[0] * b * side, h); return cutTo(moveShot(P(-9, 5, 3.4), P(-12 - 20 * up, 7 + 7 * up, 5 + 17 * up), V(tk.x, tk.y + 2, tk.z), at)).move; };
+const FILM_PARTS = {
+  1: { title: "Through the Devil's Garden", shots: () => { const [ax, az] = laneAt(88), [bx, bz] = laneAt(94), [cx, cz] = laneAt(118); return [
+      cutTo(moveShot(shotAt(-20, 616, 2.4), shotAt(-17, 613, 2.2), V(-8, iwH0(-12, 600) + 2, 560)), () => { garden.firing = 1; garden.flash = 1; }),
+      cutTo(tankShot([5.6, 6.6], [4.6, 5.6], 1.7, 1.8, 2.1)),
+      cutTo(moveShot(shotAt(ax, az, 1.1), shotAt(bx, bz, 1.0), V(cx, iwH0(cx, cz) + 1.4, cz)), () => { garden.firing = 0.7; flareUp(cx + 10, cz - 22); })]; },
+    orders: ['23 OCTOBER 1942, 9:39 PM', 'EL ALAMEIN, EGYPT', '', 'FOLLOW THE TRACK TO THE MINEFIELD.', 'LEAD YOUR TANK THROUGH THE LANE.', 'REACH THE RIDGE BEYOND.'],
+    end: () => { flareUp(tk.x + 14, tk.z - 30); flareUp(tk.x - 60, tk.z - 90); return rise(V(tk.x, tk.y + 5, tk.z - 24), 1, 0.35); } },
+  2: { title: 'The gun line is broken', shots: () => { const [gx, gz] = LINE1[0], T = dawn.mates[0]; return [
+      cutTo(moveShot(shotAt(-40, -8, 5), shotAt(-34, -16, 4.4), V(6, iwH0(0, -80) + 2, -92)), () => { for (const T of dawn.mates) { T.walk = [[T.x, -900]]; T.wi = 0; } }),
+      cutTo(moveShot(shotAt(gx - 3.2, gz - 6.4, 2), shotAt(gx - 2.4, gz - 5.4, 1.9), V(gx + 3, iwH0(gx, gz) + 1.6, gz + 30)), () => { dawn.wall = gz + 74; }),
+      cutTo(k => { const a = T || tk; filmLook(shotAt(a.x + 5.5, a.z - 9 + k * 1.5, 1.2), V(a.x, a.y + 1.6, a.z)); })]; },
+    orders: ['2 NOVEMBER 1942, 6:05 AM', 'THE RAHMAN TRACK, EGYPT', '', 'STAY CLOSE BEHIND THE SHELLFIRE.', 'BREAK THE LINE OF GUNS.', 'HOLD THE RIDGE.'],
+    end: () => rise(V(tk.x, tk.y, tk.z - 34), -1, 0.7) },
+  3: { title: 'Breakout', shots: () => { const T = folk.tanks.find(T => T.hunts), m = dawn.mates[0] || tk; return [
+      cutTo(k => filmLook(shotAt(m.x + 6 - k, m.z - 10 + k, 1.3), V(m.x, m.y + 1.9, m.z)), () => { m.walk = [[m.x, -900]]; m.wi = 0; }),
+      cutTo(k => filmLook(shotAt(T.x - 7 + k * 0.8, T.z + 11, 1.6), V(T.x, T.y + 1.5, T.z)), () => { T.x = 34; T.z = -748; T.walk = [[40, -500]]; T.wi = 0; T.yaw = 0.05; }),
+      cutTo(moveShot(shotAt(ROAD - 15, -762, 3.4), shotAt(ROAD - 13, -756, 3.2), V(ROAD + 22, iwH0(ROAD, -716) + 0.5, -704)), () => { columnOut('run'); brk.k = 0; dustLight(0); })]; },
+    orders: ['4 NOVEMBER 1942, 9:20 AM', 'WEST OF EL ALAMEIN, EGYPT', '', 'BEAT THEIR TANKS IN THE DUST.', 'GET ROUND BEHIND THE HILL.', 'CUT THE COAST ROAD.'],
+    end: () => cutTo(moveShot(shotAt(tk.x - 10, tk.z - 8, 3.2), shotAt(tk.x - 42, tk.z - 26, 25), V(tk.x, tk.y + 2, tk.z), V(tk.x + 90, ALA.sea + 4, tk.z + 30))).move },
+};
+const startWithFilm = n => { endStay = false; playIntro(n, () => { G.fresh = true; G.deaths = 0; G.bank = null; startPart(n); }); };
+let endStay = false; // after the film the camera stays where it ended, behind the results
+function winPart() { // you did it: the camera leaves your eyes, then the results
+  const wide = filmOn && !calmMotion(); $('endTitle').textContent = FILM_PARTS[G.part].title; $('endTitle').style.color = ''; if (wide) { G.phase = 'film'; useThis(); calm(); }
+  playOutro(true, () => { endPart(true); endStay = wide; if (wide) handsOff(true); }, G.part);
+}
+
+/* ---------- The wind over the desert, louder in the dust, and the sea ---------- */
+const air = { wind: null, sea: null };
+function airSound() {
+  const ac = snd.ac; if (!ac || !snd.noise) return; if (!air.wind) for (const [k, f, r] of [['wind', 420, 0.35], ['sea', 620, 0.6]]) { const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = snd.noise; s.loop = true; s.playbackRate.value = r; q.type = k === 'wind' ? 'bandpass' : 'lowpass'; q.frequency.value = f; g.gain.value = 0; s.connect(q); q.connect(g); g.connect(snd.out); s.start(); air[k] = g; air[k + 'F'] = q; }
+  snd.out.gain.setTargetAtTime(CONFIG.sound * (G.phase === 'menu' ? 0.3 : 1), ac.currentTime, 0.3); // (quiet in the menu)
+  const on = snd.on && G.phase !== 'menu' ? 1 : 0, t = performance.now() / 1000, W = CONFIG.wind, blow = 0.6 + 0.4 * Math.sin(t * 0.37) * Math.sin(t * 0.91 + 1), dust = G.part === 3 ? brk.k : 0, near = G.part === 3 ? clamp(1 - (800 - camera.position.x) / 190, 0, 1) : 0;
+  air.wind.gain.setTargetAtTime(on * blow * (W.calm + (W.dust - W.calm) * dust), ac.currentTime, 0.3); air.windF.frequency.setTargetAtTime(300 + 320 * blow * (0.4 + dust), ac.currentTime, 0.4); air.sea.gain.setTargetAtTime(on * near * W.sea * (0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 0.8 + Math.sin(t * 0.23) * 2), 2)), ac.currentTime, 0.3);
+}
+
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  campFresh(); start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; G.phase = film.back; filmGame.release(); if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = film.fov; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  const ac = snd.ac, master = snd.out; if (ac && snd.on) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (G.phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; filmGame.live(dt);
+}
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = G.phase; G.phase = 'film'; film.fov = camera.fov; filmGame.hold(); handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = FILM_PARTS[film.part].night ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done, part) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0, end: FILM_PARTS[part] && FILM_PARTS[part].end ? FILM_PARTS[part].end() : null });
+  handsOff(true); film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  if (!film.end) filmGame.me(f); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  if (film.end) { film.end(1 - Math.pow(1 - u, 1.7)); if (u >= 1) endOutro(); return; } // (a part that ends indoors is seen from outside)
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; if (!glideIn.pending) handsOff(false); $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') filmGame.touch(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
 setTimeout(() => {
   const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
   try { iwBuild(scene); } catch (e) { no(e); return; }

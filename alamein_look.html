@@ -890,6 +890,7 @@ const CONFIG = {
     scoring: { foe: 50, tank: 1500, thick: 2000, gun: 600, lorry: 250, column: 2500, mate: 400, health: 10 },
     medals: { gold: 5 * 60, silver: 7.5 * 60, deathPenalty: 20 },
   },
+  wind: { calm: 0.12, dust: 0.45, sea: 0.4 }, // how loud: the desert wind, the wind in the dust storm, the waves (0 = off)
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)
@@ -943,7 +944,7 @@ const iwSoftMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors
 /* ---------- Soft shadows on the ground, leaning away from the sun ---------- */
 const iwShade = { m: null, n: 0 };
 function iwShadeBuild(G, max) {
-  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat = iwShader('vU = position.xz * 2.; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= .0006 * gl_Position.w;', 'float r = length(vU); vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); gl_FragColor = vec4(.02, .025, .035, (1. - smoothstep(.15, 1., r)) * .62 * mix(.45, 1., im.r));', { vary: 'varying vec2 vU;', more: { transparent: true, depthWrite: false } });
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat = iwShader('vU = position.xz * 2.; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; vec4 nr = projectionMatrix * vec4((viewMatrix * w).xyz * .99, 1.); gl_Position.z = nr.z / nr.w * gl_Position.w;', 'float r = length(vU); vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); gl_FragColor = vec4(.02, .025, .035, (1. - smoothstep(.15, 1., r)) * .62 * mix(.45, 1., im.r));', { vary: 'varying vec2 vU;', more: { transparent: true, depthWrite: false } });
   iwShade.m = new THREE.InstancedMesh(g, mat, max); iwShade.m.frustumCulled = false; iwShade.m.count = 0; G.add(iwShade.m);
 }
 const iwSM = new THREE.Matrix4(), iwSX = V(), iwSY = V(), iwSZ = V();
@@ -1213,7 +1214,7 @@ function tkBuild() {
   for (const s of [-1, 1]) L.push([tf(new THREE.CylinderGeometry(0.24, 0.24, 0.035, 14, 1, false, 0, Math.PI), -0.42 + s * 0.3, 3.0, -0.1, 0, 0, s * -1.25).rotateY(0), '#8f7a56']);
   mesh(mergeColored(L), tk.turret);
   // its shadow: the tank itself pressed flat along the sunlight (each spot darkened only once)
-  const dark = iwShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= .0022 * gl_Position.w;', 'gl_FragColor = vec4(.03, .028, .035, .6);', { more: { transparent: true, depthWrite: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp } });
+  const dark = iwShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; vec4 nr = projectionMatrix * vec4((viewMatrix * w).xyz * .985, 1.); gl_Position.z = nr.z / nr.w * gl_Position.w;', 'gl_FragColor = vec4(.03, .028, .035, .6);', { more: { transparent: true, depthWrite: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp } });
   tk.flat = tk.parts.map(p => { const m = new THREE.Mesh(p.geometry, dark); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 1; scene.add(m); return [m, p]; });
   iwShadeBuild(scene, 160); tkTrailBuild(); alaPuffBuild(); alaClodBuild(); tk.ready = true;
 }
@@ -1321,7 +1322,7 @@ function alaClodsMove(dt) { let n = 0; for (const c of alaClods.list) { if (!c.o
 const tkTrail = { m: null, i: 0, n: 0, max: 620, last: null };
 function tkTrailBuild() {
   const T = tkTrail, g = new THREE.BufferGeometry(), I = []; T.p = new THREE.BufferAttribute(new Float32Array(T.max * 12), 3); T.u = new THREE.BufferAttribute(new Float32Array(T.max * 12), 3); for (let i = 0; i < T.max; i++) I.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3); g.setAttribute('position', T.p); g.setAttribute('tu', T.u); g.setIndex(I); g.setDrawRange(0, 0);
-  T.m = new THREE.Mesh(g, iwShader('vU = tu; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); gl_Position.z -= .0009 * gl_Position.w;', 'float d = distance(vW, cameraPosition), e = 1. - smoothstep(.55, 1., abs(vU.x)), near = 1. - smoothstep(14., 45., d), bar = smoothstep(.1, .45, sin(vU.y * 41.)) * smoothstep(1., .8, abs(vU.x)); gl_FragColor = vec4(mix(vec3(.17, .125, .08), vec3(.46, .37, .25), bar * near * .32) * (skyC * .7 + sunC * .7), e * (.34 + .16 * near) * vU.z * (1. - smoothstep(120., 260., d)));', { attr: 'attribute vec3 tu;', vary: 'varying vec3 vU;', more: { transparent: true, depthWrite: false } })); T.m.frustumCulled = false; scene.add(T.m);
+  T.m = new THREE.Mesh(g, iwShader('vU = tu; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); vec4 nr = projectionMatrix * vec4((viewMatrix * vec4(position, 1.)).xyz * .99, 1.); gl_Position.z = nr.z / nr.w * gl_Position.w;', 'float d = distance(vW, cameraPosition), e = 1. - smoothstep(.55, 1., abs(vU.x)), near = 1. - smoothstep(14., 45., d), bar = smoothstep(.1, .45, sin(vU.y * 41.)) * smoothstep(1., .8, abs(vU.x)); gl_FragColor = vec4(mix(vec3(.17, .125, .08), vec3(.46, .37, .25), bar * near * .32) * (skyC * .7 + sunC * .7), e * (.34 + .16 * near) * vU.z * (1. - smoothstep(120., 260., d)));', { attr: 'attribute vec3 tu;', vary: 'varying vec3 vU;', more: { transparent: true, depthWrite: false } })); T.m.frustumCulled = false; scene.add(T.m);
 }
 function tkTrailAdd() {
   const T = tkTrail, now = [1.27, -1.27].map(u => tkSpot(u, -1.4)), w = 0.24, cx = Math.cos(tk.yaw) * w, cz = -Math.sin(tk.yaw) * w; if (!T.last) { T.last = { at: now, cx, cz, d: 0 }; return; } const L = T.last, step = Math.hypot(now[0][0] - L.at[0][0], now[0][1] - L.at[0][1]) + Math.hypot(now[1][0] - L.at[1][0], now[1][1] - L.at[1][1]); if (step < 1.1) return; const lift = 0.035;

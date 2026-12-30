@@ -9,6 +9,7 @@ A first-person World War II game you play in the browser, one battle per page. E
 | `carentan.html` | Carentan, June 1944: the causeway, the town, the counterattack |
 | `stalingrad.html` | Stalingrad, 1942–43: across the Volga, the house on the square, the last push |
 | `bastogne.html` | Bastogne, Dec 1944: the foxhole line, the supply drop, Christmas Day |
+| `alamein.html` | El Alamein, October and November 1942: the minefield, the gun line, the breakout |
 | `iwo.html` | Iwo Jima, February 1945: the black sand, the caves, the flag |
 | `berlin.html` | Berlin, April 1945: Seelow Heights, into the city, the Reichstag |
 

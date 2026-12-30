@@ -87,6 +87,7 @@ const CONFIG = {
     scoring: { foe: 50, tank: 1500, thick: 2000, gun: 600, lorry: 250, column: 2500, mate: 400, health: 10 },
     medals: { gold: 5 * 60, silver: 7.5 * 60, deathPenalty: 20 },
   },
+  wind: { calm: 0.12, dust: 0.45, sea: 0.4 }, // how loud: the desert wind, the wind in the dust storm, the waves (0 = off)
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)

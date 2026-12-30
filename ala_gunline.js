@@ -77,7 +77,7 @@ PARTS[2] = {
   },
   lineOn() { dawn.stop = -304; dawn.keep = 4; folk.guns.forEach(q => { if (q.z > -400) { q.fights = true; q.shotT = rand(2, 9); } }); hint(touch ? 'Hollows hide you. Load HE for guns, keep moving, and tap CALL to have the others fire at a gun.' : 'Hollows hide you. Load HE for guns (X), keep moving, and press T to have the others fire at a gun.', 11); },
   trackOn(still1) { // a scripted hit: the track comes off
-    dawn.stop = tk.z - 6; dawn.keep = 4; dawn.fire = 0; useThis(); tk.speed = 0; dawn.side = 1; const [x, z] = tkSpot(1.27 * dawn.side, -2.9); dawn.strip.position.set(x, iwH0(x, z) + 0.02, z); dawn.strip.rotation.y = tk.yaw; dawn.strip.visible = true; for (const s of soldiers) if (s.pit) s.awake = true; if (!still1) { alaBlast(V(...[tkSpot(1.6, 0.6)].map(([a, b]) => [a, tk.y + 0.4, b])[0]), 0.8); sndClank(2); tk.shake = 1; }
+    dawn.stop = tk.z - 6; dawn.keep = 4; dawn.fire = 0; useThis(); tk.speed = 0; dawn.side = 1; const [x, z] = tkSpot(1.27 * dawn.side, -2.9); dawn.strip.position.set(x, iwH0(x, z) + 0.02, z); dawn.strip.rotation.y = tk.yaw; dawn.strip.visible = true; for (const s of soldiers) if (s.pit) s.awake = true; if (!still1) { slowMoment(); alaBlast(V(...[tkSpot(1.6, 0.6)].map(([a, b]) => [a, tk.y + 0.4, b])[0]), 0.8); sndClank(2); tk.shake = 1; }
     talk('Harris', 'Track\'s gone! She won\'t move, sir! It\'s come off on the left!', 4.5); goal('Climb down and mend the track'); G.inv = Math.max(G.inv, 1.5);
   },
   secondOn() { dawn.stop = -470; dawn.keep = 3; for (const s of soldiers) if (s.pit) s.awake = false; folk.guns.forEach(q => { if (q.z < -580) { q.fights = true; q.shotT = rand(3, 10); } }); talk('Reid', 'Second line ahead! They\'ve got eighty-eights, two of them!', 4); },
@@ -104,7 +104,7 @@ PARTS[2] = {
     if (st === 'track') this.track(dt, t);
     if (st === 'second') { const n = F.length, c = near1(F); if (n) goal(`Break the second line: ${n} left`, ...(t > 28 || c.seen > 0 ? [c.x, c.z, 4.5] : [])); else { goal('Take the ridge', 0, -650, 3); dawn.stop = -640; if (tk.z < -632) { checkpoint('tanks', ''); G.armour = Math.max(G.armour, 85); this.tanksOn(); } } }
     if (st === 'tanks') { const n = F.length, c = near1(F); if (n) goal(`Hold the ridge: ${n} tanks left`, c.x, c.z, 5); else { G.stage = 'won'; G.stageT = 0; G.clock = false; G.score += dawn.mates.filter(T => T.alive).length * GL.scoring.mate; goal(''); dawn.fire = 0; useThis(); msg('THE GUN LINE IS BROKEN', 4); talk('Mercer', 'More of our tanks coming up behind us, sir. Dozens of them.', 5); for (let i = 0; i < 4; i++) { const T = folkTank('sher', -60 + i * 40, tk.z + 90 + (i % 2) * 14, Math.PI); T.mate = true; T.aim = { x: T.x, z: -2000 }; T.walk = [[T.x, -900]]; } } if (tk.z < -712) { tk.z = -712; tk.speed *= 0.5; } }
-    if (st === 'won' && t > 8) { foot.hp = G.armour; endPart(true); }
+    if (st === 'won' && t > 8) { foot.hp = G.armour; winPart(); }
   },
   track(dt, t) {
     const [wx, wz] = tkSpot(1.35 * dawn.side, -3.7); if (!foot.on) { if (dawn.mended) { return; } if (t > 1.6) useThis('CLIMB DOWN', touch ? 'Tap USE' : 'Press E', 0, () => { setFoot(true, ...tkSpot(0.2, -5.6), tk.yaw + Math.PI); sndClank(0.6); hint(touch ? 'Hold USE beside the broken track. CROUCH, and keep the tank between you and them.' : 'Hold E beside the broken track. Crouch (C), and keep the tank between you and them.', 10); talk('Reid', 'I\'ll keep their heads down, sir!', 2.6); G.inv = 1.5; }); return; }

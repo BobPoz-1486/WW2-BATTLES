@@ -149,6 +149,24 @@ body.foot #prompt{top:27%;bottom:auto}
 body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + env(safe-area-inset-top));bottom:auto;left:calc(14px + env(safe-area-inset-left));right:auto;max-width:42vw;text-align:left;font-size:14px;line-height:1.25;padding:0}
 @media(orientation:portrait){body.touch.tank #prompt{top:22%}body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{max-width:86vw;top:calc(118px + env(safe-area-inset-top))}.touch.foot #stick{width:84px;height:84px}.touch.tank.shells #stick{width:84px;height:84px;left:14px}.touch #panel{bottom:calc(216px + env(safe-area-inset-bottom))}body.touch.tank #crew{bottom:calc(290px + env(safe-area-inset-bottom));max-width:92vw}#hull,#bar{width:60px}}
 @media(orientation:landscape) and (max-height:480px){body.touch.tank #crew{bottom:auto;top:calc(26% + 40px);font-size:15px;left:27vw;right:37vw;transform:none;max-width:none}#panel{padding:4px 10px;gap:10px}}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film #hud,body.film #hurt,body.film #panel,body.film #aim,body.film #eye,body.film #cross,body.film #from,body.film #mark,body.film #sight,body.film .pad{visibility:hidden!important}
+body.film #footBtns{display:none!important}
 </style>
 </head>
 <body>
@@ -167,6 +185,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
 <div id="stick" class="pad"><i></i></div><button id="shell" class="pad">HE</button><button id="spot" class="pad">CALL</button><button id="swap" class="pad">SIGHT</button><button id="mg" class="pad">MG</button><button id="fire" class="pad">FIRE</button>
 <div id="footBtns"><button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button><button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbJump">JUMP</button><button class="fb" id="fbUse">USE</button></div>
 <div id="fade"></div>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FIELD ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 
 <div id="menu" class="screen">
   <div class="card">
@@ -185,7 +204,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
     </div>
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><button class="btn" id="part2Btn" disabled>Part 2: The Gun Line</button><button class="btn" id="part3Btn" disabled>Part 3: Breakout</button><a class="btn alt" href="alamein_look.html" style="text-decoration:none">Tank tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
 </div>
@@ -228,6 +247,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
 //GARDEN
 //GUNLINE
 //BREAKOUT
+//FILM
 setTimeout(() => {
   const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
   try { iwBuild(scene); } catch (e) { no(e); return; }
