@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>WW2: Pearl Harbor</title>
-<meta name="claude:search" content="A 3D World War II game set at Pearl Harbor on 7 December 1941. You man an anti-aircraft gun on the battleship USS Nevada and shoot down torpedo bombers, dive bombers, level bombers and fighters across two attack waves to protect Battleship Row. A chaotic first-person harbor battle with burning ships, black flak bursts, tracer fire from other gun crews, crew callouts and a ring sight you can zoom through, played with mouse, keyboard or touch. In Part 2 you fly a P-40 Warhawk fighter: take off from Haleiwa, dogfight Zero fighters and bombers over Oahu, and land at Wheeler Field to reload, with arcade flying and a throttle. A historical anti-aircraft gunner and flight combat shooter.">
+<meta name="claude:search" content="A 3D World War II game set at Pearl Harbor on 7 December 1941. You man an anti-aircraft gun on the battleship USS Nevada and shoot down torpedo bombers, dive bombers, level bombers and fighters across two attack waves to protect Battleship Row. A chaotic first-person harbor battle with burning ships, black flak bursts, tracer fire from other gun crews, crew callouts and a ring sight you can zoom through, played with mouse, keyboard or touch. A historical anti-aircraft gunner and flight combat shooter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
@@ -138,35 +138,13 @@ body.film #hud,body.film #hurt{visibility:hidden}
     </div>
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns">
-      <button class="btn" id="startBtn">Part 1: Gunner</button>
-      <button class="btn" id="pilotMenuBtn">Part 2: Fighter pilot</button>
+      <button class="btn" id="startBtn">Play</button>
+      <a class="btn alt" href="pearl_air.html" style="text-decoration:none">The Fighter Pilot</a>
       <button class="btn alt hide" id="continueBtn">Continue</button>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small hide" id="modelLine"></p>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
-  </div>
-</div>
-
-<!-- Part 2 briefing -->
-<div id="pilotMenu" class="screen hide">
-  <div class="card">
-    <h1>Fighter pilot</h1>
-    <p class="date">Haleiwa Field, north shore of Oahu · about 8:15 AM</p>
-    <p>The Japanese planes never found the little airfield at Haleiwa. Two young pilots who heard the attack raced there by car, climbed into their P-40 Warhawk fighters and took off into the fight.</p>
-    <p>You fly one of those P-40s. Take off, head south toward the smoke over Pearl Harbor, and shoot down bombers and Zero fighters. Your guns never run dry. If your plane gets shot up, land at <b>Wheeler Field</b> to have it patched, then get back up.</p>
-    <div class="keys">
-      <b>Steer</b><span>Mouse (like a joystick: further from the centre = harder), or arrow keys. A / D also bank. Touch: drag on the left side</span>
-      <b>Throttle</b><span>W or Shift = faster, S = slower, or the mouse wheel. Touch: slide the throttle bar</span>
-      <b>Fire</b><span>Hold the mouse button or Space, or hold FIRE</span>
-      <b>Take off</b><span>Full throttle, and pull up once you pass about 115 mph</span>
-      <b>Land</b><span>Line up with a runway, slow down (under 190 mph), touch down gently, then throttle to zero to stop</span>
-    </div>
-    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
-    <div class="btns">
-      <button class="btn" id="pilotBtn">Take off</button>
-      <button class="btn alt" id="pilotBackBtn">Back</button>
-    </div>
   </div>
 </div>
 
@@ -202,8 +180,8 @@ body.film #hud,body.film #hurt{visibility:hidden}
     <div class="stats" id="endStats"></div>
     <p class="small" id="campLine"></p>
     <p class="history" id="endHistory">In the real attack, 2,403 Americans were killed. Arizona was destroyed and Oklahoma capsized; every other battleship was later raised or repaired and returned to service. Nevada was the only battleship to get underway, and her crew beached her at Hospital Point so she would not sink and block the harbor entrance. Japan lost 29 aircraft. The next day, the United States declared war on Japan.</p>
-    <p class="small" id="endNext">Next: Part 2, where you fly as a fighter pilot.</p>
-    <div class="btns"><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+    <p class="small" id="endNext">Next: The Fighter Pilot, where you take off and fight back.</p>
+    <div class="btns"><button class="btn" id="againBtn">Play again</button><a class="btn" href="pearl_air.html" style="text-decoration:none">The Fighter Pilot</a><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
   </div>
 </div>
 
@@ -2862,7 +2840,7 @@ function clearAttackers() {
   for (const o of ordnance) scene.remove(o.mesh); ordnance.length = 0;
   while (bullets.length) removeBullet(0);
 }
-function show(id) { for (const s of ['menu', 'pilotMenu', 'between', 'pause', 'end']) $(s).classList.toggle('hide', s !== id); }
+function show(id) { for (const s of ['menu', 'between', 'pause', 'end']) $(s).classList.toggle('hide', s !== id); }
 
 function startGame() {
   startGlideIn();
@@ -2935,9 +2913,6 @@ $('restartBtn').onclick = restartMission;
 $('againBtn').onclick = restartMission;
 $('pauseMenuBtn').onclick = toMenu;
 $('endMenuBtn').onclick = toMenu;
-$('pilotMenuBtn').onclick = () => show('pilotMenu');
-$('pilotBackBtn').onclick = () => show('menu');
-$('pilotBtn').onclick = () => { initAudio(); playIntro('pilot', startPilot); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'wave') pauseGame(); });
 
 /* ---------- HUD ---------- */
