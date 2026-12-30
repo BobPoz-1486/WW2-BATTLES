@@ -12,7 +12,8 @@ function phMan(de, x, z, o = {}) { // o: yaw, body, gun, crouch, rope, on, at, w
   const s = Object.assign({ g, de, shape: S, role: 'post', pos: V(x, 0, z), yaw: 0, alive: true, alerted: true, crouch: false, moving: 0, target: null, seen: false, fireT: 0, shinL: sh, wi: 0, speed: 1.35, deadT: 0, t0: iwHash(soldiers.length, 3) }, o); s.yaw0 = s.yaw;
   (ph.group || scene).add(g); mnRig(s); for (const c of g.children.slice()) if (c !== s.mm.g) g.remove(c); if (o.aim) { s.target = { pos: V(o.aim[0], 0, o.aim[1]) }; s.seen = true; } soldiers.push(s); return s;
 }
-const phA = V(); const manY = s => s.on ? phOn(s.on, s.at[0], LC.floor, s.at[1], phA).y : Math.max(iwH(s.pos.x, s.pos.z), -0.9);
+const phA = V(), phA2 = V(), craftSpot = (L, x, z, out) => { if (z <= 6) return phOn(L, x, LC.floor, z, out); const y = phOn(L, x, LC.floor, 6, phA2).y; phOn(L, x, LC.floor, z, out); out.y = y + (Math.max(iwH(out.x, out.z), -0.6) - y) * clamp((z - 6) / 2.3, 0, 1); return out; }; // a place in a craft, on its ramp, or just in front of it
+const manY = s => s.drop !== undefined ? s.drop : s.on ? craftSpot(s.on, s.at[0], s.at[1], phA).y : Math.max(groundY(s.pos.x, s.pos.z), -0.9);
 
 /* ---------- Climbing: hands and boots on the rope, worked out joint by joint ---------- */
 const clP = V(), clT = V(), clD = V(), clB2 = V(), clK = V(), clR = new THREE.Quaternion();
@@ -56,8 +57,11 @@ function phFoam() { // white water at the bow and behind
 }
 
 /* ---------- Who stands where ---------- */
-function phMenBuild(G) {
+function phGuns(G) { // the shadows, and every gun turned round and set in a man's hands
   iwShadeBuild(G, 70); ph.gun = { none: new THREE.BufferGeometry() }; { const e = ph.gun.none, z = new THREE.BufferAttribute(new Float32Array(9), 3); for (const k of ['position', 'normal', 'color']) e.setAttribute(k, z); } for (const k of ['garand', 'carbine', 'bar', 'thompson', 'kar98k', 'mp40', 'mg42']) ph.gun[k] = iwForHands(IG[k]);
+}
+function phMenBuild(G) {
+  phGuns(G);
   const up = Math.PI, US = (x, z, o) => phMan(false, x, z, o), DE = (x, z, o) => phMan(true, x, z, o);
   [[0, 0, 'garand'], [2, 1, 'thompson'], [3, 3, 'garand'], [5, 2, 'bar']].forEach(([rope, b, gun], i) => US(CF.ropes[rope], 2, { rope, b, gun, t0: [0.55, 0.18, 0.8, 0.36][i], ph: i * 0.3 })); // men on the ropes beside yours
   // the craft on the beach, two coming in behind it, and one you can look round out at sea

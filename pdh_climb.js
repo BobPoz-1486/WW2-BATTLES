@@ -6,7 +6,7 @@
    Needs from the page: the land (pdh_land.js), iwSoftMat, me (your place and look), input() and the callbacks in CL (say, hurt, done, lost).
    ===================================================================== */
 const CF = CONFIG.climb;
-const CL = { ropes: [], on: false, state: 'foot', rope: null, y: 0, o: 0, vo: 0, grip: 100, hp: 100, time: 0, pull: 0, face: 0, level: CF.normal, say() {}, hurt() {}, done() {}, lost() {}, sound() {} };
+const CL = { ropes: [], on: false, state: 'foot', rope: null, y: 0, o: 0, vo: 0, grip: 100, hp: 100, time: 0, pull: 0, face: 0, level: CF.normal, say() {}, hurt() {}, done() {}, lost() {}, sound() {}, boom() {} }; // boom(place): a grenade went off
 const clA = V(), clB = V(), clC = V(), clM = new THREE.Matrix4(), clQ = new THREE.Quaternion(), clE = new THREE.Euler();
 const clSide = R => { const c = phLine(R.s); return [c[3], -c[2]]; }; // which way is "to your right" along the wall (x, z)
 const wallOut = (s, y) => Math.max(cliffOut(s, y), cliffOut(s, y + 0.55), cliffOut(s + 0.35, y), cliffOut(s - 0.35, y), cliffOut(s, y - 0.5)); // nothing pokes into your face
@@ -88,14 +88,14 @@ function bitsUpdate(dt) {
     if (r.y < 0.5) { L.splice(i, 1); continue; } const c = phLine(r.s); clM.compose(clA.set(c[0] + c[2] * r.o, r.y, c[1] + c[3] * r.o), clQ.setFromEuler(clE.set(r.a, r.a * 0.7, 0)), clB.setScalar(r.size)); if (n < 70) clBits.m.setMatrixAt(n++, clM); }
   clBits.m.count = n; clBits.m.instanceMatrix.needsUpdate = true;
   for (let i = clBits.bombs.length - 1; i >= 0; i--) { const b = clBits.bombs[i]; b.vy = Math.max(b.vy - 6 * dt, -9); b.y += b.vy * dt; b.o += b.vo * dt; b.vo -= 1.6 * dt; const w = cliffOut(b.s, b.y) + 0.14; if (b.o < w) { b.o = w; b.vo = 1.1; b.vy *= 0.45; CL.sound('clink'); } b.fuse -= dt; const c = phLine(b.s); b.m.position.set(c[0] + c[2] * b.o, b.y, c[1] + c[3] * b.o); b.m.rotation.set(b.fuse * 7, b.fuse * 3, 0);
-    if (b.y <= CL.y + 0.5 && b.fuse > 0.32) b.fuse = 0.32; if (b.fuse <= 0 || b.y < 1.5) { blast(b.m.position); CL.sound('grenade'); clShake(0.5); const d = Math.hypot(b.s - meS, (b.y - CL.y - 0.2) * 0.8); if (CL.state === 'rope') { if (d < CF.grenadeReach) takeHit(CF.grenadeDamage * (1 - 0.6 * d / CF.grenadeReach), 'A grenade caught you.'); else if (d < CF.grenadeReach + 1.6) CL.say('Close one!', 1.2); CL.vo += Math.sign(meS - b.s) * Math.max(0, 3 - d); } for (let k = 0; k < 5; k++) rockFall(b.s + rand(-0.8, 0.8), b.y, rand(0.04, 0.09), rand(-2, 2)); b.m.visible = false; clBits.bombs.splice(i, 1); } }
+    if (b.y <= CL.y + 0.5 && b.fuse > 0.32) b.fuse = 0.32; if (b.fuse <= 0 || b.y < 1.5) { blast(b.m.position); CL.boom(b.m.position); CL.sound('grenade'); clShake(0.5); const d = Math.hypot(b.s - meS, (b.y - CL.y - 0.2) * 0.8); if (CL.state === 'rope') { if (d < CF.grenadeReach) takeHit(CF.grenadeDamage * (1 - 0.6 * d / CF.grenadeReach), 'A grenade caught you.'); else if (d < CF.grenadeReach + 1.6) CL.say('Close one!', 1.2); CL.vo += Math.sign(meS - b.s) * Math.max(0, 3 - d); } for (let k = 0; k < 5; k++) rockFall(b.s + rand(-0.8, 0.8), b.y, rand(0.04, 0.09), rand(-2, 2)); b.m.visible = false; clBits.bombs.splice(i, 1); } }
   for (const b of clBits.puffs) if (b.life > 0) { b.life -= dt; const t = 1 - b.life / b.max; b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt; b.vx *= 1 - dt; b.vy *= 1 - dt; b.m.scale.setScalar(b.size * (0.5 + t * 1.5)); b.m.material.opacity = b.op * Math.min(1, t * 9) * (1 - t); if (b.life <= 0) b.m.visible = false; }
   clBits.fireT -= dt; clBits.fire.material.opacity = Math.max(0, clBits.fireT / 0.16);
 }
 
 /* ---------- What happens on the way up ---------- */
 function clReset(fromLedge = -1) { // -1 = back on the beach
-  for (const R of CL.ropes) { Object.assign(R, { cut: 0, slip: 0, fall: 0, o: 0, vo: 0, still: 0, slipped: false }); R.outAt = R.outAt || (() => 1); }
+  for (const R of CL.ropes) { Object.assign(R, { cut: R.gone ? 1 : 0, slip: 0, fall: R.gone ? 99 : 0, o: 0, vo: 0, still: 0, slipped: false }); R.outAt = R.outAt || (() => 1); R.m.visible = R.hook.visible = (R.rungs || R.togs).visible = !R.gone; } // (gone = this rope never got up there)
   clBits.rocks.length = 0; for (const b of clBits.bombs) b.m.visible = false; clBits.bombs.length = 0; for (const p of clBits.puffs) { p.life = 0; p.m.visible = false; }
   Object.assign(CL, { hp: 100, grip: 100, o: 0, vo: 0, pull: 0, shake: 0, hurtT: 9, cutting: null, slipT: 0, rest: true, jumpT: 0, over: 0, nadeT: CL.level.grenadeEvery * 0.7, rockT: CL.level.rocksEvery, quietT: 0, tilt: 0 });
   if (fromLedge < 0) Object.assign(CL, { state: 'foot', rope: null, time: 0, falls: 0, best: 0, did: {}, ledge: -1 }); else { CL.falls++; CL.time += CF.fallPenalty; const R = CL.ropes[CL.startRope]; CL.rope = R; CL.state = 'rope'; CL.y = (fromLedge < CL.ledges.length ? CL.ledges[fromLedge] : R.low) + 0.4; CL.face = 0; }

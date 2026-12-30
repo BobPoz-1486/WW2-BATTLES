@@ -67,6 +67,7 @@ function phDig(h, x, z) {
     if (p.k === 'pit') { if (Math.hypot(a, b) < 6.05) t = p.y - 1.06; else if (Math.abs(a) < 1.6 && b < -4) t = p.y - 1.06 * iwStep(-10.5, -6.2, b); } else if (p.k === 'shelter' && Math.abs(a) < 1.2 && b > 2.3 && b < 5.8) t = p.y - 1.35 * iwStep(5.8, 3.4, b); else if (p.k === 'casemate' && Math.abs(a) < 6 && Math.abs(b) < 7) t = p.y - 0.16;
     h += (t - h) * k;
   }
+  if (z > -40) for (const [bx, bz, a] of IW.banks) { const dx = x - bx, dz = z - bz; if (dx * dx + dz * dz > 14) continue; const u = dx * Math.cos(a) - dz * Math.sin(a), v = dx * Math.sin(a) + dz * Math.cos(a), k = 1 - iwStep(0.25, 1.35, Math.abs(v) + 0.18 * Math.sin(u * 2.3 + bx)); h += k * (1 - iwStep(1.3, 2.7, Math.abs(u))) * (0.95 + 0.16 * Math.sin(u * 3.1 + bz)); }
   if (z < -150 && z > -330) { const r = Math.abs(z - phRoad(x)); if (r < 9) h += (phHigh(x, phRoad(x)) + 0.12 - h) * (1 - iwStep(3, 9, r)); if (x > 30 && x < 130 && z > -265) { const l = phLane(x, z); if (l < 7) h += -1.4 * (1 - iwStep(1.3, 3, l)) + 0.8 * iwStep(2.4, 3.8, l) * (1 - iwStep(4.6, 7, l)); } }
   return h;
 }
@@ -80,7 +81,7 @@ function phTall(x, z) { let t = 0; for (const p of phPads) { const T = PH_TALL[p
 const iwCraters = new Map(), iwCraterList = [];
 {
   const add = (x, z, r) => { iwCraterList.push([x, z, r]); const R = r * 1.7; for (let i = Math.floor((x - R) / 16); i <= Math.floor((x + R) / 16); i++) for (let j = Math.floor((z - R) / 16); j <= Math.floor((z + R) / 16); j++) { const k = i * 1000 + j; if (!iwCraters.has(k)) iwCraters.set(k, []); iwCraters.get(k).push([x, z, r]); } };
-  let n = 0; for (let k = 0; n < IW.craters && k < 9000; k++) {
+  for (const [x, z, r] of IW.beachCraters) add(x, z, r); let n = 0; for (let k = 0; n < IW.craters && k < 9000; k++) {
     const x = -150 + iwHash(k, 1) * 400, z = -170 + iwHash(k, 2) * 280, d = iwInland(x, z), r = d < 0 ? 1.2 + iwHash(k, 3) * 2 : 2 + Math.pow(iwHash(k, 3), 1.7) * 7.5; if (phPads.some(p => Math.hypot(p.x - x, p.z - z) < p.R - 3 + r * 1.3) || Math.abs(z - phRoad(x)) < 5 + r * 1.5) continue; if (d < -17 || (d < 0 && (d > -r - 4 || k % 5)) || (d > 0 && d < 2) || (x > PH_WALL[0] - r * 1.8 && x < PH_WALL[1] + r * 1.8 && z > -r * 1.8 - 5)) continue;
     if (iwHash(k, 4) > iwStep(-170, -70, z) * iwStep(-150, -40, x) + 0.12) continue; if (iwCraterList.some(c => Math.hypot(c[0] - x, c[1] - z) < (c[2] + r) * 0.82)) continue; add(x, z, r); n++;
   }
@@ -222,7 +223,7 @@ function phCliffMat() { // layers of pale stone below, brown clay on top, rain s
     vec2 w = f; vec4 R1 = texture2D(rockT, w / vec2(9.7, 8.3)), R2 = texture2D(rockT, w / vec2(-4.3, 2.9) + .3), R3 = texture2D(rockT, w / vec2(1.55, 1.3) + .6); float solid = (1. - clayey * .92) * (.3 + .7 * smoothstep(.36, .62, mid.g * .55 + sm.r * .45)); R2.g = 1. - R2.g; // blocks, broken faces, chips
     c *= mix(1., (.66 + .7 * R1.a) * mix(1., .62 + .8 * R2.a, .85 * far) * mix(1., .72 + .58 * R3.a, near), solid * .85); c *= 1. - .3 * (1. - smoothstep(.1, .42, R1.r)) * solid;
     float low = 1. - smoothstep(1.2, 5., vW.y + (sm.r - .5) * 2.); c = mix(c, c * vec3(.52, .55, .5), low);
-    float turf = smoothstep(.45, .72, N.y + (sm.r - .5) * .4) * smoothstep(23., 26., vW.y); vec3 grass = turfC(p, p, fine, texture2D(grain, p / 37.).r, texture2D(grain, p / 7.3).r); c = mix(c, grass, turf);
+    float turf = smoothstep(.45, .72, N.y + (sm.r - .5) * .4) * smoothstep(23., 26., vW.y); vec3 grass = turfC(p, p, fine, texture2D(grain, p / 37.).r, texture2D(grain, p / 7.3).r); grass *= 1. + (texture2D(grain, vec2(p.x * 1.3, p.y) / 1.1).g - .5) * near * .9; grass = mix(grass, clay * .8, smoothstep(.4, .62, texture2D(grain, p / 7.3).r * .55 + texture2D(grain, p / 23.).r * .45 + (tiny.r - .5) * .3 * near)); c = mix(c, grass, turf);
     vec3 T = normalize(vec3(-N.z, 0., N.x) + vec3(.0001, 0., 0.)); vec2 g = bump(f / vec2(4.3, 2.6), 3.6) * far * (.55 + .45 * clayey) + bump(f / 1.05, 2.7) * near * .8 + bump(f / vec2(19., 1.5), 2.2) * far * (1. - clayey * .7) + solid * ((R1.gb - .5) * .42 + (R2.gb - .5) * .68 * far + (R3.gb - .5) * 1.25 * near); N = normalize(N - T * g.x * .9 - vec3(0., 1., 0.) * g.y * .9);
     float s = max(dot(N, sun), 0.) * vK.y, back = .5 + .5 * N.y; c = c * (skyC * vK.x * (.5 + .42 * back + .16 * (1. - clamp(vW.y / 30., 0., 1.))) + sunC * s + sunC * .07 * vK.x);
     gl_FragColor = vec4(hazed(c, d, vW.y), 1.);`, { vary: 'varying vec3 vN; varying vec3 vK;', attr: 'attribute vec3 mk;', head: PH_BUMP, more: { side: THREE.DoubleSide } });

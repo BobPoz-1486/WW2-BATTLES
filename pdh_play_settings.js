@@ -1,0 +1,56 @@
+/* ---------- The game itself (pointe.html only; the tryout page doesn't use these) ---------- */
+Object.assign(CONFIG, {
+  ground: {                  // you, on foot
+    health: 100,
+    regenDelay: 4,           // seconds out of fire before your health starts coming back
+    regenPerSecond: 8,
+    walkSpeed: 3.2, runSpeed: 5.6, crouchSpeed: 1.6, // metres per second
+    waterSlow: 0.6, shingleSlow: 0.88, // your speed in water, and on the loose stones of the beach (1 = full speed)
+    mouseSensitivity: 1,
+    enemySight: 60,          // how far the Germans can spot you, in metres
+    enemyRifleAccuracy: 0.12, enemyMgAccuracy: 0.05, // chance each shot hits you up close (less far away)
+    enemyDamage: 20,
+    allyAccuracy: 0.13,      // how well your squad shoots
+    scoring: { kill: 100, healthBonus: 10 },
+  },
+  jump: {                    // jumping, and climbing over low things (Space, or the JUMP button)
+    on: true, height: 0.45, wait: 0.3, // how high a hop is (metres); seconds between two hops
+    climbTime: 0.85, climbRise: 0.65, climbReach: 0.7, climbMax: 3.6, // seconds; how far your eyes go up; how close you must be; the widest thing you can climb over (metres)
+  },
+  weapons: {                 // Q or SWAP switches between them
+    garand: { clip: 8,  spare: 56,  reload: 2.2, fireDelay: 0.28 },
+    tommy:  { clip: 30, spare: 120, reload: 3.0, fireDelay: 0.085, longRangeKill: 0.4 }, // longRangeKill: chance a hit beyond 45 m stops a man
+  },
+  mg: {                      // the German machine gun
+    aimChance: 0.5,          // chance a burst is aimed at you when the gun can see you
+    burstEvery: 2.6, hitChance: 0.1, damage: 16, // seconds between bursts; chance each round near you hits; damage
+    side: 0.3,               // how far it can turn at the edge (1 = not at all, 0 = a quarter turn each way)
+    craterDeep: 0.45,        // how deep (metres) a hollow must be to count as cover
+  },
+  // Part 1: The Cliff, 6 June 1944
+  cliff: {
+    rideSpeed: 5, rangeSpeed: 3.4, // the landing craft, metres per second: along the cliffs, and while you aim the rockets
+    rocketFrom: 72,          // metres from the cliff where you take the rocket switch
+    rocketRange: [56, 39],   // the rockets reach the top between these two distances. Sooner they fall short, later you are too close
+    edgeShift: 2,            // seconds an edge man stays down before he looks over again (longer = easier)
+    edgeAim: 0.6,            // chance a man at the edge picks you when he looks over, not one of the others
+    nadeReach: 4.6, nadeDamage: 70, // grenades on the beach: how far the blast reaches (metres), damage right next to it
+    fewer: 0.35,             // each man you shoot off the edge makes grenades and rocks on the rope this much rarer
+    resupply: { garand: 16, tommy: 30, nades: 1 }, // what your squad gives you at each checkpoint
+    // how the three levels differ. edge: men at the edge at one time · edgeAll: how many come in all · nade: seconds between grenades on the beach · top: share of the men on the clifftop
+    easy:   { edge: 3, edgeAll: 5,  nade: 9,   top: 0.55 },
+    normal: { edge: 4, edgeAll: 8,  nade: 6.5, top: 0.7 },
+    hard:   { edge: 5, edgeAll: 11, nade: 4.5, top: 1 },
+    scoring: { rope: 500, edge: 150, climb: 2000, gun: 2500 },
+    medals: { gold: 3 * 60, silver: 4.5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; a fall from the rope counts as a death
+  },
+  brains: {                  // smarter enemies on the clifftop
+    on: true, runs: 14, leash: 18, keen: 8, // false = they hold one spot; metres they run and stray; seconds a man shoots quicker from new cover
+    easy:   { movers: 1, nerve: 2,   flank: 0,    rest: 14, blind: 1 }, // movers: how many run at once · nerve: near misses before he moves · flank: chance he tries your side · rest: seconds between moves · blind: shots at where he last saw you
+    normal: { movers: 2, nerve: 1.5, flank: 0.03, rest: 9,  blind: 2 },
+    hard:   { movers: 2, nerve: 0.9, flank: 0.08, rest: 6,  blind: 3 },
+  },
+  look: { touchSensitivity: 1 },
+  clockStart: 7 * 60 + 2,    // 7:02 AM
+  clockMinutesPerSecond: 0.1,
+});

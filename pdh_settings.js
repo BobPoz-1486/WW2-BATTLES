@@ -33,6 +33,8 @@ const CONFIG = {
   },
   land: {
     craters: 210,            // bomb and shell craters
+    banks: [[12.5, -8, 1.2], [19, -13.5, 1.4], [26, -7.5, 1.5], [31, -13, 1.35], [37.5, -8, 1.6], [39, -17, 1.2], [28, -23, 0.9], [17, -23, 1.1]], // heaps of thrown-up earth on the clifftop to hide behind: across, toward the sea, which way they lie
+    beachCraters: [[2.2, 24, 2.7], [-7, 18.5, 2.6], [10.5, 17.5, 2.9], [0.5, 13, 2.4], [17.5, 11.5, 2.6], [-12, 10.5, 2.5], [8, 8.5, 2.2]], // craters put on purpose on the beach below the ropes: across, toward the sea, size (3.2 at most)
     grass: 3600,             // tufts of grass near the edge
     pebbles: 900,            // stones round your feet
     smoke: 13,               // puffs in each column of smoke
