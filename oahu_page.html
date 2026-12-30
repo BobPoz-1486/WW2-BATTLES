@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: Pearl Harbor, The Fighter Pilot</title>
+<meta name="description" content="A first-person World War II game about the morning of 7 December 1941: run to your P-40 under fire, take off through the smoke and fight back.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+/*LOOK*/
+#grey{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 18%,rgba(12,14,18,.96) 75%)}
+#nose,#lead,#aim{position:fixed;left:0;top:0;pointer-events:none}
+#nose{width:92px;height:92px;margin:-46px 0 0 -46px;color:#ffb347;filter:drop-shadow(0 0 3px #ff7a1a88)}
+#lead{width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid #ffe14d;border-radius:50%;box-shadow:0 0 4px #000a,inset 0 0 4px #000a;display:none}#lead.good{border-color:#7dff8a}
+#aim{color:#ffe14d;font:500 14px Oswald,sans-serif;text-align:center;width:120px;margin:-10px 0 0 -60px;text-shadow:0 1px 3px #000}#aim i{display:block;width:16px;height:16px;margin:0 auto 3px;border:2px solid #ffe14d;transform:rotate(45deg)}#aim.edge i{border-radius:50%;background:#ffe14d}
+.foe{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;display:none}.foe i{position:absolute;left:-7px;top:-9px;border:7px solid transparent;border-top:11px solid #ff5a3c;border-bottom:0;filter:drop-shadow(0 1px 1px #000)}.foe.edge i{border:11px solid transparent;border-bottom:18px solid #ff5a3c;border-top:0;left:-11px;top:-9px}
+#from{position:fixed;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .3s;pointer-events:none}#from::before{content:"";position:absolute;left:-22px;top:-24vmin;border:22px solid transparent;border-top-width:0;border-bottom:16px solid #dc1e1e}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));display:flex;gap:16px;padding:6px 14px;pointer-events:none;white-space:nowrap;text-align:center;background:rgba(10,24,38,.62);border-radius:8px;font-family:Oswald,sans-serif}
+#panel b{display:block;font-size:19px;line-height:1.1;min-width:46px}#panel small{font-weight:500;font-size:13px;opacity:.9}#panel .bar{width:80px;height:9px;border-radius:5px;background:#0008;overflow:hidden;margin-top:5px}#panel .bar i{display:block;height:100%;width:100%;background:#9fc46a}
+.pad{position:fixed;display:none;border-radius:50%;border:2px solid #fff6;background:rgba(10,24,38,.5);color:inherit;font:700 15px system-ui,sans-serif;align-items:center;justify-content:center;touch-action:none}
+#fire{right:calc(24px + env(safe-area-inset-right));bottom:calc(58px + env(safe-area-inset-bottom));width:112px;height:112px;font-size:18px;background:rgba(160,50,30,.7)}#fire.on{background:#e0552f}
+#eye{right:calc(44px + env(safe-area-inset-right));bottom:calc(186px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:13px}#eye.on{background:#2f6d95}
+#stick{left:calc(30px + env(safe-area-inset-left));bottom:calc(40px + env(safe-area-inset-bottom));width:132px;height:132px;pointer-events:none}#stick i{width:54px;height:54px;border-radius:50%;background:#fff6}
+#thr{border-radius:12px;right:calc(160px + env(safe-area-inset-right));bottom:calc(58px + env(safe-area-inset-bottom));width:54px;height:min(200px,38vh)}#thr i{position:absolute;left:4px;right:4px;height:30px;border-radius:7px;background:#e8b04a}#thr span{position:absolute;top:-20px;font-size:12px}
+#hint{bottom:auto;top:max(calc(136px + env(safe-area-inset-top)),calc(15% + 52px))}#crew{pointer-events:none;bottom:calc(78px + env(safe-area-inset-bottom));z-index:2;background:rgba(6,14,22,.4);border-radius:6px;padding:3px 10px}#crew b{color:#f0c26a}#crew:empty{display:none}#hud{z-index:1}#msg{top:15%}
+#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 clamp(24px,5vw,44px) Oswald,sans-serif;opacity:0;transition:opacity .5s;pointer-events:none;z-index:3;text-align:center}
+body.touch.play .pad{display:flex}body.foot .fly{display:none!important}
+body:not(.play) :is(#panel,#nose,#aim,#lead,#from,.foe){display:none!important}
+#vignette{opacity:.25}
+@media (max-width:760px),(max-height:480px){#fire{width:92px;height:92px;bottom:calc(44px + env(safe-area-inset-bottom))}#eye{width:60px;height:60px;bottom:calc(146px + env(safe-area-inset-bottom))}#thr{right:calc(130px + env(safe-area-inset-right));bottom:calc(44px + env(safe-area-inset-bottom));height:min(150px,36vh)}#stick{width:112px;height:112px}#panel{gap:10px;padding:4px 10px}#panel b{font-size:16px;min-width:38px}#panel .bar{width:56px}}
+@media (max-height:480px){body.touch #crew{left:calc(160px + env(safe-area-inset-left));right:calc(190px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;font-size:15px;line-height:1.25;bottom:calc(64px + env(safe-area-inset-bottom))}#msg{top:17%;font-size:20px}.tag{font-size:14px;padding:4px 9px}.tag b{font-size:18px}#obj{top:calc(64px + env(safe-area-inset-top));font-size:13px;max-width:40vw}}
+@media (orientation:portrait) and (max-width:760px){.touch #panel{bottom:calc(222px + env(safe-area-inset-bottom))}body.touch #crew{bottom:calc(284px + env(safe-area-inset-bottom));max-width:66vw}#thr{right:calc(24px + env(safe-area-inset-right));bottom:calc(224px + env(safe-area-inset-bottom))}#eye{right:calc(92px + env(safe-area-inset-right))}#panel .bar{width:44px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="vignette"></div><div id="hurt"></div><div id="grey"></div>
+<svg id="nose" class="fly" viewBox="-46 -46 92 92" fill="none" stroke="currentColor" stroke-width="2"><circle r="34"/><circle r="2.4" fill="currentColor" stroke="none"/><path d="M-44 0H-26M26 0H44M0 44V26"/></svg><div id="lead" class="fly"></div><div id="aim"><i></i><span></span></div><div id="from"></div>
+<div id="hud" class="hide">
+  <div class="top"><div class="tag"><span id="phaseName"></span><br><b id="clock"></b></div><div class="right"><button id="pauseBtn" aria-label="Pause">II</button></div></div>
+  <div id="msg"></div><div id="crew"></div><div id="hint"></div><div id="obj"></div>
+</div>
+<div id="panel"><span class="fly"><b id="mph">0</b><small>mph</small></span><span class="fly"><b id="feet">0</b><small>feet up</small></span><span class="fly"><b id="kills">0</b><small>Shot down</small></span><span><small id="hullS">Plane</small><div class="bar" id="hull"><i></i></div></span></div>
+<div id="stick" class="pad"><i></i></div><div id="thr" class="pad fly"><span>POWER</span><i></i></div><button id="eye" class="pad fly">ZOOM</button><button id="fire" class="pad fly">FIRE</button>
+<div id="fade"></div><div id="title"></div>
+
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>The Fighter Pilot</h1>
+    <p class="date">7 December 1941 · Oahu, Hawaii</p>
+    <p>Sunday morning. Japanese planes are bombing Pearl Harbor, and the big airfields are burning. You and your friend Ray know a small grass strip on the north shore where <b>two P-40 fighters</b> are still in one piece.</p>
+    <p><b>Part 1: Scramble.</b> Run to your plane while Zeros shoot up the field. Take off through the smoke, catch a <b>dive bomber</b> low over the sugar cane, and beat the Zeros that come after you.</p>
+    <p><b>Medals:</b> finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
+    <div class="keys">
+      <b>On foot</b><span>W A S D: run · mouse: look round. Touch: left thumb runs, drag on the right to look</span>
+      <b>Flying</b><span>Mouse or arrow keys fly · W and S: power · hold the right mouse button to look round · V: see your plane. Touch: left thumb flies, slide POWER</span>
+      <b>Guns</b><span>Hold Space or the left mouse button · Q: zoom. Touch: hold FIRE, tap ZOOM</span>
+      <b>Other</b><span>P or Esc: pause</span>
+    </div>
+    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
+    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><button class="btn" id="part2Btn" disabled>Part 2: coming soon</button><button class="btn" id="part3Btn" disabled>Part 3: coming soon</button><a class="btn alt" href="pearl_look.html" style="text-decoration:none">Flying tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <p class="small" id="bestLine" style="margin-top:12px"></p>
+  </div>
+</div>
+<div id="pause" class="screen hide">
+  <div class="card">
+    <h2>Paused</h2>
+    <div class="btns">
+      <button class="btn" id="resumeBtn">Resume</button>
+      <button class="btn alt" id="restartBtn">Restart</button>
+      <button class="btn alt" id="menuBtn">Mission menu</button>
+      <button class="btn alt" id="qualityBtn2">Picture: Auto</button>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="screen hide">
+  <div class="card">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="stats" id="endStats"></div>
+    <p class="small" id="campLine"></p>
+    <p class="history" id="endHistory"></p>
+    <p class="small" id="endNext"></p>
+    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn hide" id="nextBtn">Next part</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+//KIT
+</script>
+<script>
+{
+//SETTINGS
+//CAMP
+//TOOLS
+//SKY
+//PLANE
+//LAND
+//MEN
+//FOES
+//GAME
+//SCRAMBLE
+setTimeout(() => {
+  const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
+  landLoad().then(() => midLoad(['oahu.glb'])).then(() => { mdBuild(scene); flyBuild(); landBuild(); streaksBuild(); shadeBuild(); footBuild(); scrambleBuild(); toMenu(); $('startBtn').textContent = 'Part 1: Scramble'; $('startBtn').disabled = false; ready = true; last = performance.now(); }).catch(no);
+}, 60);
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

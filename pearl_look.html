@@ -822,6 +822,29 @@ const CONFIG = {
     leadRing: true,          // a yellow ring that shows where to aim, ahead of the enemy
   },
   practice: { zeros: 3, speed: 80, toughness: 14, again: 7, wingmen: 1 }, // tame enemy planes, how fast they fly, hits to bring one down, seconds until a new one comes; friends beside you
+  // running to your plane
+  foot: { speed: 7, back: 4.5, eyes: 1.68 }, // metres per second, and how high your eyes are
+  // Zeros shooting up the airfield
+  strafe: {
+    speed: 88,               // how fast they come in, metres per second
+    warn: 1.5,               // seconds between the first bullets hitting the ground and the line of bullets reaching you
+    width: { easy: 2, normal: 2.7, hard: 3.4 }, // how near the line of bullets hurts you, in metres
+    damage: 34,              // what one pass takes from you (you have 100)
+  },
+  // enemy planes in the air
+  enemy: {
+    val: { speed: 74, turn: 0.4, tough: { easy: 9, normal: 14, hard: 20 } }, // the dive bomber: speed, how fast it turns, hits to bring it down
+    zero: { speed: 98, turn: { easy: 0.36, normal: 0.46, hard: 0.58 }, tough: { easy: 8, normal: 12, hard: 16 } },
+    hit: { easy: 0.35, normal: 0.55, hard: 0.7 }, damage: 7, // chance that a burst from a Zero hits you, and what it takes from your plane (you have 100)
+    gunner: 2.5,             // what the dive bomber's rear gunner takes
+  },
+  // Part 1: Scramble, 7 December 1941
+  scramble: {
+    zeros: { easy: 1, normal: 2, hard: 3 }, // Zeros that jump you after your first kill
+    rescue: { easy: 5, normal: 9, hard: 99 }, // seconds with a Zero on your tail before your friend chases it off
+    scoring: { zero: 600, val: 1000, dash: 500, health: 15 },
+    medals: { gold: 3 * 60 + 15, silver: 4 * 60 + 45, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
+  },
   look: { mouse: 1, touch: 1, zoom: 34 }, // how fast looking around is, and how wide you see with ZOOM, in degrees
   sky: {
     clouds: 90,              // clouds in the sky (fewer = faster)

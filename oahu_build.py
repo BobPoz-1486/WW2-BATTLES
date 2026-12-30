@@ -1,4 +1,4 @@
-# The new Pearl Harbor flight: writes pearl_look.html, the flying tryout page (oahu_shell.html + the pieces below). Never edit that page by hand.
+# The new Pearl Harbor flight: writes pearl_look.html, the flying tryout page (oahu_shell.html), and pearl_air.html, the game (oahu_page.html). Never edit those two by hand.
 #   Settings: oahu_settings.js. The shapes are in oahu.glb, made by: node oahu_models.js. The island is in oahu_land.bin, made by: node oahu_land_make.js
 #   The sky, the sea, the clouds and the engine sound come from Midway's files (mid_sky.js, mid_plane.js); the changes for Oahu are made here, so Midway stays as it is.
 import os
@@ -30,6 +30,15 @@ shared=cut(P,'const mats = {}, G3 = {};','function flapGeo')+cut(P,'function spl
 dials=cut(P,'  const tex = dialFaces()','  fly.mates = Array.from'); assert dials.count('pit.add(')==3,dials.count('pit.add('); dials=dials.replace('pit.add(','face3.add(')
 glass=cut(P,'  mats.glass = mdShader','  const g = fly.g3 = planeBuild(true)')
 plane=fill(R('oahu_plane.js'),('//SHARED\n',shared),('//GLASS\n',glass),('//DIALS\n',dials),('//SOUND\n',P[P.index('/* ---------- Sound'):]))
-plane=fill(plane,("['tank_boom', 'gun_bolt', 'gun_rifle']","['tank_boom', 'gun_bolt', 'gun_rifle']"))
 page=fill(R('oahu_shell.html'),('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('oahu_settings.js')),('//SKY\n',sky),('//PLANE\n',plane),('//LAND\n',R('oahu_land.js')))
 open(os.path.join(H,'pearl_look.html'),'w',encoding='utf-8').write(page);print('pearl_look.html ok',len(page)//1000,'KB')
+
+# ---------- the game: running, damage, medals. The parts it shares with Midway are cut out of mid_game.js ----------
+MG=R('mid_game.js'); MN=R('manor_men.js'); MN=MN[MN.index('const mnClips'):MN.index('const menOn')]+MN[MN.index('const mP = V()'):MN.index('/* ---------- Every frame')]
+end=fill(cut(MG,'const loadBest','function toMenu'),("`Lost planes (+${M.deathPenalty} s each)`","`Lost lives (+${M.deathPenalty} s each)`"),("[G.deaths, 'Lost planes'], [G.kills, 'Zeros shot down']","[G.deaths, 'Lost lives'], [G.kills, 'Planes shot down']"),("[G.kills, 'Zeros shot down'], [G.shots","[G.kills, 'Planes shot down'], [G.shots"),('with no lost planes','with no lost lives'),('if (!touch && fly.rear) grab();','if (!touch && foot.on) grab();'),('`Part ${G.part + 1}: ${PARTS[G.part + 1].name}`','`Part ${G.part + 1}: ${PARTS[G.part + 1].name}`'))
+game=fill(R('oahu_game.js'),('//STATE\n',cut(MG,'const G = {','/* ---------- Words')),('//WORDS\n',cut(MG,'let msgT = 0, hintT','const seeGlasses')),('//GLASS2\n',cut(MG,'const fmtTime','function hud(dt)').replace("'foe gun'","'foe'")),
+  ('//END\n','function stage(s) '+cut(MG,'{ G.stage = s; G.stageT = 0; }','function calm()')+end),('//BUTTONS\n',cut(MG,'function showBest()','/* ---------- Every frame').replace('with no lost planes','with no lost lives')),('//SIZE\n',fill(cut(MG,'function size()','const go = {'),(' sightDraw(); }',' }'),('ww2-midway-quality','ww2-oahu-quality'))))
+gplane=fill(plane,(cut(plane,'/* ---------- Tame Zeros','/* ---------- Your eyes'),''),('if (z.down || !z.g.visible) continue; leadAt(z, fC);',"if (z.down || !z.g.visible || z.mode === 'strafe') continue; leadAt(z, fC);"),('shots.t -= 1; const b','shots.t -= 1; G.shots++; const b'))
+tools=R('oahu_shell.html'); tools=tools[tools.index('const $ = id'):tools.index('//SKY')]
+page=fill(R('oahu_page.html'),('/*LOOK*/\n',cut(R('mid_page.html'),':root{',"/* ---------- The plane's own controls")),('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('oahu_settings.js')),('//CAMP\n',R('camp.js')),('//TOOLS\n',tools),('//SKY\n',sky),('//PLANE\n',gplane),('//LAND\n',R('oahu_land.js')),('//MEN\n',fill(R('oahu_men.js'),('//MOVES\n',R('manor_moves.js')+'const MN_SPLIT = new Map();\n'+MN))),('//FOES\n',R('oahu_foes.js')),('//GAME\n',game),('//SCRAMBLE\n',R('oahu_scramble.js')))
+open(os.path.join(H,'pearl_air.html'),'w',encoding='utf-8').write(page);print('pearl_air.html ok',len(page)//1000,'KB')
