@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: Pointe du Hoc (rope climb tryout)</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1f20;color:#f3efe3;font:600 15px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.box{background:rgba(18,20,18,.6);border-radius:8px;padding:8px 12px}
+#hud{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));pointer-events:none;min-width:176px}
+#hud b{font-size:20px;display:block}
+.bar{height:9px;border-radius:5px;background:#0007;margin:3px 0 7px;overflow:hidden}.bar i{display:block;height:100%;width:100%;border-radius:5px}
+#hpBar{background:#c9483a}#gripBar{background:#d9b45a}
+#msg{position:fixed;left:50%;top:15%;transform:translateX(-50%);font-size:23px;text-align:center;text-shadow:0 2px 6px #000,0 0 2px #000;pointer-events:none;opacity:0;transition:opacity .25s;width:min(90vw,700px)}
+#hint{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:none;text-align:center;font-weight:500;max-width:62vw}
+button{min-height:48px;padding:0 18px;border-radius:9px;border:1px solid #fff5;background:rgba(18,20,18,.66);color:inherit;font:inherit;cursor:pointer}
+button.on{background:#e8dfc8;color:#1b1f20}button.go{background:#a8462b;border-color:#a8462b;font-size:18px}
+#jump{position:fixed;right:calc(22px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:108px;height:108px;border-radius:50%;font-size:19px;display:none;touch-action:none}
+#stick{position:fixed;width:120px;height:120px;border-radius:50%;border:2px solid #fff5;display:none;pointer-events:none;transform:translate(-50%,-50%)}#stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#fff6}
+#menuBtn{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top))}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:linear-gradient(#0003,#0007)}
+.card{background:rgba(24,28,25,.93);border-radius:12px;padding:22px 26px;max-width:600px;max-height:94vh;overflow:auto;touch-action:pan-y}
+.card h1,.card h2{margin:0 0 8px;font-size:30px;line-height:1.1}.card p{font-weight:500;margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;align-items:center}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}#red{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 130px 40px #a01b10}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="red"></div><div id="fade"></div>
+<div id="hud" class="box hide"><b id="high">0 m</b><span id="clock">0:00</span><div style="margin-top:6px">Health</div><div class="bar"><i id="hpBar"></i></div><div id="armsWord">Arms</div><div class="bar" style="margin-bottom:0"><i id="gripBar"></i></div></div>
+<div id="msg"></div><div id="hint" class="box hide"></div><div id="stick"><i></i></div>
+<button id="menuBtn" class="hide">Menu</button><button id="jump">JUMP</button>
+<div id="menu" class="screen hide"><div class="card">
+  <h1>Pointe du Hoc</h1>
+  <p>6 June 1944. The Rangers' rope climb, first tryout: about 90 feet of cliff.</p>
+  <p id="how"></p>
+  <p>Climbing tires your arms: stop for a moment, or stand on a ledge, to rest them. Swing away from grenades and rocks. If the hook slips, hold still. If they cut your rope, jump to the next one. The rope ladder is easier, but you can't swing as far on it.</p>
+  <div class="row" id="levels"></div>
+  <div class="row"><button class="go" id="goBtn">Climb the cliff</button><button id="lookBtn">Just look round</button></div>
+  <p id="bestLine" style="margin:0"></p>
+</div></div>
+<div id="end" class="screen hide"><div class="card"><h2>You're over the top!</h2><p id="endText"></p><div class="row" style="margin:0"><button class="go" id="againBtn">Climb again</button><button id="topBtn">Walk round the top</button><button id="endMenu">Menu</button></div></div></div>
+<div id="load" class="screen" style="background:#1b1f20;font-size:20px">Shaping the cliff...</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* =====================================================================
+   SETTINGS: change these numbers to tweak Pointe du Hoc
+   ===================================================================== */
+const CONFIG = {
+  detail: 'auto',            // 'auto', or a number: 1 = full, 0.5 = fewer stones and tufts (for slow devices)
+  climb: {
+    ropes: [-8.6, -4.2, 0.2, 4.6, 9, 13.4], // where the ropes hang, across the wall in metres (about 4.4 apart)
+    ladder: 4,               // which of them is the rope ladder (0 = the first)
+    speed: 0.95, haul: 1.55, down: 1.6, // metres per second: climbing, hauling hard, going down
+    ladderSpeed: 1.2,        // the ladder is this much faster
+    tire: 5, tireHaul: 17,   // strength lost each second climbing, and hauling hard (you have 100)
+    rest: 17, restLedge: 45, // strength back each second hanging still, and on a ledge
+    push: 6.5, pullBack: 1.7, swing: 2.7, ladderSwing: 1.5, // sideways: how hard you push off, how hard the rope pulls back, how far you can go (metres)
+    jumpReach: 3.3, jumpTime: 0.6, // how near the next rope must be (metres), and how long the jump takes
+    fromWall: 1.2, lookUp: 0.74, // how far your eyes are from the rock, and how far up you look
+    grenadeDamage: 60, grenadeReach: 1.9, rockDamage: 13, fallPenalty: 10, // reach in metres; penalty in seconds
+    // the three levels. grenadeEvery, rocksEvery: seconds between them · cutTime: seconds to get off a rope they are cutting · cutAt: how far up they cut it (0 to 1)
+    easy:   { damage: 0.6, grenadeEvery: 11, rocksEvery: 17, cutTime: 8, cutAt: [0.5] },
+    normal: { damage: 1,   grenadeEvery: 8,  rocksEvery: 12, cutTime: 6, cutAt: [0.44, 0.8] },
+    hard:   { damage: 1.3, grenadeEvery: 5.5, rocksEvery: 9, cutTime: 4.5, cutAt: [0.4, 0.62, 0.84] },
+  },
+  walk: { speed: 3, run: 5.4 }, // metres per second
+  land: {
+    craters: 210,            // bomb and shell craters
+    grass: 3600,             // tufts of grass near the edge
+    pebbles: 900,            // stones round your feet
+    smoke: 13,               // puffs in each column of smoke
+    sharpness: 1.05,         // how far off the ground stays finely shaped (higher = nicer, slower)
+    thingsFar: 330,          // stones farther than this aren't drawn, in metres
+    sunFrom: [-0.78, 0.42, 0.42], // where the sun stands (right, up, toward the sea): early, low in the east
+    sunColour: '#ffe9cb', sunPower: 1.5,
+    shadeColour: '#a9b9c6', shadePower: 0.8,
+    haze: '#b3bdc2', hazeThick: 0.0006, zenith: '#6d8496', cloud: 0.72, // cloud: 0 = broken cloud, 1 = grey all over
+  },
+};
+/* ===================================================================== */
+const $ = id => document.getElementById(id);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), pick = l => l[Math.floor(Math.random() * l.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let touch = matchMedia('(pointer:coarse)').matches; const DETAIL = CONFIG.detail === 'auto' ? (touch ? 0.75 : 1) : clamp(+CONFIG.detail || 1, 0.3, 1.5);
+const tf = (geo, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => geo.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz)));
+function mergeColored(list) { // many coloured shapes into one, so they draw in one go
+  const parts = list.map(([g, hex]) => [g.index ? g.toNonIndexed() : g, new THREE.Color(hex)]); let n = 0, o = 0; for (const [g] of parts) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  for (const [g, c] of parts) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); for (let k = 0; k < g.attributes.position.count; k++) col.set([c.r, c.g, c.b], (o + k) * 3); o += g.attributes.position.count; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true }); let sharp = Math.min(window.devicePixelRatio || 1, 2); renderer.setPixelRatio(sharp);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.08, 9000); camera.rotation.order = 'YXZ'; scene.add(camera);
+/* =====================================================================
+   POINTE DU HOC: the headland, its cliff, the beach under it and the sea. Started from Iwo Jima's island (iwo_island.js); edit by hand.
+   The sea is +z. You land facing the wall where the ropes hang (x about 3); the tip of the headland sticks out into the sea on your right.
+   The land is two sheets that overlap (the beach below, the top above) and the cliff face is a shape of its own between them.
+   Needs from the page: THREE, scene, camera, V, rand, pick, clamp, tf, mergeColored, DETAIL and CONFIG.land.
+     iwBuild(group)    makes everything        iwH(x, z)      height of the ground (the top when you are inland of the cliff, else the beach)
+     iwUpdate(dt)      every frame             iwInland(x, z) metres inland of the cliff's foot (negative = beach and sea, up to 60)
+     cliffAt(s, y)     a place on the face     cliffS(x)      how far along the coast that is (only near the ropes)
+   ===================================================================== */
+const IW = CONFIG.land;
+const iwHash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const iwStep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const iwMix = (a, b, t) => a + (b - a) * t;
+const iwNoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return (iwHash(i, j) * (1 - u) + iwHash(i + 1, j) * u) * (1 - v) + (iwHash(i, j + 1) * (1 - u) + iwHash(i + 1, j + 1) * u) * v; }; // 0 to 1
+
+/* ---------- The line of the cliff, and how far everything is from it ---------- */
+const PH_WALL = [-13, 21]; // the stretch with the ropes: kept fairly straight
+const PH_TOP = 33;       // height of the clifftop, in metres
+const phCoast = []; // [x, z, outward x, outward z, metres along]
+{
+  let P = [[-2500, -62], [-800, -62], [-520, -46], [-330, -30], [-200, -15], [-100, -5], [-20, 0], [24, 0], [62, 4], [96, 17], [118, 46], [132, 84], [146, 108], [160, 98], [171, 58], [192, 10], [238, -30], [330, -60], [520, -86], [800, -100], [2500, -100]];
+  for (let k = 0; k < 2; k++) { const Q = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const [a, b] = P[i], [c, d] = P[i + 1]; Q.push([a * 0.75 + c * 0.25, b * 0.75 + d * 0.25], [a * 0.25 + c * 0.75, b * 0.25 + d * 0.75]); } Q.push(P[P.length - 1]); P = Q; }
+  const even = (P, step) => { const O = [P[0].slice()]; let left = step; for (let i = 1; i < P.length; i++) { let [ax, az] = P[i - 1]; const [bx, bz] = P[i]; let l = Math.hypot(bx - ax, bz - az); while (l >= left) { ax += (bx - ax) * left / l; az += (bz - az) * left / l; l -= left; O.push([ax, az]); left = step; } left -= l; } return O; };
+  const norm = P => P.map((p, i) => { const a = P[Math.max(0, i - 3)], b = P[Math.min(P.length - 1, i + 3)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; });
+  P = even(P, 1.5); const N = norm(P);
+  P = P.map(([x, z], i) => { const s = i * 1.5, wall = z > -10 && z < 10 ? iwStep(PH_WALL[0] - 14, PH_WALL[0], x) * (1 - iwStep(PH_WALL[1], PH_WALL[1] + 14, x)) : 0, o = ((iwNoise(s / 62, 5) - 0.5) * 11 + (iwNoise(s / 17, 9) - 0.5) * 6.5 + (iwNoise(s / 6, 13) - 0.5) * 1.7) * (1 - wall * 0.86); return [x + N[i][0] * o, z + N[i][1] * o]; });
+  P = even(P, 1.5); const M = norm(P); P.forEach((p, i) => phCoast.push([p[0], p[1], M[i][0], M[i][1], i * 1.5]));
+}
+const phLine = (s, o = [0, 0, 0, 0]) => { const f = clamp(s / 1.5, 0, phCoast.length - 1.001), i = Math.floor(f), t = f - i, a = phCoast[i], b = phCoast[i + 1]; for (let k = 0; k < 4; k++) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
+const cliffS = x => { let best = 0, d = 1e9; for (const p of phCoast) if (Math.abs(p[1]) < 14) { const q = Math.abs(p[0] - x); if (q < d) { d = q; best = p[4]; } } const i = Math.round(best / 1.5), a = phCoast[i], b = phCoast[i + (x > a[0] ? 1 : -1)]; return best + (b[4] - best) * clamp((x - a[0]) / ((b[0] - a[0]) || 1), 0, 1); };
+const PH_G = { x0: -768, z0: -330, nx: 1537, nz: 541, far: 60, d: null }; // distances from the line, one a metre
+{
+  const G = PH_G, D = G.d = new Float32Array(G.nx * G.nz).fill(G.far * G.far), F = G.far;
+  for (let i = 1; i < phCoast.length; i++) {
+    const [ax, az] = phCoast[i - 1], [bx, bz] = phCoast[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, x0 = Math.max(0, Math.ceil(Math.min(ax, bx) - F - G.x0)), x1 = Math.min(G.nx - 1, Math.floor(Math.max(ax, bx) + F - G.x0)), z0 = Math.max(0, Math.ceil(Math.min(az, bz) - F - G.z0)), z1 = Math.min(G.nz - 1, Math.floor(Math.max(az, bz) + F - G.z0));
+    for (let j = z0; j <= z1; j++) for (let k = x0; k <= x1; k++) { const x = G.x0 + k - ax, z = G.z0 + j - az, t = clamp((x * dx + z * dz) / l2, 0, 1), px = x - dx * t, pz = z - dz * t, q = px * px + pz * pz, o = j * G.nx + k; if (q < D[o]) D[o] = q; }
+  }
+  const cross = Array.from({ length: G.nx }, () => []); // where the line crosses each column: land lies behind an odd number of crossings
+  for (let i = 1; i < phCoast.length; i++) { const [ax, az] = phCoast[i - 1], [bx, bz] = phCoast[i], lo = Math.min(ax, bx), hi = Math.max(ax, bx); for (let k = Math.max(0, Math.ceil(lo - G.x0)); k < G.nx && G.x0 + k < hi; k++) cross[k].push(az + (bz - az) * (G.x0 + k - ax) / (bx - ax)); }
+  for (let k = 0; k < G.nx; k++) for (let j = 0; j < G.nz; j++) { const z = G.z0 + j, o = j * G.nx + k; let n = 0; for (const c of cross[k]) if (c > z) n++; D[o] = Math.sqrt(D[o]) * (n % 2 ? 1 : -1); }
+}
+function iwInland(x, z) { const G = PH_G, u = clamp(x - G.x0, 0, G.nx - 1.001), v = clamp(z - G.z0, 0, G.nz - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * G.nx + i, D = G.d; return (D[o] * (1 - a) + D[o + 1] * a) * (1 - b) + (D[o + G.nx] * (1 - a) + D[o + G.nx + 1] * a) * b; }
+
+/* ---------- The two sheets of land ---------- */
+const PH_BEACH = [[0, 3.3], [3, 2.7], [8, 2.15], [16, 1.35], [23, 0.35], [27, -0.35], [40, -2.2], [60, -6]]; // metres out from the cliff, height
+const iwLine = (list, v) => { for (let i = 1; i < list.length; i++) if (v < list[i][0]) { const [a, b] = list[i - 1], [c, d] = list[i]; return b + (d - b) * clamp((v - a) / (c - a), 0, 1); } return list[list.length - 1][1]; };
+function phLow(x, z, d) { // the beach: shingle, with banks of fallen cliff here and there at the foot
+  const t = Math.max(0, -d), wall = z < 14 && x > PH_WALL[0] - 4 && x < PH_WALL[1] + 4 ? 0.25 : 1; let h = iwLine(PH_BEACH, t + (iwNoise(x / 23, z / 23 + 4) - 0.5) * 5);
+  h += (iwNoise(x / 6, z / 6) - 0.5) * 0.45 * iwStep(30, 14, t) + (iwNoise(x / 2.1, z / 2.1) - 0.5) * 0.12;
+  const heap = iwNoise(x / 19 + 8, z / 19); return h + wall * iwStep(0.42, 0.8, heap) * 5.5 * iwStep(9 + heap * 4, 1, t);
+}
+const phHigh = (x, z) => PH_TOP - 5 * iwStep(260, 700, Math.abs(x)) + (iwNoise(x / 55 + 9, z / 55) - 0.5) * 3 + (iwNoise(x / 17, z / 17) - 0.5) * 1.1 + 9 * iwStep(-250, -900, z) * iwNoise(x / 260, z / 260);
+
+/* ---------- Bomb and shell craters (the same ones every time) ---------- */
+const iwCraters = new Map(), iwCraterList = [];
+{
+  const add = (x, z, r) => { iwCraterList.push([x, z, r]); const R = r * 1.7; for (let i = Math.floor((x - R) / 16); i <= Math.floor((x + R) / 16); i++) for (let j = Math.floor((z - R) / 16); j <= Math.floor((z + R) / 16); j++) { const k = i * 1000 + j; if (!iwCraters.has(k)) iwCraters.set(k, []); iwCraters.get(k).push([x, z, r]); } };
+  let n = 0; for (let k = 0; n < IW.craters && k < 9000; k++) {
+    const x = -150 + iwHash(k, 1) * 400, z = -170 + iwHash(k, 2) * 280, d = iwInland(x, z), r = d < 0 ? 1.2 + iwHash(k, 3) * 2 : 2 + Math.pow(iwHash(k, 3), 1.7) * 7.5; if (d < -17 || (d < 0 && (d > -r - 4 || k % 5)) || (d > 0 && d < 2) || (x > PH_WALL[0] - r * 1.8 && x < PH_WALL[1] + r * 1.8 && z > -r * 1.8 - 5)) continue;
+    if (iwHash(k, 4) > iwStep(-170, -70, z) * iwStep(-150, -40, x) + 0.12) continue; if (iwCraterList.some(c => Math.hypot(c[0] - x, c[1] - z) < (c[2] + r) * 0.82)) continue; add(x, z, r); n++;
+  }
+}
+const phHole = (h, x, z, low) => { const list = iwCraters.get(Math.floor(x / 16) * 1000 + Math.floor(z / 16)); if (list) for (const [cx, cz, r] of list) { if (low !== r < 3.3 && low) continue; const q = Math.hypot(x - cx, z - cz) / r + (iwNoise(x / 2.1, z / 2.1) - 0.5) * 0.3 + (iwNoise(x / 0.8, z / 0.8) - 0.5) * 0.08; if (q < 1.7) h += q < 1 ? -Math.min(3.4, r * 0.42) * (1 - q * Math.abs(q)) + 0.13 * r * q * q : 0.13 * r * (1 - iwStep(1, 1.7, q)); } return h; };
+const phSheet = [(x, z) => phHole(phLow(x, z, iwInland(x, z)), x, z, true), (x, z) => phHole(phHigh(x, z), x, z, false)]; // 0 = the beach, 1 = the top
+const iwH0 = (x, z) => phSheet[iwInland(x, z) > 0 ? 1 : 0](x, z);
+const iwCache = [new Map(), new Map()]; // corners of the 1 m squares near you, worked out once
+const phCorner = (k, i, j) => { const C = iwCache[k], n = (i + 4000) * 10000 + j + 4000; let h = C.get(n); if (h === undefined) { if (C.size > 60000) C.clear(); h = phSheet[k](i, j); C.set(n, h); } return h; };
+const iwH = (x, z) => { const k = iwInland(x, z) > 0 ? 1 : 0, i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j; return (phCorner(k, i, j) * (1 - u) + phCorner(k, i + 1, j) * u) * (1 - v) + (phCorner(k, i, j + 1) * (1 - u) + phCorner(k, i + 1, j + 1) * u) * v; };
+const iwDepth = (x, z) => Math.max(0, -iwH(x, z));
+
+/* ---------- The cliff face ---------- */
+const PH_LEDGE = [11.8, 22]; // two ledges across the wall with the ropes, where you can rest your feet (height)
+const PH_S = [cliffS(PH_WALL[0]), cliffS(PH_WALL[1])];
+function cliffOut(s, y) { // how far the face stands out from the line, in metres (always more than 0.3)
+  const k = y / PH_TOP, wall = iwStep(PH_S[0] - 6, PH_S[0] + 1, s) * (1 - iwStep(PH_S[1] - 1, PH_S[1] + 6, s)), soft = 1 - wall * 0.6, dip = (iwNoise(s / 34, 2) - 0.5) * 3.4; // (the layers tilt a little)
+  const L = (y + dip) / 2.3, f = Math.floor(L), step = iwHash(f, 21) + (iwHash(f + 1, 21) - iwHash(f, 21)) * iwStep(0.72, 1, L - f); // layers of rock, harder ones stick out
+  let o = 0.75 + 1.5 * (1 - k) * (1 - k) + (step - 0.5) * 0.85 * soft + iwNoise(s / 7.3, y / 19 + 3) * 2.1 * soft + (iwNoise(s / 2.7 + 5, y / 2.1) - 0.5) * 0.75 * soft + (iwNoise(s / 0.95, y / 0.8) - 0.5) * 0.26;
+  const crack = Math.abs(iwNoise(s / 4.1 + iwNoise(y / 5, 3) * 0.7, 31) - 0.5); o -= iwStep(0.05, 0, crack) * 0.8 * soft;
+  o += iwStep(0.8, 0.9, k) * (0.45 - (iwNoise(s / 5, 41)) * 0.9) * soft; // the soft clay at the top: slumped here, overhanging there
+  if (wall) for (const q of PH_LEDGE) o += wall * 0.75 * iwStep(q + 0.25, q - 0.1, y) * iwStep(q - 2.6, q - 0.3, y);
+  return Math.max(0.3, o);
+}
+const cliffAt = (s, y, more = 0, v = V()) => { const c = phLine(s), o = cliffOut(s, y) + more; return v.set(c[0] + c[2] * o, y, c[1] + c[3] * o); };
+const phRim = s => { const c = phLine(s); return phSheet[1](c[0] - c[2] * 0.6, c[1] - c[3] * 0.6); };
+function phCliff(G) {
+  const mat = phCliffMat(), S = IW_SUN, P = V(), A = V(), B = V(), total = phCoast[phCoast.length - 1][4], mid = (PH_S[0] + PH_S[1]) / 2;
+  for (let s0 = 0; s0 < total; s0 += 48) {
+    const c0 = phLine(s0 + 24); if (Math.abs(c0[0]) > 2050) continue; const off = Math.hypot(c0[0] - 4, c0[1]) - 24, cell = off < 30 ? 0.55 : off < 130 ? 1.1 : off < 330 ? 2.2 : off < 900 ? 5 : 9, ns = Math.ceil(48 / cell), nr = Math.ceil(35 / cell / (off < 30 ? 1 : 0.8)), W = ns + 3, R = nr + 6, pos = new Float32Array(W * R * 3), q = new Float32Array(W * R * 3);
+    for (let i = 0; i < W; i++) {
+      const s = s0 + (i - 1) * 48 / ns, c = phLine(s), top = phRim(s), foot = -0.6, tx = c[3], tz = -c[2], ds = S.x * tx + S.z * tz, dn = S.x * c[2] + S.z * c[3];
+      for (let j = 0; j < R; j++) { // the last few rows bend over the edge and lie on the grass
+        const over = j - nr - 1, y = over > 0 ? top : foot + (top - foot) * Math.max(-0.02, (j - 1) / nr), o0 = cliffOut(s, y); let o = o0, yy = y; if (over > 0) { o = [0, o0 - 0.25, -0.5, -1.7, -3][over]; yy = (o > -0.3 ? top : phSheet[1](c[0] + c[2] * o, c[1] + c[3] * o)) + [0, 0.1, 0.09, 0.05, -0.12][over]; }
+        const n = j * W + i; pos[n * 3] = c[0] + c[2] * o; pos[n * 3 + 1] = yy; pos[n * 3 + 2] = c[1] + c[3] * o; let lit = 1, ao = 1;
+        if (over <= 0) { ao = 0; for (const [a, b] of [[1.2, 0], [-1.2, 0], [0, 1.2], [3, 1], [-3, 1], [0, 3]]) ao += clamp(cliffOut(s + a, y + b) - o0, -0.4, 1.6); ao = clamp(1 - ao / 6 * 1.05, 0.35, 1.15);
+          for (let t = 0.5; t < 11; t *= 1.45) { const h = o0 + dn * t, over = cliffOut(s + ds * t, y + S.y * t) - h; if (y + S.y * t > top) break; if (over > 0) lit = Math.min(lit, 1 - clamp(over / (0.15 + t * 0.09), 0, 1)); } if (dn < 0) lit *= iwStep(-0.35, 0, dn); }
+        q[n * 3] = ao; q[n * 3 + 1] = lit; q[n * 3 + 2] = s;
+      }
+    }
+    const nor = new Float32Array(pos.length), I = [], at = (i, j, v) => v.fromArray(pos, (clamp(j, 0, R - 1) * W + clamp(i, 0, W - 1)) * 3), C = V(), D = V();
+    for (let j = 0; j < R; j++) for (let i = 0; i < W; i++) { at(i + 1, j, A).sub(at(i - 1, j, C)); at(i, j + 1, B).sub(at(i, j - 1, D)); P.crossVectors(A, B).normalize(); P.toArray(nor, (j * W + i) * 3); }
+    for (let j = 1; j < R - 1; j++) for (let i = 1; i < W - 1; i++) { const a = j * W + i, b = a + 1, c = a + W, d = c + 1; if ((i + j) % 2) I.push(a, b, d, a, d, c); else I.push(a, b, c, b, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('mk', new THREE.BufferAttribute(q, 3)); g.setIndex(I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.userData.painted = true; G.add(m);
+  }
+  { // the rock standing in the sea off the tip
+    const g = new THREE.CylinderGeometry(4.2, 7, 21, 40, 26), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 10.5, a = Math.atan2(p.getZ(i), p.getX(i)), r = Math.hypot(p.getX(i), p.getZ(i)); if (r < 0.01) continue; const u = Math.abs(a) * 5, k = 1 + ((cliffOut(300 + u, y) - 2.2) * 0.75) / r; p.setXYZ(i, p.getX(i) * k, y - 1 + (y > 20 ? iwNoise(a * 3, 1) * 2 : 0), p.getZ(i) * k); } g.computeVertexNormals(); const q = new Float32Array(p.count * 3).fill(1); for (let i = 0; i < p.count; i++) q[i * 3 + 2] = Math.abs(Math.atan2(p.getZ(i), p.getX(i))) * 5; g.setAttribute('mk', new THREE.BufferAttribute(q, 3)); const m = new THREE.Mesh(g, mat); m.position.set(150, 0, 127); m.userData.painted = true; G.add(m);
+  }
+}
+
+/* ---------- One picture of the whole place: sun and shade, hollows, height near the sea, distance from the cliff ---------- */
+const IW_SUN = V(...IW.sunFrom).normalize();
+const IW_MAP = { x0: -768, z0: -330, w: 1536, d: 540, nx: 768, nz: 270 }; // 2 m a dot
+function iwPicture() {
+  const { x0, z0, w, nx, nz } = IW_MAP, cs = w / nx, H = new Float32Array(nx * nz), out = new Uint8Array(nx * nz * 4);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) H[j * nx + i] = iwH0(x0 + (i + 0.5) * cs, z0 + (j + 0.5) * cs);
+  const at = (i, j) => i < 0 || j < 0 || i >= nx || j >= nz ? -9 : H[Math.floor(j) * nx + Math.floor(i)], flat = Math.hypot(IW_SUN.x, IW_SUN.z), ux = IW_SUN.x / flat, uz = IW_SUN.z / flat, up = IW_SUN.y / flat * cs;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, h = H[k], d = iwInland(x0 + (i + 0.5) * cs, z0 + (j + 0.5) * cs); let lit = 1, open = 0;
+    if (h > -1) { for (let s = 1.2; s < 36; s += s < 8 ? 0.8 : 2) { const over = at(i + 0.5 + ux * s, j + 0.5 + uz * s) - h - up * s; if (over > 0) lit = Math.min(lit, 1 - clamp(over / (0.4 + s * 0.1), 0, 1)); if (h + up * s > PH_TOP + 6 || !lit) break; }
+      for (let a = 0; a < 8; a++) { let m = 0; for (const s of [1.5, 3, 7]) m = Math.max(m, (at(i + 0.5 + Math.cos(a * 0.785) * s, j + 0.5 + Math.sin(a * 0.785) * s) - h) / (s * cs)); open += 1 / (1 + Math.min(m, 2) * 1.5); } open /= 8; } else open = 1;
+    out[k * 4] = lit * 255; out[k * 4 + 1] = open * 255; out[k * 4 + 2] = clamp((h + 8) / 16, 0, 1) * 255; out[k * 4 + 3] = clamp((d + 16) / 32, 0, 1) * 255;
+  }
+  const t = new THREE.DataTexture(out, nx, nz, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+function iwGrain(seed) { // a repeating picture: red = soft patches, green = grains, blue = small stones
+  const N = 256, d = new Uint8Array(N * N * 4), n = (x, y, p) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), q = (g, h) => iwHash((g % p) + seed, (h % p) + p); return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = (y * N + x) * 4, a = n(x / 64, y / 64, 4) * 0.4 + n(x / 32, y / 32, 8) * 0.3 + n(x / 16, y / 16, 16) * 0.2 + n(x / 8, y / 8, 32) * 0.1, b = n(x / 4, y / 4, 64) * 0.5 + iwHash(x + seed, y) * 0.5, c = iwStep(0.72, 0.86, n(x / 5.12, y / 5.12, 50)); d[k] = a * 255; d[k + 1] = b * 255; d[k + 2] = c * 255; d[k + 3] = 255; }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+
+/* ---------- Two close-up pictures: broken rock, and a beach of pebbles (repeating; red = height, green and blue = slope, alpha = each stone's own shade) ---------- */
+function phStones(kind) {
+  const N = 512, H = new Float32Array(N * N), T = new Float32Array(N * N), rock = kind === 'rock';
+  const layer = (nx, ny, seed, size, fn) => { // cells of stone: the two nearest middles tell where the cracks run
+    const C = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) C.push([i + 0.5 + (iwHash(i + seed, j) - 0.5) * 0.85, j + 0.5 + (iwHash(i, j + seed) - 0.5) * 0.85, iwHash(i + seed, j + 9), iwHash(i + 3, j + seed) - 0.5, iwHash(i + seed, j + 31) - 0.5]);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const wx = x / N * nx + (rock ? (iwNoise(x / 29, y / 29 + seed) - 0.5) * 0.5 * iwStep(0, 40, Math.min(x, y, N - x, N - y)) : 0), wy = y / N * ny, i0 = Math.floor(wx), j0 = Math.floor(wy); let a = 9, b = 9, c = null, dx = 0, dy = 0;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const I = i0 + i, J = j0 + j, q = C[((J % ny) + ny) % ny * nx + ((I % nx) + nx) % nx], ex = wx - (q[0] + I - ((I % nx) + nx) % nx), ey = wy - (q[1] + J - ((J % ny) + ny) % ny), d = Math.hypot(ex, ey); if (d < a) { b = a; a = d; c = q; dx = ex; dy = ey; } else if (d < b) b = d; } fn(y * N + x, b - a, a, c, dx, dy); } };
+  if (rock) { layer(5, 9, 11, 1, (k, e, a, c, dx, dy) => { H[k] = c[2] * 0.5 + (c[3] * dx + c[4] * dy) * 0.55 - 0.5 * iwStep(0.07, 0, e); T[k] = 0.3 + c[2] * 0.4 - 0.3 * iwStep(0.05, 0, e); }); layer(14, 26, 47, 1, (k, e, a, c, dx, dy) => { H[k] += c[2] * 0.2 + (c[3] * dx + c[4] * dy) * 0.22 - 0.16 * iwStep(0.1, 0, e); T[k] += c[2] * 0.22 - 0.12 * iwStep(0.09, 0, e); }); layer(46, 70, 83, 1, (k, e, a, c) => { H[k] += c[2] * 0.045; T[k] += c[2] * 0.1; }); }
+  else { layer(11, 11, 5, 1, (k, e, a, c) => { const m = iwStep(0, 0.4, e); H[k] = c[2] > 0.55 ? m * 0.6 : 0; T[k] = c[2] > 0.55 && e > 0.03 ? 0.4 + c[3] : -1; }); layer(27, 27, 61, 1, (k, e, a, c) => { const m = iwStep(0, 0.55, e) * 0.3; if (H[k] < 0.12) { H[k] = m; T[k] = e > 0.05 ? 0.4 + c[3] * 0.9 : 0; } }); }
+  const out = new Uint8Array(N * N * 4), at = (x, y) => H[((y + N) % N) * N + (x + N) % N], g = rock ? 5.5 : 5; let lo = 9, hi = -9; for (const h of H) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = y * N + x; out[k * 4] = (H[k] - lo) / (hi - lo) * 255; out[k * 4 + 1] = clamp(0.5 + (at(x + 1, y) - at(x - 1, y)) * g * 0.5, 0, 1) * 255; out[k * 4 + 2] = clamp(0.5 + (at(x, y + 1) - at(x, y - 1)) * g * 0.5, 0, 1) * 255; out[k * 4 + 3] = clamp(T[k], 0, 1) * 255; }
+  const t = new THREE.DataTexture(out, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+
+/* ---------- Colours shared by land, sea and sky ---------- */
+const iwEye = { value: camera.position };
+const iwU = { // one set of numbers for every shader, so the haze always matches the horizon
+  time: { value: 0 }, sun: { value: IW_SUN }, sunC: { value: new THREE.Color(IW.sunColour).multiplyScalar(IW.sunPower) }, skyC: { value: new THREE.Color(IW.shadeColour).multiplyScalar(IW.shadePower) },
+  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, grey: { value: IW.cloud }, caveOn: { value: 0 }, torchP: { value: V() }, torchD: { value: V(0, 0, -1) }, torchC: { value: new THREE.Color(0, 0, 0) }, lamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, flashL: { value: new THREE.Vector4(0, 0, 0, 0) },
+  isle: { value: null }, grain: { value: null }, rockT: { value: null }, pebT: { value: null }, box: { value: new THREE.Vector4(IW_MAP.x0, IW_MAP.z0, 1 / IW_MAP.w, 1 / IW_MAP.d) },
+};
+const IW_COMMON = `
+  uniform float time, haze; uniform vec3 sun, sunC, skyC, hazeC, zenC; uniform sampler2D isle, grain; uniform vec4 box, dry, flashL, lamps[4]; uniform float grey, caveOn; uniform vec3 torchP, torchD, torchC; varying vec3 vW;
+  vec3 caveLight(vec3 N) { // under the ground: your flashlight, the nearest lamps (w below 0 = daylight coming in), and gun flashes
+    vec3 d = vW - torchP; float r = length(d); d /= max(r, .001); float c = dot(d, torchD), cone = .5 * smoothstep(.78, .93, c) + .6 * smoothstep(.92, .985, c); vec3 L = vec3(.02, .022, .028) * (.7 + .3 * N.y) + torchC * (cone * (.2 + .8 * max(dot(N, -d), 0.)) / (1. + .02 * r + .022 * r * r) + .07 / (1. + r));
+    for (int i = 0; i < 4; i++) { vec3 q = lamps[i].xyz - vW; float s = length(q), w = lamps[i].w; L += (w < 0. ? vec3(.8, .92, 1.) * -w : vec3(1., .56, .24) * w) * (.35 + .65 * max(dot(N, q / max(s, .001)), 0.)) / (1. + .55 * s * s); }
+    vec3 f = flashL.xyz - vW; return L + vec3(1., .78, .45) * flashL.w / (1. + .12 * dot(f, f)); }
+  vec3 hazed(vec3 c, float d, float y) { vec3 to = normalize(vW - cameraPosition); float k = 1. - exp(-d * haze * mix(1., .55, clamp(y / 90., 0., 1.))); return mix(c, hazeC + sunC * .05 * pow(max(dot(to, sun), 0.), 6.), k); }`;
+const iwShader = (vertex, fragment, o = {}) => new THREE.ShaderMaterial(Object.assign({ uniforms: iwU, vertexShader: `varying vec3 vW; ${o.attr || ''} ${o.vary || ''} void main() { ${vertex} }`, fragmentShader: `${IW_COMMON} ${o.vary || ''} ${o.head || ''} void main() { ${fragment} }`, extensions: { derivatives: true } }, o.more || {}));
+
+/* ---------- The ground: big squares far away, 1 m squares at your feet ---------- */
+const iwLand = { group: null, roots: [], made: 0, live: [], n: 32, mat: null, I: null };
+const PH_BUMP = `
+    uniform sampler2D rockT, pebT;
+    vec2 bump(vec2 uv, float s) { float e = .006, o = texture2D(grain, uv).r; return (vec2(texture2D(grain, uv + vec2(e, 0.)).r, texture2D(grain, uv + vec2(0., e)).r) - o) * s; }
+    vec3 turfC(vec2 p, vec2 q, float fine, float mid, float sm) { return mix(vec3(.125, .135, .07), vec3(.29, .285, .16), clamp(mid * .6 + sm * .5 + fine * .5 - .4, 0., 1.)); }
+    vec3 clayC(float mid, float sm, float fine) { return mix(vec3(.17, .142, .11), vec3(.43, .378, .3), clamp(mid * .55 + sm * .55 + fine * .4 - .32, 0., 1.)); }`;
+function iwLandMat() {
+  return iwShader('vN = normal; vK = mk; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+    vec4 m = texture2D(isle, (vW.xz - box.xy) * box.zw); float cd = m.a * 32. - 16., high = step(1.5, vK.y), rough = vK.y - 2. * high; if (high > .5 && cd < 1.1) discard;       // (the cliff face covers the edge)
+    float d = distance(vW, cameraPosition), near = 1. - smoothstep(14., 70., d); if (high < .5) m.r = max(m.r, 0.);
+    vec2 p = vW.xz, q = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8); vec3 N = normalize(vN);
+    vec3 big = texture2D(grain, q / 210.).rgb, mid = texture2D(grain, p / 37.).rgb, sm = texture2D(grain, q / 7.3).rgb, tiny = texture2D(grain, p / 1.9).rgb, peb = texture2D(grain, q / 3.1).rgb; float fine = mix(.5, tiny.g, near), wet = 0.; vec3 c; vec2 g;
+    if (high > .5) { // the top: grass torn open down to the clay by weeks of bombing; farther off, fields and hedges
+      float bare = smoothstep(.3, .62, rough + (sm.r - .5) * .7 + (tiny.r - .5) * .25 * near + smoothstep(.12, .4, 1. - N.y) * .5);
+      vec3 grass = turfC(p, q, fine, mid.r, sm.r); grass = mix(grass, vec3(.33, .3, .17), smoothstep(.5, .7, big.r) * .5); float blade = (texture2D(grain, vec2(p.x * 1.3, p.y) / 1.1).g - .5) * near; grass *= 1. + blade * .7;
+      float f = smoothstep(-150., -210., p.y); if (f > 0.) { vec2 w = q + (big.rg - .5) * 60., cell = floor(w / vec2(120., 85.)), e = abs(fract(w / vec2(120., 85.)) - .5) * vec2(120., 85.); float h = fract(sin(dot(cell, vec2(12.99, 78.23))) * 437.5); vec3 field = h < .4 ? vec3(.2, .235, .1) : h < .7 ? vec3(.36, .335, .175) : vec3(.27, .26, .13); field *= .8 + .4 * mid.r; field = mix(vec3(.07, .09, .045), field, smoothstep(1.6, 3.4, min(60. - e.x, 42.5 - e.y) + (sm.r - .5) * 3.)); grass = mix(grass, field, f); }
+      vec3 clay = clayC(mid.r, sm.r, fine); clay += (tiny.b * .5 + peb.b * .5) * near * .06; clay *= .82 + .36 * smoothstep(-.4, .6, vW.y - 31.5);
+      c = mix(grass, clay, bare); g = bump(q / 7.3, 3.4) * (1. - smoothstep(60., 220., d)) + (vec2(tiny.g, texture2D(grain, p / 1.9 + .013).g) - .5) * mix(.5, .34, bare) * near;
+    } else { // the beach: shingle and flat stones, clay washed down near the foot, dark and shiny where the sea reaches
+      float stone = peb.g * .5 + tiny.g * .5; vec4 P1 = texture2D(pebT, (p + (sm.rg - .5) * .4) / 1.9), P2 = texture2D(pebT, q / 5.3 + .4); float n2 = 1. - smoothstep(25., 120., d); vec3 sh = mix(vec3(.32, .298, .262), vec3(.68, .64, .57), clamp(stone * .6 + mid.r * .7 - .2, 0., 1.)); sh *= mix(1., (.5 + .95 * P1.a) * (.62 + .5 * P1.r), near) * mix(1., .66 + .75 * P2.a, n2 * .8);
+      sh = mix(sh, vec3(.36, .3, .24), smoothstep(.55, .75, sm.g) * .4); sh = mix(sh, vec3(.17, .175, .165), smoothstep(.6, .8, tiny.r) * .5 * near);
+      float clayy = smoothstep(-8., -1., cd + (sm.r - .5) * 12.) * .7; c = mix(sh, clayC(mid.r, sm.r, fine) * .92, clayy);
+      wet = 1. - smoothstep(.35, 1.15, vW.y + (sm.r - .5) * .5 + sin(time * .55 + vW.x * .03) * .16); c *= 1. - .48 * wet; c = mix(c, vec3(.07, .085, .045), smoothstep(.58, .72, sm.r * .6 + mid.g * .4) * smoothstep(1.7, .6, vW.y) * .7);
+      g = bump(q / 3.1, 3.2) * near + (P1.gb - .5) * 2.2 * near + (P2.gb - .5) * vec2(1.) * n2 + bump(q / 7.3, 2.) * (1. - smoothstep(60., 200., d));
+    }
+    N = normalize(N + vec3(-g.x, 0., -g.y)); float lit = m.r * max(dot(N, sun), 0.); vec3 V = normalize(cameraPosition - vW);
+    c = c * vK.x * (skyC * m.g * (.55 + .45 * N.y) + sunC * lit) + wet * (hazeC * .3 + sunC * .25 * m.r * pow(max(dot(N, normalize(V + sun)), 0.), 40.)) * pow(1. - max(dot(N, V), 0.), 1.5);
+    gl_FragColor = vec4(hazed(c, d, vW.y), 1.);`, { vary: 'varying vec3 vN; varying vec2 vK;', attr: 'attribute vec2 mk;', head: PH_BUMP });
+}
+function phCliffMat() { // layers of pale stone below, brown clay on top, rain streaks, tufts of green, grass hanging over the edge
+  return iwShader('vN = mat3(modelMatrix) * normal; vK = mk; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+    float d = distance(vW, cameraPosition), near = 1. - smoothstep(9., 45., d), far = 1. - smoothstep(60., 260., d); vec3 N = normalize(vN); vec2 p = vW.xz; vec2 f = N.y > .6 && vW.y > 23. ? p : vec2(vK.z, vW.y);
+    vec3 big = texture2D(grain, f / vec2(61., 43.)).rgb, mid = texture2D(grain, f / vec2(17., 9.)).rgb, sm = texture2D(grain, f / vec2(4.3, 2.6)).rgb, tiny = texture2D(grain, f / 1.05).rgb, lay = texture2D(grain, vec2(f.x / 46., (f.y + big.g * 1.5) / 5.2)).rgb, lay2 = texture2D(grain, vec2(f.x / 19., f.y / 1.5)).rgb, streak = texture2D(grain, vec2(f.x / 5.2, f.y / 58.)).rgb;
+    float y = vW.y + (mid.r - .5) * 9. + (big.r - .5) * 14. + (streak.r - .5) * 7., clayey = smoothstep(18., 29., y), fine = mix(.5, tiny.g, near);
+    vec3 stone = mix(vec3(.22, .205, .18), vec3(.59, .55, .475), clamp(lay.r * .85 + (lay2.r - .5) * .8 * far + sm.r * .35 + fine * .3 - .42, 0., 1.)); stone = mix(stone, vec3(.5, .4, .27), smoothstep(.5, .72, mid.g * .5 + big.r * .5) * .45);
+    vec3 clay = clayC(mid.r, sm.r, fine) * vec3(1.02, 1.03, 1.06); clay = mix(clay, vec3(.5, .46, .4), smoothstep(.6, .78, lay2.r) * .5); vec3 c = mix(stone, clay, clayey);
+    c *= 1. - .42 * smoothstep(.52, .72, streak.r) * (.4 + .6 * mid.r); c = mix(c, vec3(.09, .1, .055), smoothstep(.62, .8, sm.g * .4 + mid.r * .4 + streak.g * .25 + max(N.y, 0.) * .5 - .04) * .75); // rain streaks, green in the damp cracks and on ledges
+    vec2 w = f; vec4 R1 = texture2D(rockT, w / vec2(9.7, 8.3)), R2 = texture2D(rockT, w / vec2(-4.3, 2.9) + .3), R3 = texture2D(rockT, w / vec2(1.55, 1.3) + .6); float solid = (1. - clayey * .92) * (.3 + .7 * smoothstep(.36, .62, mid.g * .55 + sm.r * .45)); R2.g = 1. - R2.g; // blocks, broken faces, chips
+    c *= mix(1., (.66 + .7 * R1.a) * mix(1., .62 + .8 * R2.a, .85 * far) * mix(1., .72 + .58 * R3.a, near), solid * .85); c *= 1. - .3 * (1. - smoothstep(.1, .42, R1.r)) * solid;
+    float low = 1. - smoothstep(1.2, 5., vW.y + (sm.r - .5) * 2.); c = mix(c, c * vec3(.52, .55, .5), low);
+    float turf = smoothstep(.45, .72, N.y + (sm.r - .5) * .4) * smoothstep(23., 26., vW.y); vec3 grass = turfC(p, p, fine, texture2D(grain, p / 37.).r, texture2D(grain, p / 7.3).r); c = mix(c, grass, turf);
+    vec3 T = normalize(vec3(-N.z, 0., N.x) + vec3(.0001, 0., 0.)); vec2 g = bump(f / vec2(4.3, 2.6), 3.6) * far * (.55 + .45 * clayey) + bump(f / 1.05, 2.7) * near * .8 + bump(f / vec2(19., 1.5), 2.2) * far * (1. - clayey * .7) + solid * ((R1.gb - .5) * .42 + (R2.gb - .5) * .68 * far + (R3.gb - .5) * 1.25 * near); N = normalize(N - T * g.x * .9 - vec3(0., 1., 0.) * g.y * .9);
+    float s = max(dot(N, sun), 0.) * vK.y, back = .5 + .5 * N.y; c = c * (skyC * vK.x * (.5 + .42 * back + .16 * (1. - clamp(vW.y / 30., 0., 1.))) + sunC * s + sunC * .07 * vK.x);
+    gl_FragColor = vec4(hazed(c, d, vW.y), 1.);`, { vary: 'varying vec3 vN; varying vec3 vK;', attr: 'attribute vec3 mk;', head: PH_BUMP, more: { side: THREE.DoubleSide } });
+}
+function iwPatch(x0, z0, size, sheet) { // one square of land with a skirt round it, so no gaps show between big and small squares
+  const n = iwLand.n, s = size / n, W = n + 3, h = new Float32Array(W * W), MK = new Float32Array(((n + 1) * (n + 1) + 4 * (n + 1)) * 2), P = new Float32Array(((n + 1) * (n + 1) + 4 * (n + 1)) * 3), N = new Float32Array(P.length), v = V(); let o = 0;
+  const H = size <= 32 ? (x, z) => phCorner(sheet, x, z) : phSheet[sheet]; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) h[j * W + i] = H(x0 + (i - 1) * s, z0 + (j - 1) * s);
+  const put = (i, j, dy) => { const k = (j + 1) * W + i + 1; v.set(h[k - 1] - h[k + 1], 2 * s, h[k - W] - h[k + W]).normalize(); P[o] = x0 + i * s; P[o + 1] = h[k] + dy; P[o + 2] = z0 + j * s; N[o] = v.x; N[o + 1] = v.y; N[o + 2] = v.z;
+    const dip = ((h[k - 1] + h[k + 1] + h[k - W] + h[k + W]) / 4 - h[k]) / Math.max(1, s * 0.7), x = P[o], z = P[o + 2]; let bare = 0;
+    if (sheet && z > -170) bare = 0.62 * iwStep(0.38, 0.75, iwNoise(x / 31, z / 31)) * iwStep(-160, -60, z) * iwStep(-190, -60, x); // scorched, trampled earth between the craters
+    const list = size <= 256 ? iwCraters.get(Math.floor(x / 16) * 1000 + Math.floor(z / 16)) : null; if (list) for (const [cx, cz, r] of list) bare = Math.max(bare, 0.9 * (1 - iwStep(0.8, 1.65, Math.hypot(x - cx, z - cz) / r)));
+    MK[o / 3 * 2] = clamp(1 - dip * 1.5, 0.55, 1.22); MK[o / 3 * 2 + 1] = bare + sheet * 2; o += 3; };
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) put(i, j, 0);
+  const dy = -size * 0.06 - 0.4; for (let i = 0; i <= n; i++) put(i, 0, dy); for (let i = 0; i <= n; i++) put(i, n, dy); for (let i = 0; i <= n; i++) put(0, i, dy); for (let i = 0; i <= n; i++) put(n, i, dy);
+  if (!iwLand.I) {
+    const I = [], L = n + 1, B = L * L; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * L + i, b = a + 1, c = a + L, e = c + 1; if ((i + j) % 2) I.push(a, c, b, b, c, e); else I.push(a, c, e, a, e, b); }
+    for (let i = 0; i < n; i++) for (const [top, skirt, flip] of [[k => k, 0, 1], [k => n * L + k, L, 0], [k => k * L, 2 * L, 0], [k => k * L + n, 3 * L, 1]]) { const a = top(i), b = top(i + 1), c = B + skirt + i, e = c + 1; if (flip) I.push(a, b, c, b, e, c); else I.push(a, c, b, b, c, e); }
+    iwLand.I = new THREE.BufferAttribute(new Uint16Array(I), 1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('mk', new THREE.BufferAttribute(MK, 2)); g.setIndex(iwLand.I); g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, iwLand.mat); m.matrixAutoUpdate = false; m.userData.painted = true; m.visible = false; iwLand.group.add(m); return m;
+}
+const phEmpty = (x, z, size, sheet) => { // is there none of this sheet to see here?
+  if (z + size < PH_G.z0 + 8) return !sheet; if (z > 200) return !!sheet; const st = Math.max(1, size / 8); for (let a = 0; a <= size; a += st) for (let b = 0; b <= size; b += st) { const d = iwInland(x + a, z + b); if (sheet ? d > -st * 1.5 : d < st * 1.5) return false; } return true; };
+const iwNode = (x, z, size, sheet) => ({ x, z, size, sheet, m: null, kids: null, low: 0, used: 0, none: phEmpty(x, z, size, sheet) });
+function iwLandUpdate(all) { // which squares to show from here; a few new ones are made each frame
+  const L = iwLand, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let budget = all ? 1e9 : 2; L.tick = (L.tick || 0) + 1;
+  for (const m of L.live) m.visible = false; L.live.length = 0;
+  const make = (N, must) => { if (!N.m && (must || budget-- > 0)) { N.m = iwPatch(N.x, N.z, N.size, N.sheet); L.made++; N.used = L.tick; } return !!N.m; };
+  const show = N => { N.used = L.tick; N.m.visible = true; L.live.push(N.m); };
+  const visit = N => {
+    const dx = Math.max(N.x - cx, 0, cx - N.x - N.size), dz = Math.max(N.z - cz, 0, cz - N.z - N.size), top = N.m ? N.m.geometry.boundingSphere : null, dy = top ? Math.max(0, cy - top.center.y - top.radius * 0.5) : 0;
+    if (N.size > 32 && Math.hypot(dx, dy, dz) < N.size * IW.sharpness) {
+      if (!N.kids) { const h = N.size / 2; N.kids = [iwNode(N.x, N.z, h, N.sheet), iwNode(N.x + h, N.z, h, N.sheet), iwNode(N.x, N.z + h, h, N.sheet), iwNode(N.x + h, N.z + h, h, N.sheet)].filter(k => !k.none); }
+      let ok = true; for (const k of N.kids) if (!make(k)) ok = false;
+      if (ok) { N.used = L.tick; N.kids.forEach(visit); return; }
+    }
+    show(N);
+  };
+  for (const R of L.roots) { make(R, true); visit(R); }
+  if (L.tick % 120 === 0 && L.made > 420) { const drop = N => { if (!N.kids) return; N.kids.forEach(drop); if (N.kids.every(k => !k.kids && L.tick - k.used > 600)) { for (const k of N.kids) if (k.m) { L.group.remove(k.m); k.m.geometry.dispose(); L.made--; } N.kids = null; } }; L.roots.forEach(drop); } // squares you left long ago
+}
+
+/* ---------- The sea: grey-green and rough, surf running up the sand, the sun on the waves ---------- */
+function iwSea() {
+  const g = new THREE.PlaneGeometry(2, 2, 1, 1).rotateX(-Math.PI / 2), mat = iwShader('vec4 w = vec4(position.x * 9000., 0., position.z * 9000., 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+    vec2 p = vW.xz, uv = (p - box.xy) * box.zw, dp = p - dry.xy, dl = vec2(dp.x * dry.w - dp.y * dry.z, dp.x * dry.z + dp.y * dry.w); if (abs(dl.x) < 1.05 && dl.y > -3.62 && dl.y < 1.3) discard; // (no water inside the landing vehicle)
+    float d = distance(vW, cameraPosition), on = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
+    float deep = mix(8., 8. - texture2D(isle, uv).b * 16., on); vec3 V = normalize(cameraPosition - vW);
+    float t = time; vec2 r1 = vec2(p.x * .82 - p.y * .57, p.x * .57 + p.y * .82), r2 = vec2(p.x * .34 + p.y * .94, p.x * -.94 + p.y * .34);
+    #define WV(u, s, m) (texture2D(grain, (u) / s + t * m).rg - .5)
+    vec3 a = texture2D(grain, p / 23. + vec2(t * .021, t * .013)).rgb, b = texture2D(grain, r2 / 47. + vec2(-t * .013, t * .016)).rgb, c2 = texture2D(grain, r1 / 6.1 + vec2(-t * .05, t * .06)).rgb, big = texture2D(grain, r1 / 430. + t * .0012).rgb;
+    float k1 = 1. / (1. + d * .035), k2 = 1. / (1. + d * .009), k3 = 1. / (1. + d * .0022);
+    float sw = sin(p.y * .21 + sin(p.x * .023 + big.r * 9.) * 1.6 + t * .9) * .5 + sin(p.y * .37 + p.x * .11 + t * 1.25 + b.r * 4.) * .3;          // the swell rolling in
+    vec2 n = (WV(r2, 1.7, .11) + WV(r1, 2.9, -.07)) * vec2(.34) * k1 + (WV(p, 9.5, .035) + WV(r2, 14.3, -.028)) * vec2(.62, .5) * k2 + (vec2(a.r, b.r) - .5) * .42 * k3 + vec2(.05, .15) * sw * k2;
+    vec3 N = normalize(vec3(n.x, 1., n.y)); float F = .035 + .9 * pow(1. - max(dot(normalize(N + V * .28), V), 0.), 5.); float calm = k2;
+    vec3 body = mix(vec3(.15, .195, .175), vec3(.075, .115, .115), smoothstep(.8, 7., deep)); body = mix(vec3(.2, .195, .165), body, smoothstep(.05, 1.6, deep)); body *= .75 + .5 * big.r;
+    body *= 1. + sw * .22 * k2; vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 sky = mix(hazeC, zenC, pow(clamp(R.y, 0., 1.), .55)); vec3 c = mix(body * (skyC * .8 + sunC * .8), sky * .9, clamp(F + smoothstep(.0, 900., d) * .12, 0., .85));
+    float gl = pow(max(dot(N, normalize(V + sun)), 0.), 160.); c += sunC * gl * (.5 + 1.2 * c2.g);
+    // surf: lines of white that run in, break and slide up the shingle
+    float run = deep + (a.r - .5) * .55 + sin(p.x * .017 + t * .1) * .12, wave = fract(run * .62 + t * .11), line = smoothstep(.72, .97, wave) * (1. - smoothstep(.97, 1., wave)) * (1. - smoothstep(.9, 2.6, deep)) * step(0., deep);
+    float lace = smoothstep(.42, .75, a.g * .5 + c2.r * .6 + .12), foam = line * (.12 + .95 * smoothstep(.44, .7, a.g * .4 + c2.g * .7)) + (1. - smoothstep(.0, .34, deep + (c2.r - .5) * .4)) * (.12 + .75 * smoothstep(.45, .7, a.g * .4 + c2.g * .7)) + smoothstep(.8, .93, a.r * .5 + b.r * .6) * .22 * smoothstep(3., 9., deep) * calm;
+    c = mix(c, vec3(.86, .88, .87) * (skyC * .62 + sunC * .5), clamp(foam, 0., .93));
+    gl_FragColor = vec4(hazed(c, d, 0.), 1.);`);
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = -1; return m;
+}
+
+/* ---------- The sky: broken cloud after a gale, early on 6 June ---------- */
+function iwSky() {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), iwShader('vD = position; vW = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww;', `
+    vec3 D = normalize(vD); float up = max(D.y, 0.), s = max(dot(D, sun), 0.);
+    vec3 c = mix(hazeC, zenC, pow(up, .5)); c += sunC * (.05 * pow(s, 6.) + .16 * pow(s, 60.) + 6. * smoothstep(.99985, .99995, s));
+    if (D.y > .02) { vec2 q = D.xz / (D.y + .12); float n = texture2D(grain, q * .11 + time * .0004).r * .6 + texture2D(grain, q * .31 + time * .0007).r * .3 + texture2D(grain, q * .9).r * .12;
+      float n2 = texture2D(grain, q * .11 + sun.xz * .02 + time * .0004).r * .6 + texture2D(grain, q * .31 + sun.xz * .03 + time * .0007).r * .3 + .06;
+      float cl = smoothstep(.52, .74, n) * smoothstep(.02, .16, D.y); c = mix(c, mix(vec3(.62, .66, .72), vec3(1., .985, .95), clamp(.55 + (n - n2) * 5., 0., 1.)), cl * .85); }
+    if (grey > 0.) { float n = texture2D(grain, D.xz / (D.y + .25) * .16 + time * .0006).r * .6 + texture2D(grain, D.xz / (D.y + .25) * .5 + time * .001).r * .4; c = mix(c, mix(hazeC, zenC, smoothstep(0., .5, up)) * (.82 + .4 * n), grey); }
+    gl_FragColor = vec4(c, 1.);`, { vary: 'varying vec3 vD;', more: { side: THREE.BackSide, depthWrite: false } }));
+  m.frustumCulled = false; m.renderOrder = -2; return m;
+}
+
+/* ---------- Things standing on the island ---------- */
+const iwLitMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = sh => { // plain things get the same sun, shade and haze as the land
+  Object.assign(sh.uniforms, iwU, { eyeP: iwEye });
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 iwP = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\niwP = instanceMatrix * iwP;\n#endif\nvW = (modelMatrix * iwP).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 eyeP;\n' + IW_COMMON.replace('cameraPosition', 'eyeP')).replace('#include <fog_fragment>', `
+    vec3 fN = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(fN, eyeP - vW) < 0.) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b);
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * max(dot(fN, sun), 0.) * mix(1., im.r, onLand)), distance(vW, eyeP), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * caveLight(fN);`);
+}; m.extensions = { derivatives: true }; return m; };
+const iwMats = {};
+function iwScatter(G, geo, n, place, far = 1, mat = iwMats.lit) { // many copies of one shape, in groups by area so the ones behind you aren't drawn
+  const cell = new Map(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+  for (let k = 0, made = 0; made < n && k < n * 12; k++) { const p = place(k); if (!p) continue; made++; if (p.solid) iwSolids.push([p.x, p.z, p.solid, p.stump]); const key = Math.floor(p.x / 170) + ',' + Math.floor(p.z / 170); if (!cell.has(key)) cell.set(key, []); cell.get(key).push(p); }
+  for (const list of cell.values()) {
+    const c = V(); list.forEach(p => c.add(V(p.x, p.y, p.z))); c.divideScalar(list.length); const g = geo.clone(), I = new THREE.InstancedMesh(g, mat, list.length); I.position.copy(c); let r = 0;
+    list.forEach((p, i) => { I.setMatrixAt(i, M.compose(V(p.x - c.x, p.y - c.y, p.z - c.z), Q.setFromEuler(E.set(p.rx || 0, p.ry || 0, p.rz || 0)), V(p.s * (p.sx || 1), p.s * (p.sy || 1), p.s * (p.sz || 1)))); r = Math.max(r, Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) + p.s * 6); });
+    g.boundingSphere = new THREE.Sphere(V(), r); I.updateMatrix(); I.matrixAutoUpdate = false; I.userData.painted = true; I.userData.scatter = true; I.userData.at = c; I.userData.r = r; I.userData.far = far; G.add(I); iwThings.push(I);
+  }
+}
+const iwThings = [], iwSolids = []; // (iwSolids: rocks and stumps you bump into: across, toward the sea, size, true = a stump)
+function iwRock(seed, flat = 0.7, fine = 2) { const g = new THREE.IcosahedronGeometry(1, fine), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.72 + 0.5 * iwHash(Math.round(x * 9) + seed, Math.round(y * 9) * 3 + Math.round(z * 9)); p.setXYZ(i, x * k, y * k * flat, z * k); } g.computeVertexNormals();
+  const n = g.attributes.normal, at = new Map(), key = i => Math.round(p.getX(i) * 99) + ',' + Math.round(p.getY(i) * 99) + ',' + Math.round(p.getZ(i) * 99); for (let i = 0; i < p.count; i++) { const k = key(i), a = at.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); at.set(k, a); } for (let i = 0; i < p.count; i++) { const a = at.get(key(i)), l = Math.hypot(...a) || 1, m = 0.55, x = n.getX(i) * m + a[0] / l, y = n.getY(i) * m + a[1] / l, z = n.getZ(i) * m + a[2] / l, q = Math.hypot(x, y, z); n.setXYZ(i, x / q, y / q, z / q); } return g; } // worn edges
+function iwShip(kind) { // a grey warship, bow toward +x; about 190, 110 or 95 m long
+  const L = [], big = kind === 'battleship', land = kind === 'transport', l = big ? 190 : land ? 120 : 112, b = big ? 30 : land ? 17 : 12, h = big ? 8 : land ? 8 : 5, G1 = land ? '#7c8790' : '#66717a', G2 = '#525c65', G3 = '#7d8890';
+  const S = new THREE.Shape(); S.moveTo(-l / 2, -b * 0.36); S.quadraticCurveTo(-l / 2 - b * 0.2, 0, -l / 2, b * 0.36); S.lineTo(-l * 0.1, b / 2); S.quadraticCurveTo(l * 0.3, b / 2, l / 2, 0); S.quadraticCurveTo(l * 0.3, -b / 2, -l * 0.1, -b / 2); S.closePath();
+  const box = (w, hh, d, x, y, z, c = G1) => L.push([tf(new THREE.BoxGeometry(w, hh, d), x, y, z), c]), rod = (r, hh, x, y, z, c = G2, rx = 0, rz = 0, r2 = r) => L.push([tf(new THREE.CylinderGeometry(r2, r, hh, 7), x, y, z, rx, 0, rz), c]);
+  L.push([tf(new THREE.ExtrudeGeometry(S, { depth: h + 3, bevelEnabled: false, curveSegments: 5 }), 0, -3, 0, -Math.PI / 2), G1]);
+  if (big) {
+    for (const [x, y, dir] of [[48, h + 1.6, 1], [30, h + 5, 1], [-46, h + 5, -1], [-64, h + 1.6, -1]]) { rod(6, 4, x, y - 1.4, 0, G2); box(12, 3.4, 11, x, y + 1.8, 0, G3); for (const z of [-2.6, 2.6]) rod(0.55, 16, x + dir * 13, y + 2.6, z, G2, 0, Math.PI / 2 - dir * 0.16); }
+    box(52, 4, 17, -7, h + 2, 0, G1); box(16, 9, 11, 12, h + 8, 0, G3); box(10, 14, 8, 12, h + 16, 0, G1); rod(1.6, 26, 12, h + 28, 0, G2); box(8, 3, 8, 12, h + 34, 0, G3); rod(3.4, 14, -8, h + 10, 0, G2, 0, 0.08); rod(1.2, 24, -22, h + 14, 0, G2); box(6, 3, 6, -22, h + 26, 0, G3); for (const z of [-9, 9]) for (let k = 0; k < 4; k++) box(4.5, 2.6, 3.4, 12 - k * 11, h + 5.2, z, G3);
+  } else if (land) { box(18, 9, 12, 4, h + 4.5, 0, '#8a949b'); rod(1.8, 9, 0, h + 12, 0, G2); for (const x of [38, 20, -24, -44]) { rod(0.5, 18, x, h + 9, 0, G2); for (const s of [-1, 1]) rod(0.25, 13, x + s * 4, h + 9, 0, G2, 0, s * 0.75); box(9, 1.6, 9, x + 6, h + 0.9, 0, G2); } } // a troop transport with cargo booms
+  else { for (const [x, y, dir] of [[36, h + 1.4, 1], [27, h + 4, 1], [-28, h + 3, -1], [-42, h + 1.4, -1]]) { box(5, 2.6, 4, x, y, 0, G3); rod(0.3, 8, x + dir * 5, y + 0.6, 0, G2, 0, Math.PI / 2 - dir * 0.2); } box(16, 4, 8, 14, h + 2, 0, G1); box(8, 5, 6, 14, h + 6, 0, G3); rod(0.4, 16, 10, h + 16, 0); for (const x of [2, -12]) rod(1.7, 9, x, h + 6, 0, G2, 0, 0.1); box(22, 2.4, 6, -14, h + 1.2, 0, G1); }
+  return mergeColored(L);
+}
+const IW_FLEET = [['destroyer', -60, 560, 0.15], ['destroyer', 330, 720, 0.25], ['battleship', -760, 1900, 0.35], ['destroyer', -520, 980, 0.1], ['transport', -1500, 2300, 0.3], ['transport', -1150, 2700, 0.1], ['battleship', 700, 2500, 0.2], ['transport', -500, 3000, 0], ['transport', 180, 2900, 0.1], ['destroyer', -1700, 1500, 0.4]]; // the first two are the ones that fire at the clifftop
+
+/* ---------- Smoke: the bombers have just gone ---------- */
+const iwSmoke = { list: [], src: [] };
+function iwSmokeBuild(G) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (let k = 0; k < 26; k++) { const x = 32 + (iwHash(k, 5) - 0.5) * 30, y = 32 + (iwHash(k, 6) - 0.5) * 30, r = 7 + iwHash(k, 7) * 10, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.22)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }
+  const map = new THREE.CanvasTexture(c); iwSmoke.src = [[60, -60, 20, '#5b554d'], [130, 10, 16, '#6d675e'], [-60, -90, 18, '#837c71'], [170, -40, 22, '#4c4843'], [-420, -120, 34, '#6b665f'], [10, -140, 24, '#79736a']];
+  iwSmoke.src.push([-30, -45, 16, '#575149'], [95, -20, 14, '#3f3b36']); const per = Math.max(3, Math.round(IW.smoke * DETAIL)); iwSmoke.src.forEach(([x, z, , col], s) => { for (let k = 0; k < per; k++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: col, transparent: true, depthWrite: false, opacity: 0, rotation: iwHash(s, k) * 6 })); m.userData = { s, t: k / per, turn: (iwHash(k, s) - 0.5) * 0.1 }; G.add(m); iwSmoke.list.push(m); } });
+}
+function iwSmokeUpdate(dt) { for (const m of iwSmoke.list) { const u = m.userData, [x, z] = iwSmoke.src[u.s]; u.t += dt / 26; if (u.t > 1) u.t -= 1; const t = u.t, s = 5 + t * 34; m.position.set(x + t * 50 + Math.sin(t * 9 + u.s) * 2, iwH(x, z) + 1 + t * 48, z - t * 24); m.scale.set(s, s, 1); m.material.rotation += u.turn * dt; m.material.opacity = 0.62 * iwStep(0, 0.12, t) * (1 - iwStep(0.45, 1, t)); } }
+
+/* ---------- Small stones and bits of shell in the sand round your feet ---------- */
+const iwBits = { m: null, x: 1e9, z: 1e9 };
+function iwBitsUpdate() {
+  const B = iwBits, x0 = camera.position.x, z0 = camera.position.z; if (!B.m || Math.hypot(x0 - B.x, z0 - B.z) < 3) return; B.x = x0; B.z = z0; let n = 0; const max = B.m.instanceMatrix.count, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), R = 20, c = 0.9, W = Math.ceil(R / c), i0 = Math.round(x0 / c), j0 = Math.round(z0 / c), P = V(), S = V();
+  if (camera.position.y - iwH(x0, z0) < 12) for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) { const a = i0 + i, b = j0 + j, h = iwHash(a, b); if (h > 0.55) continue; const x = (a + iwHash(b, a)) * c, z = (b + h * 1.8) * c, y = iwH(x, z); if (y < 0.35) continue; const s = (y < 9 ? 0.03 : 0.012) + Math.pow(iwHash(a + 5, b), 5) * (y < 9 ? 0.17 : 0.09); M.compose(P.set(x, y + s * 0.2, z), Q.setFromEuler(E.set(h * 9, h * 30, 0)), S.set(s * 1.4, s, s)); B.m.setMatrixAt(n++, M); }
+  B.m.count = n; B.m.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- Grass, stones, wire ---------- */
+function phTuft(seed) { const L = [], q = k => iwHash(seed, k); for (let k = 0; k < 26; k++) { const a = q(k % 97) * 6.28, l = 0.16 + q(k + 20) * 0.26, lean = 0.15 + q(k + 40) * 0.7, r = q(k + 60) * 0.14; L.push([tf(new THREE.PlaneGeometry(0.009, l).translate(0, l / 2, 0), Math.cos(a) * r, 0, Math.sin(a) * r, lean * Math.sin(a), a, lean * Math.cos(a)), ['#3f4722', '#4d522b', '#343b1c', '#625e38'][k % 4]]); } return mergeColored(L); }
+function phWire(G) { // what is left of the wire along the edge
+  const L = []; let last = null; for (let s = PH_S[0] - 190; s < PH_S[1] + 330; s += 3.4) { const c = phLine(s), r = iwHash(s, 3), x = c[0] - c[2] * (4.5 + r), z = c[1] - c[3] * (4.5 + r); if (r < 0.3 || (s > PH_S[0] - 3 && s < PH_S[1] + 3) || iwInland(x, z) < 3) { last = null; continue; } const y = iwH0(x, z), lx = (iwHash(s, 5) - 0.5) * 0.7, lz = (iwHash(s, 6) - 0.5) * 0.7; L.push([tf(new THREE.CylinderGeometry(0.035, 0.045, 1.5, 5), x, y + 0.55, z, lz, 0, -lx), '#4a3f33']); const tip = V(x + lx, y + 1.15, z + lz);
+    if (last) for (const k of [0, 0.42, 0.8]) { const a = last.clone(), b = tip.clone(); a.y -= k; b.y -= k; const m = a.clone().lerp(b, 0.5); m.y -= 0.1 + iwHash(s, k) * 0.2; for (const [u, v] of [[a, m], [m, b]]) { const l = u.distanceTo(v), g = new THREE.CylinderGeometry(0.009, 0.009, l, 3).applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), v.clone().sub(u).normalize()))); L.push([tf(g, (u.x + v.x) / 2, (u.y + v.y) / 2, (u.z + v.z) / 2), '#3a3430']); } } last = tip; }
+  const m = new THREE.Mesh(mergeColored(L), iwMats.lit); m.userData.painted = true; G.add(m);
+}
+
+/* ---------- Making it all, and every frame ---------- */
+let iwSeaMesh = null, iwSkyMesh = null;
+function iwBuild(G) {
+  iwU.isle.value = iwPicture(); iwU.grain.value = iwGrain(3); iwU.rockT.value = phStones('rock'); iwU.pebT.value = phStones('pebbles'); iwMats.soft = iwSoftMat(); iwMats.lit = iwLitMat();
+  iwLand.mat = iwLandMat(); iwLand.group = new THREE.Group(); G.add(iwLand.group);
+  for (let x = -2048; x < 2048; x += 512) for (const [z, sheet] of [[-1536, 1], [-1024, 1], [-512, 1], [0, 1], [-512, 0], [0, 0]]) { const N = iwNode(x, z, 512, sheet); if (!N.none) iwLand.roots.push(N); }
+  phCliff(G); G.add(iwSeaMesh = iwSea()); G.add(iwSkyMesh = iwSky());
+  const paint = (g, hex) => mergeColored([[g, hex]]), spot = k => [iwHash(k, 11), iwHash(k, 12), iwHash(k, 13), iwHash(k, 14)];
+  // fallen rock along the foot of the cliff; clods and stones thrown over the top
+  const foot = (seed, n, hex, from, to, size, out) => iwScatter(G, paint(iwRock(seed, 0.7, seed === 3 ? 1 : 2), hex), Math.round(n * DETAIL), k => { const [a, b, c, e] = spot(k + seed * 5000), s = size(c), p = phLine(from + a * (to - from)), o = out(b) + s * 0.6, x = p[0] + p[2] * o, z = p[1] + p[3] * o; if (iwInland(x, z) > -1.6 || (x > PH_WALL[0] && x < PH_WALL[1] && z < 40 && z > -9 && s > 0.45)) return null; const y = iwH0(x, z); if (y < -0.5) return null; return { x, y: y + s * 0.05, z, s, solid: s > 0.5 ? s : 0, ry: e * 6.3, rx: (c - 0.5) * 0.7, sx: 0.85 + e * 0.35 }; }, 1, iwMats.soft);
+  const S0 = PH_S[0], S1 = PH_S[1]; foot(1, 330, '#665f52', S0 - 130, S1 + 220, c => 0.2 + Math.pow(c, 3) * 1.5, b => 2 + b * b * 14); foot(2, 260, '#4f493e', S0 - 130, S1 + 220, c => 0.25 + Math.pow(c, 4) * 2.1, b => 2 + b * b * 9); foot(3, 160, '#746c5d', S0 - 60, S1 + 60, c => 0.12 + c * c * 0.4, b => 2 + b * 16);
+  iwScatter(G, paint(iwRock(5, 0.7, 1), '#6e5c46'), Math.round(420 * DETAIL), k => { const [a, b, c, e] = spot(k + 61000), x = -70 + a * 260, z = -110 + b * 210; if (iwInland(x, z) < 2) return null; const s = 0.08 + Math.pow(c, 4) * 0.7; return { x, y: iwH0(x, z) + s * 0.1, z, s, solid: s > 0.45 ? s : 0, ry: e * 6 }; }, 0.3, iwMats.soft);
+  for (let t = 0; t < 2; t++) iwScatter(G, phTuft(t + 2), Math.round(IW.grass / 2 * DETAIL), k => { const [a, b, c, e] = spot(k + 90000 + t * 30000); let x = -60 + a * 210, z = -80 + b * 110; if (k % 3 === 0) { const p = phLine(S0 - 40 + a * (S1 - S0 + 90)); x = p[0] - p[2] * (b * 2.6 - 0.3); z = p[1] - p[3] * (b * 2.6 - 0.3); } else if (iwInland(x, z) < 2 || iwNoise(x / 31, z / 31) > 0.6) return null; const list = iwCraters.get(Math.floor(x / 16) * 1000 + Math.floor(z / 16)); if (list && list.some(q => q[2] > 1.9 && Math.hypot(q[0] - x, q[1] - z) < q[2] * 1.15)) return null; return { x, y: phSheet[1](x, z) + 0.02, z, s: 0.7 + c * 0.9, ry: e * 6.3 }; }, 0.13);
+  phWire(G);
+  const shapes = { battleship: iwShip('battleship'), destroyer: iwShip('destroyer'), transport: iwShip('transport') }; iwFleet.length = 0;
+  for (const kind in shapes) { const list = IW_FLEET.filter(f => f[0] === kind), I = new THREE.InstancedMesh(shapes[kind], iwMats.lit, list.length), M = new THREE.Matrix4(); list.forEach(([, x, z, a], i) => I.setMatrixAt(i, M.makeRotationY(a).setPosition(x, 0, z))); I.frustumCulled = false; I.userData.painted = true; G.add(I); iwFleet.push(I); }
+  iwBits.m = new THREE.InstancedMesh(paint(new THREE.IcosahedronGeometry(1, 0), '#645d51'), iwMats.lit, Math.round(IW.pebbles * DETAIL)); iwBits.m.frustumCulled = false; iwBits.m.count = 0; G.add(iwBits.m);
+  iwSmokeBuild(G); iwLandUpdate(false);
+}
+const iwFleet = [];
+function iwUpdate(dt, jumped) { // jumped = the camera was put somewhere else (make everything near at once)
+  iwU.time.value += dt; if (iwU.caveOn.value) return; iwLandUpdate(jumped); iwBitsUpdate(); iwSmokeUpdate(dt);
+  for (const I of iwThings) I.visible = Math.hypot(I.userData.at.x - camera.position.x, I.userData.at.y - camera.position.y, I.userData.at.z - camera.position.z) - I.userData.r < IW.thingsFar * I.userData.far; // small things far off aren't drawn
+}
+const iwSoftMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = sh => { // the island's sun, shade and haze on rounded things
+  Object.assign(sh.uniforms, iwU, { eyeP: iwEye });
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 iwP = vec4(transformed, 1.); vec3 iwN = objectNormal;\n#ifdef USE_INSTANCING\niwP = instanceMatrix * iwP; iwN = mat3(instanceMatrix) * iwN;\n#endif\nvW = (modelMatrix * iwP).xyz; vN = mat3(modelMatrix) * iwN;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN;\nuniform vec3 eyeP;\n' + IW_COMMON.replace('cameraPosition', 'eyeP')).replace('#include <fog_fragment>', `
+    vec3 fN = normalize(vN); if (!gl_FrontFacing) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b), sunny = mix(1., im.r, onLand), s = dot(fN, sun); vec3 E = normalize(eyeP - vW);
+    float edge = pow(1. - max(dot(fN, E), 0.), 3.) * (.35 + .65 * max(fN.y, 0.));                                  // sky light catching the edges
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, eyeP), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * .8 * caveLight(fN);`);
+}; return m; };
+
+/* ---------- You: on foot, or looking round ---------- */
+const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fly: false, jumped: true, drag: false }, keys = {}, stick = { id: null, x: 0, y: 0, x0: 0, y0: 0 }, eye = { id: null, x: 0, y: 0 }; let mode = 'menu', jumpAsk = false;
+/* =====================================================================
+   THE ROPE CLIMB up Pointe du Hoc.
+   W climbs, A and D swing you along the wall, Space jumps to the next rope, Shift hauls hard. On a touch screen: the left thumb and the JUMP button.
+   Climbing tires your arms; hanging still or standing on a ledge rests them. Swing away from grenades and falling rock.
+   When a rope slips, hold still until it catches. When they cut yours, jump. All numbers: CONFIG.climb.
+   Needs from the page: the land (pdh_land.js), iwSoftMat, me (your place and look), input() and the callbacks in CL (say, hurt, done, lost).
+   ===================================================================== */
+const CF = CONFIG.climb;
+const CL = { ropes: [], on: false, state: 'foot', rope: null, y: 0, o: 0, vo: 0, grip: 100, hp: 100, time: 0, pull: 0, face: 0, level: CF.normal, say() {}, hurt() {}, done() {}, lost() {}, sound() {} };
+const clA = V(), clB = V(), clC = V(), clM = new THREE.Matrix4(), clQ = new THREE.Quaternion(), clE = new THREE.Euler();
+const clSide = R => { const c = phLine(R.s); return [c[3], -c[2]]; }; // which way is "to your right" along the wall (x, z)
+const wallOut = (s, y) => Math.max(cliffOut(s, y), cliffOut(s, y + 0.55), cliffOut(s + 0.35, y), cliffOut(s - 0.35, y), cliffOut(s, y - 0.5)); // nothing pokes into your face
+
+/* ---------- The ropes ---------- */
+const CL_N = 26; // bends in each rope
+function clBuild(G) {
+  const mat = iwMats.lit, rope = iwLitMat(), before = rope.onBeforeCompile; CL.G = G;
+  rope.onBeforeCompile = sh => { before(sh); const f = sh.fragmentShader, k = f.lastIndexOf('}'); sh.fragmentShader = f.slice(0, k) + ' float tw = vW.y * 95. + (vW.x + vW.z) * 60., soft = clamp(1.6 - fwidth(tw) * .7, 0., 1.); gl_FragColor.rgb *= 1. + soft * (.32 * sin(tw) - .12); }'; }; // the twist of the strands
+  CF.ropes.forEach((x, i) => {
+    const s = cliffS(x), top = phRim(s) + 0.12, ladder = i === CF.ladder, R = { i, s, top, ladder, cut: 0, slip: 0, o: 0, vo: 0, fall: 0, wet: i % 2 }; const c = phLine(s); R.low = phSheet[0](c[0] + c[2] * 2.6, c[1] + c[3] * 2.6);
+    const lines = ladder ? 2 : 1, sides = 8, P = new Float32Array(CL_N * sides * lines * 3 + (ladder ? 0 : 0)), col = new Float32Array(P.length), I = []; R.lines = lines;
+    for (let l = 0; l < lines; l++) for (let j = 0; j < CL_N; j++) for (let k = 0; k < sides; k++) { const n = (l * CL_N + j) * sides + k, v = 0.75 + 0.35 * iwHash(j * 3 + k, i); col[n * 3] = 0.4 * v; col[n * 3 + 1] = 0.34 * v; col[n * 3 + 2] = 0.24 * v; if (j < CL_N - 1) { const a = n, b = (l * CL_N + j) * sides + (k + 1) % sides; I.push(a, b, a + sides, b, b + sides, a + sides); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(P.length), 3)); g.setIndex(I); R.m = new THREE.Mesh(g, rope); R.m.frustumCulled = false; G.add(R.m);
+    if (ladder) { R.rungs = new THREE.InstancedMesh(mergeColored([[new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6).rotateZ(Math.PI / 2), '#8a7350']]), mat, 66); R.rungs.frustumCulled = false; G.add(R.rungs); }
+    else { R.togs = new THREE.InstancedMesh(mergeColored([[new THREE.SphereGeometry(0.031, 9, 7).scale(1, 1.25, 1), '#5e503a']]), mat, 40); R.togs.frustumCulled = false; G.add(R.togs); } // knots
+    // the grapnel, biting into the edge
+    const H = [[new THREE.CylinderGeometry(0.035, 0.045, 0.8, 7).rotateX(Math.PI / 2), '#4c4a46']]; for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; H.push([new THREE.TorusGeometry(0.17, 0.018, 5, 8, 2.4).rotateY(Math.PI / 2).translate(0, 0.17, -0.42).rotateZ(a), '#5a5751']); } R.hook = new THREE.Mesh(mergeColored(H), mat); R.hook.position.set(c[0] - c[2] * 1.5, top + 0.06, c[1] - c[3] * 1.5); R.hook.rotation.set(0.12, Math.atan2(c[2], c[3]) + 0.1, 0.4 * i); G.add(R.hook);
+    CL.ropes.push(R);
+  });
+  clHands(G); clStuff(G); clReset();
+}
+function ropeAt(R, y, v, more = 0) { // the rope's place at a height
+  const o = clOff(R, y); cliffAt(R.s + o, y, 0, v); const c = phLine(R.s + o), n = R.outAt(y) - cliffOut(R.s + o, y) + more; v.x += c[2] * n; v.z += c[3] * n; return v;
+}
+function clOff(R, y) { // how far it swings sideways at a height
+  const mine = CL.rope === R && CL.state === 'rope', hold = mine ? CL.y + 0.5 : R.low + 1; const o = mine ? CL.o : R.o; if (y >= hold) return o * (R.top - y) / Math.max(1, R.top - hold); return o + (R.vo || 0) * (hold - y) * -0.035;
+}
+function ropeDraw(R, t) {
+  const P = R.m.geometry.attributes.position, N = CL_N, mine = CL.rope === R && CL.state === 'rope', bottom = R.cut >= 1 ? R.low - 0.1 : R.low + 0.05, top = R.cut >= 1 ? Math.max(bottom + 0.3, R.top - R.fall) : R.top; if (R.still > 0 && !mine && R.cut < 1 && Math.abs(R.vo) < 0.01 && Math.abs(R.o) < 0.01 && t - R.still < 0.4) return; R.still = t;
+  // out from the wall: the rope hangs straight from one bulge to the next
+  const H = R.H || (R.H = []); const near = mine ? clamp((CL.y + 0.4 - bottom) / (top - bottom), 0.05, 0.97) : -1; for (let j = 0; j < N; j++) { const k = j / (N - 1), y = top + (bottom - top) * k, o = clOff(R, y); H[j] = [y, cliffOut(R.s + o, y) + 0.07, o]; } let lean = H[0][1];
+  for (let j = 1; j < N; j++) { lean = Math.max(H[j][1], lean - (H[0][0] - H[1][0]) * 0.16); H[j][1] = lean; } if (mine) { const y0 = CL.y + 0.45, out = CL.out - 0.58; for (const h of H) { const k = Math.exp(-Math.pow((h[0] - y0) / 1.5, 2)); h[1] = Math.max(h[1], h[1] + (out - h[1]) * k); } }
+  R.outAt = y => { const f = clamp((H[0][0] - y) / Math.max(0.01, H[0][0] - H[N - 1][0]), 0, 1) * (N - 1), i = Math.min(N - 2, Math.floor(f)); return H[i][1] + (H[i + 1][1] - H[i][1]) * (f - i); };
+  const pt = (j, v) => { const h = H[j], c = phLine(R.s + h[2]); return v.set(c[0] + c[2] * h[1], h[0], c[1] + c[3] * h[1]); }, w = R.ladder ? 0.21 : 0, r0 = R.ladder ? 0.014 : 0.018, [rx, rz] = clSide(R);
+  for (let l = 0; l < R.lines; l++) for (let j = 0; j < N; j++) { pt(j, clA); if (R.cut >= 1) { clA.x += Math.sin(j * 1.7) * 0.12 * Math.min(1, R.fall / 6); clA.z += 0.25 * Math.min(1, R.fall / 9); } const sx = (l ? 1 : -1) * w; const r = Math.max(r0, camera.position.distanceTo(clA) * 0.0011); for (let k = 0; k < 8; k++) { const a = k * 0.7854; P.setXYZ((l * N + j) * 8 + k, clA.x + rx * (sx + Math.cos(a) * r) + -rz * Math.sin(a) * r, clA.y, clA.z + rz * (sx + Math.cos(a) * r) + rx * Math.sin(a) * r); } }
+  P.needsUpdate = true; const I = R.rungs || R.togs, step = R.ladder ? 0.42 : 0.75; let n = 0; clQ.setFromEuler(clE.set(0, Math.atan2(-rz, rx), 0));
+  for (let y = R.top - 0.7; y > R.low + 0.3 && n < I.instanceMatrix.count; y -= step) { if (y > top) continue; const c = phLine(R.s + clOff(R, y)), o = R.outAt(y); I.setMatrixAt(n++, clM.compose(clA.set(c[0] + c[2] * o, y, c[1] + c[3] * o), clQ, clB.set(1, 1, 1))); } I.count = n; I.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- Your hands ---------- */
+const clMirror = g0 => { const g = g0.clone().scale(-1, 1, 1); for (const a of [g.attributes.position, g.attributes.normal, g.attributes.color]) for (let i = 0; i < a.count; i += 3) for (let k = 0; k < 3; k++) { const o = (i + 1) * 3 + k, q = a.array[o]; a.array[o] = a.array[o + 3]; a.array[o + 3] = q; } return g; };
+function clHands(G) {
+  const skin = '#b98a6c', dark = '#8d6650', cloth = '#6e6a4b', cuff = '#5b583d', L = [];
+  for (let k = 0; k < 4; k++) { const y = 0.036 - k * 0.0235, r = 0.036 + (k === 1 || k === 2 ? 0.002 : 0); L.push([tf(new THREE.TorusGeometry(r, 0.0132, 8, 14, 4.3), 0, y, 0, Math.PI / 2, 0, 2.5), skin]); for (const a of [2.5, 6.8]) L.push([tf(new THREE.SphereGeometry(0.0134, 10, 8), Math.cos(a) * r, y, Math.sin(a) * r), skin]); L.push([tf(new THREE.SphereGeometry(0.008, 8, 6), Math.cos(2.62) * (r + 0.007), y, Math.sin(2.62) * (r + 0.007), 0, 0, 0, 1, 0.8, 1), '#c99f84']); L.push([tf(new THREE.SphereGeometry(0.0152, 8, 6), 0.036, y + 0.001, -0.03), skin]); }
+  L.push([tf(new THREE.SphereGeometry(1, 14, 10), 0.05, -0.002, 0.012, 0, 0.35, 0, 0.026, 0.053, 0.046), skin], [tf(new THREE.CylinderGeometry(0.0125, 0.015, 0.062, 8), 0.022, 0.046, 0.038, 0.5, 0, 1.15), skin], [tf(new THREE.SphereGeometry(0.0128, 8, 6), -0.008, 0.057, 0.045), dark]);
+  const arm = (a, b, r0, r1, col, seg = 12) => { const A = V(...a), B = V(...b), l = A.distanceTo(B), g = new THREE.CylinderGeometry(r1, r0, l, seg, 3).applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), B.clone().sub(A).normalize()))); L.push([tf(g, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2), col]); };
+  arm([0.058, -0.03, 0.02], [0.088, -0.12, 0.068], 0.029, 0.026, skin); arm([0.08, -0.096, 0.055], [0.098, -0.145, 0.082], 0.043, 0.046, cuff); // a loose sleeve with creases, long enough to reach past the edge of the picture
+  { const A = V(0.092, -0.125, 0.07), B = V(0.4, -1.02, 0.52), g = new THREE.CylinderGeometry(0.095, 0.0505, 1, 16, 44, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const h = p.getY(i) + 0.5, a = Math.atan2(p.getZ(i), p.getX(i)), fold = Math.sin(h * 62 + Math.sin(a + h * 9) * 2.2) * 0.005 + Math.sin(h * 27 - Math.cos(a * 2 + h * 5) * 1.7) * 0.008, k = 1 + fold * Math.min(1, h * 7) / 0.055; p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); } g.computeVertexNormals(); L.push([tf(g.applyMatrix4(new THREE.Matrix4().compose(V(), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), B.clone().sub(A).normalize()), V(1, A.distanceTo(B), 1))), (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2), cloth]); }
+  const g = mergeColored(L); CL.hand = [1, -1].map(side => { const m = new THREE.Mesh(side > 0 ? g : clMirror(g), iwMats.soft); m.frustumCulled = false; m.visible = false; G.add(m); return m; });
+}
+function handsDraw() {
+  const on = CL.state === 'rope' || CL.state === 'jump'; for (const [i, m] of CL.hand.entries()) {
+    m.visible = on; if (!on) continue; const u = ((CL.pull + i * 0.5) % 1 + 1) % 1, reach = u < 0.36 ? iwStep(0, 0.36, u) : 1 - (u - 0.36) / 0.64, y = CL.y + 0.4 + reach * 0.46 + (CL.state === 'jump' ? 0.12 : 0); // up quickly to a new hold, then the body is pulled past it
+    if (CL.state === 'rope') { ropeAt(CL.rope, y, m.position, 0); if (CL.rope.ladder) { const [rx, rz] = clSide(CL.rope), k = i ? -0.2 : 0.2; m.position.x += rx * k; m.position.z += rz * k; } } else { m.position.copy(CL.pos); const [rx, rz] = clSide(CL.rope), k = i ? -0.16 : 0.16; m.position.x += rx * k - CL.nx * 0.56; m.position.z += rz * k - CL.nz * 0.56; m.position.y = y; }
+    const off = u < 0.36 && CL.state === 'rope' && !CL.rest ? Math.sin(u / 0.36 * Math.PI) * 0.05 : 0; m.position.x += CL.nx * off; m.position.z += CL.nz * off; m.rotation.set(0, Math.atan2(CL.nx, CL.nz) , (i ? -1 : 1) * (0.05 + off * 2));
+  }
+}
+
+/* ---------- Things that fall, burst and drift ---------- */
+const clBits = { rocks: [], puffs: [], bombs: [] };
+function clStuff(G) {
+  clBits.m = new THREE.InstancedMesh(mergeColored([[iwRock(9, 0.85), '#7a705d']]), iwMats.soft, 70); clBits.m.frustumCulled = false; G.add(clBits.m);
+  const g = mergeColored([[new THREE.CylinderGeometry(0.055, 0.055, 0.13, 10).translate(0, 0.16, 0), '#4d5347'], [new THREE.CylinderGeometry(0.02, 0.02, 0.26, 7).translate(0, -0.03, 0), '#8d7348']]);
+  clBits.bomb = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(g, iwMats.lit); m.visible = false; m.scale.setScalar(1.5); G.add(m); return m; });
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); for (let k = 0; k < 24; k++) { const a = iwHash(k, 5) * 6.3, r = 6 + iwHash(k, 7) * 11, d = iwHash(k, 6) * 15, q = x.createRadialGradient(32 + Math.cos(a) * d, 32 + Math.sin(a) * d, 0, 32 + Math.cos(a) * d, 32 + Math.sin(a) * d, r); q.addColorStop(0, 'rgba(255,255,255,.3)'); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(0, 0, 64, 64); }
+  const map = new THREE.CanvasTexture(c); for (let k = 0; k < 64; k++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0 })); m.visible = false; G.add(m); clBits.puffs.push({ m, life: 0 }); }
+  clBits.fire = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: '#ffd28a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); G.add(clBits.fire); clBits.fireT = 0;
+}
+function puff(p, size, col, life = 1.6, vx = 0, vy = 0.6, vz = 0, op = 0.7) { let b = clBits.puffs[0]; for (const q of clBits.puffs) if (q.life < b.life) b = q; Object.assign(b, { life, max: life, size, op, vx, vy, vz }); b.m.position.copy(p); b.m.material.color.set(col); b.m.material.rotation = Math.random() * 6; b.m.visible = true; }
+function rockFall(s, y, size, vs = 0) { if (clBits.rocks.length >= 70) clBits.rocks.shift(); clBits.rocks.push({ s, y, o: cliffOut(s, y) + 0.3 + size, vs, vy: -rand(0, 1), vo: rand(0.1, 0.9), size, spin: rand(3, 9), a: rand(0, 6), hit: false, kick: rand(0, 1) }); }
+function blast(p, big = 1) { for (let k = 0; k < 7 * big; k++) puff(clC.set(p.x + rand(-0.6, 0.6) * big, p.y + rand(-0.5, 0.7) * big, p.z + rand(-0.6, 0.6) * big), rand(1.4, 2.6) * big, k % 3 ? '#8a7c67' : '#3f3a34', rand(0.9, 2), rand(-1.5, 1.5) * big, rand(0.3, 2.4) * big, rand(0, 1.5) * big, 0.8); clBits.fire.position.copy(p); clBits.fire.scale.setScalar(3.4 * big); clBits.fireT = 0.16; }
+function clShake(v) { CL.shake = Math.max(CL.shake || 0, v); }
+function takeHit(d, why) { if (CL.state !== 'rope' && CL.state !== 'foot') return; CL.hp -= d * CL.level.damage; CL.hurtT = 0; clShake(0.5 + d / 60); CL.hurt(d); if (CL.hp <= 0) loseGrip(why); }
+function bitsUpdate(dt) {
+  let n = 0; const L = clBits.rocks, meS = CL.state === 'rope' ? CL.rope.s + CL.o : -999;
+  for (let i = L.length - 1; i >= 0; i--) { const r = L[i]; r.vy -= 9.8 * dt; r.vy = Math.max(r.vy, -17); r.vo -= 2.2 * dt; r.y += r.vy * dt; r.s += r.vs * dt; r.o += r.vo * dt; r.a += r.spin * dt; const w = cliffOut(r.s, r.y) + r.size * 0.8; if (r.o < w) { r.o = w; r.vo = rand(0.6, 1.8); r.vs += rand(-0.8, 0.8); r.vy *= 0.75; if (r.size > 0.13) { cliffAt(r.s, r.y, 0.2, clA); puff(clA, 0.7 + r.size, '#a39479', 0.8, 0, 0, 0.4, 0.55); if (Math.abs(r.y - me.y) < 9) CL.sound('rock', r.size); } }
+    if (!r.hit && r.size > 0.13 && Math.abs(r.s - meS) < 0.42 + r.size && r.y < CL.y + 1 && r.y > CL.y - 0.7 && r.o < CL.out + 0.8) { r.hit = true; r.vs = (Math.sign(r.s - meS) || 1) * 2; r.vo = 2; CL.grip = Math.max(0, CL.grip - 14); takeHit(CF.rockDamage, 'A falling rock knocked you off.'); }
+    if (r.y < 0.5) { L.splice(i, 1); continue; } const c = phLine(r.s); clM.compose(clA.set(c[0] + c[2] * r.o, r.y, c[1] + c[3] * r.o), clQ.setFromEuler(clE.set(r.a, r.a * 0.7, 0)), clB.setScalar(r.size)); if (n < 70) clBits.m.setMatrixAt(n++, clM); }
+  clBits.m.count = n; clBits.m.instanceMatrix.needsUpdate = true;
+  for (let i = clBits.bombs.length - 1; i >= 0; i--) { const b = clBits.bombs[i]; b.vy = Math.max(b.vy - 6 * dt, -9); b.y += b.vy * dt; b.o += b.vo * dt; b.vo -= 1.6 * dt; const w = cliffOut(b.s, b.y) + 0.14; if (b.o < w) { b.o = w; b.vo = 1.1; b.vy *= 0.45; CL.sound('clink'); } b.fuse -= dt; const c = phLine(b.s); b.m.position.set(c[0] + c[2] * b.o, b.y, c[1] + c[3] * b.o); b.m.rotation.set(b.fuse * 7, b.fuse * 3, 0);
+    if (b.y <= CL.y + 0.5 && b.fuse > 0.32) b.fuse = 0.32; if (b.fuse <= 0 || b.y < 1.5) { blast(b.m.position); CL.sound('grenade'); clShake(0.5); const d = Math.hypot(b.s - meS, (b.y - CL.y - 0.2) * 0.8); if (CL.state === 'rope') { if (d < CF.grenadeReach) takeHit(CF.grenadeDamage * (1 - 0.6 * d / CF.grenadeReach), 'A grenade caught you.'); else if (d < CF.grenadeReach + 1.6) CL.say('Close one!', 1.2); CL.vo += Math.sign(meS - b.s) * Math.max(0, 3 - d); } for (let k = 0; k < 5; k++) rockFall(b.s + rand(-0.8, 0.8), b.y, rand(0.04, 0.09), rand(-2, 2)); b.m.visible = false; clBits.bombs.splice(i, 1); } }
+  for (const b of clBits.puffs) if (b.life > 0) { b.life -= dt; const t = 1 - b.life / b.max; b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt; b.vx *= 1 - dt; b.vy *= 1 - dt; b.m.scale.setScalar(b.size * (0.5 + t * 1.5)); b.m.material.opacity = b.op * Math.min(1, t * 9) * (1 - t); if (b.life <= 0) b.m.visible = false; }
+  clBits.fireT -= dt; clBits.fire.material.opacity = Math.max(0, clBits.fireT / 0.16);
+}
+
+/* ---------- What happens on the way up ---------- */
+function clReset(fromLedge = -1) { // -1 = back on the beach
+  for (const R of CL.ropes) { Object.assign(R, { cut: 0, slip: 0, fall: 0, o: 0, vo: 0, still: 0, slipped: false }); R.outAt = R.outAt || (() => 1); }
+  clBits.rocks.length = 0; for (const b of clBits.bombs) b.m.visible = false; clBits.bombs.length = 0; for (const p of clBits.puffs) { p.life = 0; p.m.visible = false; }
+  Object.assign(CL, { hp: 100, grip: 100, o: 0, vo: 0, pull: 0, shake: 0, hurtT: 9, cutting: null, slipT: 0, rest: true, jumpT: 0, over: 0, nadeT: CL.level.grenadeEvery * 0.7, rockT: CL.level.rocksEvery, quietT: 0, tilt: 0 });
+  if (fromLedge < 0) Object.assign(CL, { state: 'foot', rope: null, time: 0, falls: 0, best: 0, did: {}, ledge: -1 }); else { CL.falls++; CL.time += CF.fallPenalty; const R = CL.ropes[CL.startRope]; CL.rope = R; CL.state = 'rope'; CL.y = (fromLedge < CL.ledges.length ? CL.ledges[fromLedge] : R.low) + 0.4; CL.face = 0; }
+  for (const R of CL.ropes) ropeDraw(R, 1);
+}
+CL.ledges = PH_LEDGE.slice();
+function grab(R) { // from the beach
+  CL.rope = R; CL.startRope = R.i; CL.state = 'rope'; CL.y = R.low + 0.75; CL.o = CL.vo = 0; CL.rest = true; me.yaw = Math.atan2(-phLine(R.s)[2] * -1, -phLine(R.s)[3] * -1); me.pitch = CF.lookUp; CL.sound('grab'); CL.say('Climb! Hand over hand!', 2.6);
+}
+function loseGrip(why) { if (CL.state === 'fall') return; CL.state = 'fall'; CL.fallT = 0; CL.fallV = 0; CL.why = why; CL.sound('fall'); CL.say(why, 2.5); }
+function cutRope(R) { CL.cutting = { R, t: CL.level.cutTime }; CL.say("They're cutting your rope! Jump to another!", 3); CL.sound('saw'); }
+const freeNext = R => CL.ropes.some(Q => Math.abs(Q.i - R.i) === 1 && Q.cut < 1);
+function salvo() { CL.salvo = 0.01; CL.quietT = 11; CL.say('Destroyer: "Firing on the clifftop. Heads down!"', 3.2); }
+function events(dt) {
+  const R = CL.rope, f = (CL.y - R.low) / (R.top - R.low), D = CL.did, V0 = CL.level; CL.nadeT -= dt; CL.rockT -= dt; CL.quietT = Math.max(0, CL.quietT - dt);
+  if (f > 0.1 && f < 0.93 && CL.nadeT <= 0 && !CL.quietT && CL.state === 'rope') { CL.nadeT = V0.grenadeEvery * rand(0.8, 1.25); const m = clBits.bomb.find(b => !b.visible); if (m) { const s = R.s + CL.o; m.visible = true; const y = Math.min(R.top, CL.y + 13); clBits.bombs.push({ m, s, y, o: cliffOut(s, y) + 0.3, vo: 0.6, vy: -0.5, fuse: 9 }); CL.say('Grenade! Swing clear!', 1.6); CL.sound('shout'); } }
+  if (f > 0.2 && CL.rockT <= 0 && CL.state === 'rope') { CL.rockT = V0.rocksEvery * rand(0.8, 1.3); shower(R.s + CL.o, 5); CL.say('Rocks!', 1.2); }
+  if (!R.ladder && !D.slip && f > 0.27 && CL.state === 'rope' && !CL.cutting) { D.slip = 1; R.slip = 1; CL.slipT = 0; CL.say('The hook is slipping! HOLD STILL!', 2.4); CL.sound('creak'); }
+  V0.cutAt.forEach((c, k) => { if (f > c && !D['cut' + k] && !CL.cutting && CL.state === 'rope' && !R.slip) { D['cut' + k] = 1; if (freeNext(R)) cutRope(R); } });
+  if (f > 0.62 && !D.salvo) { D.salvo = 1; salvo(); }
+}
+function shower(s, n, big = 1) { const y = Math.min(PH_TOP, CL.y + 14); for (let k = 0; k < n; k++) rockFall(s + (k ? rand(-3.4, 3.4) : rand(-0.2, 0.2)), y + rand(0, 4), rand(0.12, 0.27) * big, rand(-0.4, 0.4)); for (let k = 0; k < n * 2; k++) rockFall(s + rand(-4, 4), y + rand(0, 5), rand(0.03, 0.08), rand(-0.6, 0.6)); cliffAt(s, y, 0.6, clA); puff(clA, 3.5, '#a2947c', 2.4, 0.4, -1.8, 0.4, 0.6); }
+function salvoUpdate(dt) { // the destroyer: a flash out at sea, a rushing sound, three shells on the edge above you
+  if (!CL.salvo) return; const a = CL.salvo, b = CL.salvo += dt, at = t => a < t && b >= t; for (let k = 0; k < 3; k++) { if (at(0.8 + k * 0.5)) CL.sound('gun'); if (at(2.2 + k * 0.9)) CL.sound('rush'); if (at(3 + k * 0.9)) { const s = (CL.rope ? CL.rope.s : PH_S[0] + 16) + [-7, 8, 1.5][k], c = phLine(s); clA.set(c[0] + c[2] * 0.6, phRim(s) + 0.8, c[1] + c[3] * 0.6); blast(clA, 2.6); for (let j = 0; j < 6; j++) puff(clC.set(clA.x + rand(-2, 2), clA.y + rand(0, 2), clA.z), rand(5, 8), j % 2 ? '#6b6152' : '#38332d', rand(2.5, 4), rand(-0.5, 0.9), rand(1.5, 5), 0.4, 0.85); CL.sound('shell'); clShake(1.1); for (let j = 0; j < 7; j++) rockFall(s + rand(-3, 3), PH_TOP - rand(0, 1), rand(0.1, 0.34), rand(-1.4, 1.4)); } }
+  if (b > 6.5) { CL.salvo = 0; CL.say("That's cleared them back. Go, go!", 2.6); }
+}
+function clUpdate(dt, I) { // I: up (-1 to 1), side (-1 to 1), haul, jump
+  const t = performance.now() / 1000; salvoUpdate(dt); CL.shake = Math.max(0, (CL.shake || 0) - dt * 1.9); CL.hurtT += dt; if (CL.hurtT > 4) CL.hp = Math.min(100, CL.hp + 7 * dt); if (CL.state !== 'foot' && CL.state !== 'top') CL.time += dt; const R = CL.rope;
+  if (CL.state === 'rope') {
+    const len = Math.max(6, R.top - CL.y), lad = R.ladder, wide = lad ? CF.ladderSwing : CF.swing, up = Math.abs(I.up) > 0.12 ? I.up : 0; // sideways: a push of the feet, and the rope pulls you back under its hook
+    CL.vo += (I.side * CF.push - CL.o * CF.pullBack / len * 7) * dt; CL.vo *= Math.exp(-dt * (Math.abs(I.side) > 0.1 ? 0.9 : 1.7)); CL.o += CL.vo * dt; if (Math.abs(CL.o) > wide) { CL.o = Math.sign(CL.o) * wide; CL.vo *= 0.4; }
+    let v = 0; const ledge = CL.ledges.findIndex(q => Math.abs(CL.y - 0.4 - q) < 0.45); CL.onLedge = ledge >= 0; if (ledge > CL.ledge) { CL.ledge = ledge; CL.say(ledge ? 'Second ledge. Nearly there!' : 'A ledge! Rest your arms here.', 2.2); }
+    if (up > 0) v = up * (I.haul ? CF.haul : CF.speed) * (lad ? CF.ladderSpeed : 1); else if (up < 0) v = up * CF.down; if (R.slip) { // the hook drags: keep still and it catches
+      CL.slipT += dt; const calm = Math.abs(up) < 0.12 && Math.abs(I.side) < 0.3; v = calm ? -0.5 : -2.6; R.slip -= dt * (calm ? 0.75 : 0.12); clShake(calm ? 0.12 : 0.35); if (CL.slipT > 4.5) R.slip = 0; if (Math.random() < dt * 14) rockFall(R.s + rand(-0.5, 0.5), Math.min(R.top, CL.y + 9), rand(0.03, 0.08)); if (R.slip <= 0) { R.slip = 0; CL.say('It caught. Keep going!', 1.8); CL.sound('grab'); } }
+    else if (CL.tired > 0) { CL.tired -= dt; v = -2.3; }
+    CL.rest = Math.abs(v) < 0.05; const haul = up > 0 && I.haul; CL.grip = clamp(CL.grip + (CL.rest ? (CL.onLedge ? CF.restLedge : CF.rest) : up > 0 ? -(haul ? CF.tireHaul : CF.tire) * (lad ? 0.5 : 1) : 4) * dt, 0, 100); if (CL.grip <= 0 && !(CL.tired > 0) && !CL.onLedge) { CL.tired = 0.9; CL.grip = 38; CL.say('Arms are burning! Rest a moment.', 2); CL.sound('creak'); clShake(0.4); }
+    const u = CL.pull % 0.5 / 0.5, beat = v > 0 ? 0.45 + 1.1 * Math.sin(Math.min(1, u * 1.15) * Math.PI) : 1; const y0 = CL.y; CL.y = Math.max(R.low + 0.75, CL.y + v * beat * dt); const p0 = CL.pull; CL.pull += v > 0 ? v * beat * dt / 1.0 : 0; if (Math.floor(p0 * 2) !== Math.floor(CL.pull * 2)) CL.sound('pull', haul); R.o = CL.o; R.vo = CL.vo; if (up < 0 && CL.y === y0 && CL.y < R.low + 0.8) { CL.state = 'foot'; const c = phLine(R.s); me.x = c[0] + c[2] * 4; me.z = c[1] + c[3] * 4; CL.rope = null; return; }
+    const w = wallOut(R.s + CL.o, CL.y) + CF.fromWall; CL.out = CL.out0 === R ? CL.out + (w - CL.out) * Math.min(1, dt * 5) : w; CL.out = Math.max(CL.out, w - 0.25); CL.out0 = R;
+    if (CL.cutting && CL.cutting.R === R) { CL.cutting.t -= dt; if (Math.random() < dt * 5) { clShake(0.18); CL.sound('saw'); } if (CL.cutting.t <= 0) { R.cut = 1; CL.cutting = null; loseGrip('Your rope was cut.'); } }
+    if (I.jump && CL.state === 'rope') clJump(I.side); if (CL.state === 'rope') { events(dt); if (CL.y > R.top - 0.75) { CL.state = 'over'; CL.over = 0; CL.sound('pull', true); CL.say('Over the top!', 2); } }
+  } else if (CL.state === 'jump') {
+    CL.jumpT += dt / CF.jumpTime; const k = Math.min(1, CL.jumpT), e = k * k * (3 - 2 * k); cliffAt(CL.js0 + (R.s + CL.jo1 - CL.js0) * e, CL.jy0 + Math.sin(k * Math.PI) * 0.35 - k * 0.35, 0, CL.pos); const c = phLine(CL.js0 + (R.s + CL.jo1 - CL.js0) * e), out = CL.jo + (wallOut(R.s + CL.jo1, CL.jy0) + CF.fromWall - CL.jo) * e + Math.sin(k * Math.PI) * 0.45; CL.pos.x = c[0] + c[2] * out; CL.pos.z = c[1] + c[3] * out; CL.y = CL.pos.y; CL.out = out; CL.out0 = R;
+    if (k >= 1) { CL.state = 'rope'; CL.o = CL.jo1; CL.vo = CL.jdir * 1.6; CL.y = Math.max(R.low + 0.75, CL.y); CL.sound('grab'); clShake(0.3); CL.startRope = R.i; if (CL.praise) { CL.praise = false; CL.say('Got it!', 1.2); } }
+  } else if (CL.state === 'over') { CL.over += dt / 1.7; if (CL.over >= 1) { CL.state = 'top'; const c = phLine(R.s); me.x = c[0] - c[2] * 3.4; me.z = c[1] - c[3] * 3.4; me.pitch = 0; CL.done(); } }
+  else if (CL.state === 'fall') { CL.fallT += dt; CL.fallV = Math.min(13, CL.fallV + 9 * dt); CL.y = Math.max(1, CL.y - CL.fallV * dt); if (CL.fallT > 1.25) { CL.lost(CL.why); clReset(CL.ledge < 0 ? 9 : CL.ledge); CL.did = Object.assign({}, CL.did); CL.quietT = 3; } }
+  for (const Q of CL.ropes) { if (Q !== CL.rope) { Q.vo += (-Q.o * 1.1 + Math.sin(t * 0.7 + Q.i) * 0.03) * dt; Q.vo *= 1 - dt * 0.25; Q.o += Q.vo * dt; } if (Q.cut >= 1) Q.fall += (4 + Q.fall * 2) * dt; if (Q.cut < 1 || Q.fall < 60) ropeDraw(Q, t); }
+  if (CL.cutting && CL.cutting.R !== CL.rope && CL.state !== 'jump') { CL.cutting.t -= dt * 2.5; if (CL.cutting.t <= 0) { CL.cutting.R.cut = 1; CL.cutting = null; CL.sound('creak'); } }
+  bitsUpdate(dt); clCamera(dt); handsDraw();
+}
+function clJump(side) {
+  const R = CL.rope, dir = Math.abs(side) > 0.25 ? Math.sign(side) : Math.abs(CL.vo) > 0.3 ? Math.sign(CL.vo) : Math.sign(CL.o); if (!dir) { CL.say('Swing left or right, then jump', 1.6); return; }
+  const Q = CL.ropes[R.i + dir]; if (!Q || Q.cut >= 1) { CL.say('No rope on that side!', 1.4); return; } if (Math.abs(Q.s - (R.s + CL.o)) > CF.jumpReach) { CL.say('Too far. Swing closer!', 1.4); return; }
+  CL.pos = CL.pos || V(); CL.js0 = R.s + CL.o; CL.jo = CL.out; CL.jy0 = CL.y; CL.jdir = dir; CL.jo1 = -dir * 0.35; CL.jumpT = 0; CL.praise = !!CL.cutting; R.vo = -dir * 2; R.slip = 0; CL.rope = Q; CL.state = 'jump'; CL.tired = 0; CL.sound('jump');
+}
+
+/* ---------- Your eyes on the rope ---------- */
+function clCamera(dt) {
+  if (CL.state === 'foot' || CL.state === 'top') return; const R = CL.rope, c = phLine(CL.state === 'jump' ? CL.js0 + (R.s + CL.jo1 - CL.js0) * Math.min(1, CL.jumpT) : R.s + CL.o); CL.nx = c[2]; CL.nz = c[3]; const base = Math.atan2(c[2], c[3]); // facing the wall
+  let x = c[0] + c[2] * CL.out, z = c[1] + c[3] * CL.out, y = CL.y + 0.32, tilt = clamp(-CL.vo * 0.045 - CL.o * 0.02, -0.2, 0.2); const beat = Math.sin(CL.pull * Math.PI * 2), [rx, rz] = clSide(R);
+  if (CL.state === 'rope') { x += rx * beat * 0.045; z += rz * beat * 0.045; tilt += beat * 0.018; }
+  if (CL.state === 'over') { const k = CL.over, a = iwStep(0, 0.5, k), b = iwStep(0.3, 1, k), top = R.top, i = -3.4 - CL.out; y += (top + 0.55 - CL.y) * a; x += c[2] * i * b; z += c[3] * i * b; y += (iwH(x, z) + 1.65 - y) * iwStep(0.55, 1, k); tilt += Math.sin(k * 9) * 0.07 * (1 - k); me.pitch += (-0.05 - me.pitch) * Math.min(1, dt * 2.4); CL.look = (CL.look || 0) * (1 - dt * 3); }
+  if (CL.state === 'fall') { tilt = CL.fallT * 0.9; const k = CL.fallT; x += c[2] * k * 1.4; z += c[3] * k * 1.4; me.pitch = Math.min(1.1, me.pitch + dt * 0.8); }
+  CL.look = clamp(CL.look || 0, -2.7, 2.7); if (!me.drag) CL.look *= 1 - Math.min(1, dt * 0.8); if (!me.drag && CL.state !== 'over' && CL.state !== 'fall') me.pitch += (CF.lookUp - me.pitch) * Math.min(1, dt * 0.7); CL.tilt += (tilt - CL.tilt) * Math.min(1, dt * 6);
+  const sh = CL.shake * 0.035, n = performance.now() / 1000; camera.position.set(x + Math.sin(n * 41) * sh, y + Math.sin(n * 53) * sh, z); me.x = x; me.y = y; me.z = z; me.yaw = base + CL.look; camera.rotation.set(me.pitch + Math.sin(n * 47) * sh * 0.6, me.yaw, CL.tilt + Math.sin(n * 37) * sh * 0.5);
+}
+/* ---------- Sound: wind and surf, the battle far off, rope, rock and shells. Made in the page, with the game's recorded blasts where they load ---------- */
+const SN = { ac: null, out: null, blasts: [], farT: 4 };
+function sndOn() {
+  if (SN.ac) { SN.ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const a = SN.ac = new A(), n = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; SN.noise = n; SN.out = a.createGain(); SN.out.gain.value = 0.8; SN.out.connect(a.destination);
+  const loop = (f, v, rate, deep) => { const s = a.createBufferSource(), q = a.createBiquadFilter(), g = a.createGain(), l = a.createOscillator(), m = a.createGain(); s.buffer = n; s.loop = true; s.playbackRate.value = rate; q.type = 'lowpass'; q.frequency.value = f; g.gain.value = v; l.frequency.value = deep; m.gain.value = v * 0.6; l.connect(m); m.connect(g.gain); s.connect(q); q.connect(g); g.connect(SN.out); s.start(); l.start(); return g; }; SN.surf = loop(620, 0.11, 0.8, 0.13); SN.wind = loop(300, 0.09, 0.5, 0.07);
+  const get = f => fetch(f).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((y, z) => a.decodeAudioData(b, y, z))); for (const f of ['war_blast1.wav', 'war_blast2.wav']) get(f).then(b => SN.blasts.push(b)).catch(() => {}); get('war_loop.wav').then(b => { const s = a.createBufferSource(), g = a.createGain(), q = a.createBiquadFilter(); s.buffer = b; s.loop = true; q.type = 'lowpass'; q.frequency.value = 1500; g.gain.value = 0.16; s.connect(q); q.connect(g); g.connect(SN.out); s.start(); }).catch(() => {});
+}
+function sndNoise(dur, type, f, vol, wait = 0, f2 = 0) { const a = SN.ac; if (!a) return; const s = a.createBufferSource(), q = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime + wait; s.buffer = SN.noise; q.type = type; q.frequency.setValueAtTime(f, t); if (f2) q.frequency.exponentialRampToValueAtTime(f2, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(q); q.connect(g); g.connect(SN.out); s.start(t, Math.random()); s.stop(t + dur + 0.05); }
+function sndBlast(vol, tone, rate = 1) { const a = SN.ac; if (!a) return; if (!SN.blasts.length) { sndNoise(1.6, 'lowpass', tone * 0.5, vol); return; } const s = a.createBufferSource(), q = a.createBiquadFilter(), g = a.createGain(); s.buffer = pick(SN.blasts); s.playbackRate.value = rate * rand(0.88, 1.1); q.type = 'lowpass'; q.frequency.value = tone; g.gain.value = vol; s.connect(q); q.connect(g); g.connect(SN.out); s.start(); }
+let sndRockT = 0;
+CL.sound = (k, v) => { if (!SN.ac) return; const n = sndNoise;
+  if (k === 'pull') { n(0.16, 'bandpass', 900 + rand(0, 400), v ? 0.16 : 0.1); n(0.2, 'lowpass', 240, v ? 0.2 : 0.1, 0.03); if (v) n(0.22, 'bandpass', 520, 0.09, 0.05, 300); } else if (k === 'grab') { n(0.12, 'bandpass', 700, 0.35); n(0.18, 'lowpass', 180, 0.6); } else if (k === 'jump') { n(0.35, 'bandpass', 500, 0.16, 0, 1100); n(0.15, 'lowpass', 220, 0.4); }
+  else if (k === 'rock') { const t = performance.now(); if (t - sndRockT < 70) return; sndRockT = t; n(0.1, 'bandpass', rand(900, 1900), 0.12 + v * 0.5); n(0.14, 'lowpass', 300, v); } else if (k === 'clink') n(0.05, 'bandpass', 2600, 0.22); else if (k === 'creak') { for (let i = 0; i < 6; i++) n(0.09, 'bandpass', 380 + i * 60, 0.3, i * 0.13); } else if (k === 'saw') for (let i = 0; i < 4; i++) n(0.13, 'bandpass', i % 2 ? 2300 : 1700, 0.13, i * 0.17);
+  else if (k === 'shout') n(0.25, 'bandpass', 760, 0.12, 0, 480); else if (k === 'grenade') sndBlast(0.75, 5200, 1.25); else if (k === 'gun') sndBlast(0.4, 900, 0.8); else if (k === 'rush') n(0.9, 'bandpass', 2400, 0.3, 0, 500); else if (k === 'shell') sndBlast(1, 7000, 0.85); else if (k === 'fall') n(1.1, 'bandpass', 400, 0.3, 0, 1500); };
+function sndUpdate(dt) { if (!SN.ac) return; const h = clamp(me.y / 30, 0, 1); SN.surf.gain.setTargetAtTime(mode === 'menu' ? 0.05 : 0.13 - h * 0.09, SN.ac.currentTime, 0.4); SN.wind.gain.setTargetAtTime(0.05 + h * 0.12, SN.ac.currentTime, 0.4); if ((SN.farT -= dt) < 0) { SN.farT = rand(3, 9); sndBlast(rand(0.12, 0.3), rand(250, 700), 0.8); } }
+document.addEventListener('visibilitychange', () => { if (SN.ac) document.hidden ? SN.ac.suspend() : SN.ac.resume(); });
+const VIEWS = [['Out at sea', -14, 2.2, 150, 0, 0.1, true], ['Beach', -2, 0, 17, -0.25, 0.32], ['Foot of the ropes', 4, 0, 9, 0.1, 0.75], ['The tip', 60, 0, 28, -0.9, 0.12], ['Clifftop', 6, 0, -5, 0.9, -0.12], ['Craters', 60, 0, -40, -2.6, -0.12], ['From the air', -110, 62, 130, -0.85, -0.28, true]];
+function go(k) { const [, x, y, z, yaw, pitch, fly] = VIEWS[k]; Object.assign(me, { x, z, yaw, pitch, fly: !!fly, y: fly ? y : iwH(x, z) + 1.65, jumped: true }); }
+const input = () => { const a = (p, q) => (keys[p] || keys[q] ? 1 : 0); return { up: clamp(a('KeyW', 'ArrowUp') - a('KeyS', 'ArrowDown') + stick.y, -1, 1), side: clamp(a('KeyD', 'ArrowRight') - a('KeyA', 'ArrowLeft') + stick.x, -1, 1), haul: !!keys.ShiftLeft || !!keys.ShiftRight || stick.y > 0.93 }; };
+function walk(dt, I) {
+  const m = Math.hypot(I.up, I.side); if (m > 0.08) {
+    const v = (me.fly ? 24 : I.haul ? CONFIG.walk.run : CONFIG.walk.speed) / Math.max(1, m), sx = -Math.sin(me.yaw), sz = -Math.cos(me.yaw), dx = (I.up * sx - I.side * sz) * v * dt, dz = (I.up * sz + I.side * sx) * v * dt;
+    const ok = (x, z) => { if (me.fly) return true; const d = iwInland(x, z), was = iwInland(me.x, me.z); if (was > 0 ? d < 1.4 : d > -2.7) return was > 0 ? d > was : d < was; if (iwSolids.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] * 0.8 + 0.25)) return false; const h = iwH(x, z); return h > -1 && h - iwH(me.x, me.z) < 0.35 + 2 * Math.hypot(x - me.x, z - me.z); };
+    if (ok(me.x + dx, me.z + dz)) { me.x += dx; me.z += dz; } else if (ok(me.x + dx, me.z)) me.x += dx; else if (ok(me.x, me.z + dz)) me.z += dz; me.bob = (me.bob || 0) + v * dt;
+  }
+  if (!me.fly) me.y += (Math.max(iwH(me.x, me.z), -1) + 1.65 - me.y) * Math.min(1, dt * 12); else me.y = Math.max(me.y + (keys.KeyE ? 14 * dt : keys.KeyQ ? -14 * dt : 0), iwH(me.x, me.z) + 1.5);
+  camera.position.set(me.x, me.y + Math.sin((me.bob || 0) * 3.4) * 0.035, me.z); camera.rotation.set(me.pitch, me.yaw, 0);
+}
+
+/* ---------- Screens ---------- */
+let msgT = 0, level = 'normal', viewK = 0, bestTimes = {}; try { bestTimes = JSON.parse(localStorage.getItem('ww2-pdh-climb') || '{}') || {}; level = ['easy', 'normal', 'hard'].includes(localStorage.getItem('ww2-pdh-level')) ? localStorage.getItem('ww2-pdh-level') : 'normal'; } catch (e) {}
+const time = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, show = id => { for (const s of ['menu', 'end']) $(s).classList.toggle('hide', s !== id); for (const s of ['hud', 'hint', 'menuBtn']) $(s).classList.toggle('hide', !!id); $('jump').style.display = touch && !id && mode === 'climb' ? 'block' : 'none'; };
+const hint = t => { if ($('hint').textContent !== t) $('hint').textContent = t; $('hint').classList.toggle('hide', !t); };
+CL.say = (t, s = 2) => { $('msg').textContent = t; $('msg').style.opacity = 1; msgT = s; }; CL.hurt = () => { $('red').style.transition = 'none'; $('red').style.opacity = 0.9; requestAnimationFrame(() => { $('red').style.transition = 'opacity .8s'; $('red').style.opacity = 0; }); }; CL.lost = () => { $('fade').style.transition = 'none'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.transition = 'opacity .7s'; $('fade').style.opacity = 0; }, 120); CL.say('Another rope. Try again!', 2.4); };
+CL.done = () => { const t = CL.time, old = bestTimes[level]; if (!(old <= t)) { bestTimes[level] = t; try { localStorage.setItem('ww2-pdh-climb', JSON.stringify(bestTimes)); } catch (e) {} } $('endText').textContent = `Your time: ${time(t)}` + (CL.falls ? `, with ${CL.falls} fall${CL.falls > 1 ? 's' : ''} (${CF.fallPenalty} seconds each).` : ', without a fall.') + (old ? ` Best on ${level}: ${time(Math.min(old, t))}.` : ''); mode = 'end'; setTimeout(() => { if (mode === 'end') show('end'); }, 900); };
+function levels() { $('levels').replaceChildren(...['easy', 'normal', 'hard'].map(k => { const b = document.createElement('button'); b.textContent = k[0].toUpperCase() + k.slice(1); b.className = k === level ? 'on' : ''; b.onclick = () => { level = k; try { localStorage.setItem('ww2-pdh-level', k); } catch (e) {} levels(); }; return b; })); $('bestLine').textContent = bestTimes[level] ? `Best time on ${level}: ${time(bestTimes[level])}` : ''; $('how').textContent = touch ? 'Left thumb: up climbs, left and right swing you along the wall; push it all the way up to haul hard. JUMP takes you to the next rope. Drag on the right to look.' : 'W climbs, A and D swing you along the wall, Shift hauls hard, Space jumps to the next rope. Drag to look round.'; }
+function menu() { mode = 'menu'; levels(); clReset(); go(0); show('menu'); }
+function start() { sndOn(); CL.level = CF[level]; clReset(); mode = 'climb'; for (const k in keys) keys[k] = false; Object.assign(me, { x: 2.6, z: 19, yaw: 0.02, pitch: 0.2, fly: false, jumped: true }); me.y = iwH(me.x, me.z) + 1.65; show(''); CL.say('Get to the ropes!', 2.6); }
+function look() { sndOn(); mode = 'look'; clReset(); viewK = 0; go(0); show(''); $('hud').classList.add('hide'); hint((touch ? 'Left thumb moves, drag on the right to look.' : 'WASD moves, drag to look, number keys 1 to 7 for places.') + ' '); $('jump').style.display = touch ? 'block' : 'none'; $('jump').textContent = 'NEXT PLACE'; $('jump').style.fontSize = '14px'; }
+$('goBtn').onclick = $('againBtn').onclick = () => { $('jump').textContent = 'JUMP'; $('jump').style.fontSize = ''; start(); }; $('lookBtn').onclick = look; $('menuBtn').onclick = $('endMenu').onclick = menu; $('topBtn').onclick = () => { look(); go(4); viewK = 4; };
+function act() { if (mode === 'look') { viewK = (viewK + 1) % VIEWS.length; go(viewK); } else jumpAsk = true; }
+$('jump').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); act(); });
+addEventListener('keydown', e => { if (e.repeat) return; if (/^(Arrow|Space)/.test(e.code) && mode !== 'menu' && mode !== 'end') e.preventDefault(); keys[e.code] = true; if (e.code === 'Space') { if (mode === 'climb') jumpAsk = true; } if (e.code === 'KeyR' && mode === 'climb') start(); if (e.code === 'Escape' && mode !== 'menu') menu(); const n = '1234567'.indexOf(e.key); if (mode === 'look' && n >= 0) go(viewK = n); });
+addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+$('game').addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; if (touch && e.clientX < innerWidth / 2 && stick.id === null) { Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); $('stick').style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; $('stick').firstChild.style.transform = ''; } else { Object.assign(eye, { id: e.pointerId, x: e.clientX, y: e.clientY }); me.drag = true; } });
+addEventListener('pointermove', e => { if (e.pointerId === stick.id) { stick.x = clamp((e.clientX - stick.x0) / 55, -1, 1); stick.y = clamp((stick.y0 - e.clientY) / 55, -1, 1); $('stick').firstChild.style.transform = `translate(${stick.x * 40}px,${-stick.y * 40}px)`; } else if (e.pointerId === eye.id) { const dx = (e.clientX - eye.x) * 0.005; if (mode === 'climb' && CL.state !== 'foot' && CL.state !== 'top') CL.look = (CL.look || 0) - dx; else me.yaw -= dx; me.pitch = clamp(me.pitch - (e.clientY - eye.y) * 0.004, -1.35, 1.35); eye.x = e.clientX; eye.y = e.clientY; } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; } if (e.pointerId === eye.id) { eye.id = null; me.drag = false; } });
+
+/* ---------- Every frame ---------- */
+function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 86 : 78; camera.updateProjectionMatrix(); } addEventListener('resize', size); size();
+function step(dt) {
+  const I = input(); I.jump = jumpAsk; jumpAsk = false; if ((msgT -= dt) <= 0) $('msg').style.opacity = 0;
+  if (mode === 'menu') { const t = performance.now() / 1000; camera.position.set(-14 + Math.sin(t / 23) * 6, 2.5 + Math.sin(t * 0.8) * 0.2, 96); camera.rotation.set(0.13, -0.2 + Math.sin(t / 17) * 0.05, Math.sin(t * 0.6) * 0.012); clUpdate(dt, { up: 0, side: 0 }); }
+  else if (mode === 'climb') {
+    if (CL.state === 'foot') { CL.time += dt; walk(dt, I); let near = null, d = 2.4; for (const R of CL.ropes) { const c = phLine(R.s), q = Math.hypot(me.x - c[0] - c[2] * 3, me.z - c[1] - c[3] * 3); if (q < d && R.cut < 1) { d = q; near = R; } } hint(near ? (touch ? 'JUMP: grab the rope' : 'Space: grab the rope') : 'Run to a rope'); if (near && (I.jump || d < 0.9 || (I.up > 0.3 && iwInland(me.x, me.z) > -3.6))) grab(near); }
+    clUpdate(dt, I); if (CL.state === 'rope') { const c = CL.cutting && CL.cutting.R === CL.rope; hint(c ? `Rope going in ${Math.ceil(CL.cutting.t)}: swing and JUMP` : CL.rope.slip ? 'Hold still!' : CL.onLedge && CL.grip < 90 ? 'On a ledge: rest here' : CL.time < 30 && CL.y < 9 ? (touch ? 'Up: climb · left, right: swing · JUMP: next rope' : 'W climb · A D swing · Space jump to the next rope · Shift haul') : ''); } else if (CL.state !== 'foot') hint('');
+    const R = CL.rope; $('high').textContent = R ? `${Math.max(0, Math.round((CL.y - R.low - 0.75) * 3.28))} of ${Math.round((R.top - R.low - 1.5) * 3.28)} ft` : 'On the beach'; $('clock').textContent = time(CL.time); $('hpBar').style.width = Math.max(0, CL.hp) + '%'; $('gripBar').style.width = CL.grip + '%'; $('gripBar').style.background = CL.grip < 25 ? '#e2632e' : '';
+  } else { walk(dt, mode === 'end' ? { up: 0, side: 0 } : I); clUpdate(dt, { up: 0, side: 0 }); }
+  iwUpdate(dt, me.jumped); me.jumped = false; sndUpdate(dt);
+}
+let last = 0, slow = 0, ready = false;
+function loop(now) { requestAnimationFrame(loop); if (!ready) return; const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; step(dt); renderer.render(scene, camera); slow = slow * 0.97 + (raw > 0.027 && raw < 0.5 ? 0.03 : 0); if (slow > 0.6 && sharp > 1) { sharp = Math.max(1, sharp - 0.25); slow = 0; renderer.setPixelRatio(sharp); size(); } } // (a slower device gets a slightly softer picture)
+setTimeout(() => { try { iwBuild(scene); clBuild(scene); menu(); me.jumped = true; $('load').remove(); ready = true; last = performance.now(); } catch (e) { $('load').textContent = 'The cliff could not be made: ' + e.message; throw e; } }, 60);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
