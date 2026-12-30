@@ -33,10 +33,10 @@ def once(t,*ch):
         assert t.count(a)==1,('MISS',t.count(a),a[:140]); t=t.replace(a,b)
     return t
 engine=once(raw,
-  ("THE GAME ENGINE FOR IWO JIMA","THE GAME ENGINE FOR POINTE DU HOC (Iwo Jima's, changed by pdh_build.py)"),('here those are the Japanese soldiers','here those are the Germans'),('the level itself is in iwo_play.js','the level itself is in pdh_game.js and pdh_cliff.js'),
+  ("THE GAME ENGINE FOR IWO JIMA","THE GAME ENGINE FOR POINTE DU HOC (Iwo Jima's, changed by pdh_build.py)"),('here those are the Japanese soldiers','here those are the Germans'),('the level itself is in iwo_play.js','the level itself is in pdh_game.js, pdh_cliff.js and pdh_guns.js'),
   ("const mapMode = 'iwo';","const mapMode = 'pdh';"),
   ("const GRID = { x0: -110, z0: -200, cs: 1, nx: 190, nz: 215 };","const GRID = { x0: -62, z0: -76, cs: 1, nx: 132, nz: 118 };"),
-  (war,"const warLevel = () => foot.stage === 'ride' ? 0.16 : CL.state === 'rope' ? 0.12 : 0.24;"),
+  (war,"const warLevel = () => foot.stage === 'ride' ? 0.16 : CL.state === 'rope' ? 0.12 : part === 2 && !foot.quietOver && ['lane', 'orchard', 'more'].includes(foot.stage) ? 0.09 : 0.24;"),
   ("mg ? 'type92' : 'arisaka'","mg ? 'mg42' : 'kar98'"),("'Japanese soldier'","'German soldier'"),
   ("['Tekishū! Tekishū!', 'Ute! Ute!', 'Kita zo!', 'Asoko da!']","['Alarm! Amerikaner!', 'Feuer! Feuer!', 'Da drüben!', 'Sie sind oben!']"),("['Eiseihei!', 'Yarareta!']","['Sanitäter!', 'Hilfe!']"),
   ("['Migi kara!', 'Mawarikome!'] : ['Kakurero!', 'Sagare!']","['Von der Seite!', 'Links herum!'] : ['Deckung!', 'Zurück!']"),
@@ -59,4 +59,4 @@ one=people.index('const mapMode');first=people[one:people.index('\n',one)];ppl=p
 guns=R('iwo_play.js');i=guns.index('let hands = null;');guns=guns[i:]
 game,boot=R('pdh_game.js').replace('//CLIMB_SOUND\n',snd).split('//BOOT\n') # (each part's own file goes between the two)
 write('pdh_page.html','pointe.html',('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('pdh_settings.js')+R('pdh_play_settings.js')+tail),('//ENGINE\n',engine),('//LAND\n',land),('//PEOPLE\n',men+R('pdh_site.js')),
-  ('//CLIMB\n',"const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, drag: false }; // your place while you are on a rope\n"+climb+ppl),('//PLAY\n',game+R('pdh_cliff.js')+boot+guns))
+  ('//CLIMB\n',"const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, drag: false }; // your place while you are on a rope\n"+climb+ppl),('//PLAY\n',game+R('pdh_cliff.js')+R('pdh_guns.js')+boot+guns))

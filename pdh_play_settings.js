@@ -44,6 +44,23 @@ Object.assign(CONFIG, {
     scoring: { rope: 500, edge: 150, climb: 2000, gun: 2500 },
     medals: { gold: 3 * 60, silver: 4.5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; a fall from the rope counts as a death
   },
+  // Part 2: The Guns
+  guns: {
+    mgEvery: 0.5,            // pauses between bursts of the two machine guns here (1 = as long as on the clifftop, lower = busier)
+    mortarReach: 5.5, mortarDamage: 75, // mortar bombs in the field: how far the blast reaches (metres), damage right next to it
+    sight: 34,               // how far a German who doesn't know you are there can notice you, in metres
+    crouchHides: 0.38,       // how fast he notices you when you crouch (1 = as fast as standing)
+    freeze: 3.4,             // crouched and quite still, nobody farther than this notices you, in metres
+    hearShot: 70, shoutReach: 75, // metres: a shot nearer than this wakes him; how far his shout carries
+    clubReach: 2.8,          // how close you must be to knock a man out
+    thermiteTime: 1.5,       // seconds to put the grenade in the breech
+    // how the three levels differ. men: share of the riflemen · mortar: seconds between bombs · eyes: how fast they notice you · patrol, lane, guards, group: how many men on the road, in the lane, round the guns, with the officer
+    easy:   { men: 0.5, mortar: 7,   eyes: 0.5, patrol: 6,  lane: 1, guards: 1, group: 4 },
+    normal: { men: 0.7, mortar: 5,   eyes: 0.85, patrol: 8,  lane: 1, guards: 2, group: 5 },
+    hard:   { men: 1,   mortar: 3.6, eyes: 1.4, patrol: 10, lane: 2, guards: 4, group: 7 },
+    scoring: { nest: 1000, gun: 1500, sight: 200, quiet: 300, unseen: 2500 }, // unseen: bonus if nobody ever raised the alarm
+    medals: { gold: 5 * 60, silver: 7 * 60, deathPenalty: 20 } // sneaking takes longer than fighting, so gold leaves time for it,
+  },
   brains: {                  // smarter enemies on the clifftop
     on: true, runs: 14, leash: 18, keen: 8, // false = they hold one spot; metres they run and stray; seconds a man shoots quicker from new cover
     easy:   { movers: 1, nerve: 2,   flank: 0,    rest: 14, blind: 1 }, // movers: how many run at once · nerve: near misses before he moves · flank: chance he tries your side · rest: seconds between moves · blind: shots at where he last saw you

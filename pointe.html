@@ -171,8 +171,9 @@ body.rope #ammo{display:none!important}body.rope #status{display:block}
     <p class="date">6 June 1944 · Normandy, France</p>
     <p>A point of rock sticks out into the sea between the two American D-Day beaches. On top of it are concrete bunkers and six big guns that can reach both. You are a US Army <b>Ranger</b>. Your job, with Sgt. Harlan, Cpl. Nowak and Pvt. Tully: climb the 100-foot cliff on ropes and put those guns out of action.</p>
     <p><b>Part 1: The Cliff.</b> You are forty minutes late and they are awake. Ride in along the cliffs, then <b>fire the rockets</b> that carry the ropes up: too soon and the wet ropes fall short. Cross the cratered beach and shoot the men at the <b>edge</b>: the fewer are left, the fewer grenades come down while you <b>climb</b>. Then go over the top and take the machine gun.</p>
-    <p class="small">Parts 2 and 3 are being built.</p>
-    <p><b>Medals:</b> the clock starts on the beach. Finish fast with no deaths for <b>gold</b>. Falling off a rope counts as a death.</p>
+    <p><b>Part 2: The Guns.</b> Go from <b>crater to crater</b> to the gun bunker, then follow the wheel tracks inland. In the sunken lane and the orchard the Germans don't know you are there: <b>crouch</b>, watch the bar over each man, and put a silent <b>thermite grenade</b> in every gun.</p>
+    <p class="small">Part 3 is being built.</p>
+    <p><b>Medals:</b> in Part 1 the clock starts on the beach. Finish fast with no deaths for <b>gold</b>. Falling off a rope counts as a death.</p>
     <div class="keys">
       <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
       <b>Move</b><span>WASD · Shift run · C crouch. Touch: drag on the left side</span>
@@ -185,6 +186,7 @@ body.rope #ammo{display:none!important}body.rope #status{display:block}
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns">
       <button class="btn" id="startBtn" disabled>Loading...</button>
+      <button class="btn" id="part2Btn" disabled>Part 2: The Guns</button>
       <a class="btn alt" href="pdh_look.html" style="text-decoration:none">Just the climb, or look round</a>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
@@ -1003,7 +1005,7 @@ const CONFIG = {
   },
   land: {
     craters: 210,            // bomb and shell craters
-    banks: [[12.5, -8, 1.2], [19, -13.5, 1.4], [26, -7.5, 1.5], [31, -13, 1.35], [37.5, -8, 1.6], [39, -17, 1.2], [28, -23, 0.9], [17, -23, 1.1]], // heaps of thrown-up earth on the clifftop to hide behind: across, toward the sea, which way they lie
+    banks: [[12.5, -8, 1.2], [19, -13.5, 1.4], [26, -7.5, 1.5], [31, -13, 1.35], [37.5, -8, 1.6], [39, -17, 1.2], [28, -23, 0.9], [17, -23, 1.1], [57.6, -150, 0], [44, -131, 0.3], [75, -121, -0.25], [55, -84, 0.2]], // heaps of thrown-up earth on the clifftop to hide behind: across, toward the sea, which way they lie
     beachCraters: [[2.2, 24, 2.7], [-7, 18.5, 2.6], [10.5, 17.5, 2.9], [0.5, 13, 2.4], [17.5, 11.5, 2.6], [-12, 10.5, 2.5], [8, 8.5, 2.2]], // craters put on purpose on the beach below the ropes: across, toward the sea, size (3.2 at most)
     grass: 3600,             // tufts of grass near the edge
     pebbles: 900,            // stones round your feet
@@ -1063,6 +1065,23 @@ Object.assign(CONFIG, {
     scoring: { rope: 500, edge: 150, climb: 2000, gun: 2500 },
     medals: { gold: 3 * 60, silver: 4.5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; a fall from the rope counts as a death
   },
+  // Part 2: The Guns
+  guns: {
+    mgEvery: 0.5,            // pauses between bursts of the two machine guns here (1 = as long as on the clifftop, lower = busier)
+    mortarReach: 5.5, mortarDamage: 75, // mortar bombs in the field: how far the blast reaches (metres), damage right next to it
+    sight: 34,               // how far a German who doesn't know you are there can notice you, in metres
+    crouchHides: 0.38,       // how fast he notices you when you crouch (1 = as fast as standing)
+    freeze: 3.4,             // crouched and quite still, nobody farther than this notices you, in metres
+    hearShot: 70, shoutReach: 75, // metres: a shot nearer than this wakes him; how far his shout carries
+    clubReach: 2.8,          // how close you must be to knock a man out
+    thermiteTime: 1.5,       // seconds to put the grenade in the breech
+    // how the three levels differ. men: share of the riflemen · mortar: seconds between bombs · eyes: how fast they notice you · patrol, lane, guards, group: how many men on the road, in the lane, round the guns, with the officer
+    easy:   { men: 0.5, mortar: 7,   eyes: 0.5, patrol: 6,  lane: 1, guards: 1, group: 4 },
+    normal: { men: 0.7, mortar: 5,   eyes: 0.85, patrol: 8,  lane: 1, guards: 2, group: 5 },
+    hard:   { men: 1,   mortar: 3.6, eyes: 1.4, patrol: 10, lane: 2, guards: 4, group: 7 },
+    scoring: { nest: 1000, gun: 1500, sight: 200, quiet: 300, unseen: 2500 }, // unseen: bonus if nobody ever raised the alarm
+    medals: { gold: 5 * 60, silver: 7 * 60, deathPenalty: 20 } // sneaking takes longer than fighting, so gold leaves time for it,
+  },
   brains: {                  // smarter enemies on the clifftop
     on: true, runs: 14, leash: 18, keen: 8, // false = they hold one spot; metres they run and stray; seconds a man shoots quicker from new cover
     easy:   { movers: 1, nerve: 2,   flank: 0,    rest: 14, blind: 1 }, // movers: how many run at once · nerve: near misses before he moves · flank: chance he tries your side · rest: seconds between moves · blind: shots at where he last saw you
@@ -1092,7 +1111,7 @@ const flashLight = { position: V(), intensity: 0 }; // (the island has its own l
 
 /* =====================================================================
    THE GAME ENGINE FOR POINTE DU HOC (Iwo Jima's, changed by pdh_build.py): particles, sound, touch and keyboard, soldiers' thinking, your guns, grenades, jumping, what the screen shows.
-   Taken from Bastogne (December 2026) and trimmed; the level itself is in pdh_game.js and pdh_cliff.js.
+   Taken from Bastogne (December 2026) and trimmed; the level itself is in pdh_game.js, pdh_cliff.js and pdh_guns.js.
    Inside the code the enemy side is still called "de", like in the other battles: here those are the Germans.
    ===================================================================== */
 function softTexture() { // soft round dot used for smoke, fire, flashes and lights
@@ -1296,7 +1315,7 @@ function updateWar(dt) { // how loud the battle is depends on where you are; sil
   for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
   if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
 }
-const warLevel = () => foot.stage === 'ride' ? 0.16 : CL.state === 'rope' ? 0.12 : 0.24;
+const warLevel = () => foot.stage === 'ride' ? 0.16 : CL.state === 'rope' ? 0.12 : part === 2 && !foot.quietOver && ['lane', 'orchard', 'more'].includes(foot.stage) ? 0.09 : 0.24;
 /* ---------- Recorded guns ----------
    gun_rifle: "An M1 Garand being shot once in the woods" by serøutōnin//deprivəd (CC0). Every other gun is cut from it, at its own pitch and length.
    gun_bolt: Thompson bolt by American Sub Gunner, from smill.and.welson (CC BY 4.0). tank_*: from "Tiger II audio test" by newciv1 (CC BY-NC 3.0).
@@ -2135,8 +2154,8 @@ function phDig(h, x, z) {
     if (p.k === 'pit') { if (Math.hypot(a, b) < 6.05) t = p.y - 1.06; else if (Math.abs(a) < 1.6 && b < -4) t = p.y - 1.06 * iwStep(-10.5, -6.2, b); } else if (p.k === 'shelter' && Math.abs(a) < 1.2 && b > 2.3 && b < 5.8) t = p.y - 1.35 * iwStep(5.8, 3.4, b); else if (p.k === 'casemate' && Math.abs(a) < 6 && Math.abs(b) < 7) t = p.y - 0.16;
     h += (t - h) * k;
   }
-  if (z > -40) for (const [bx, bz, a] of IW.banks) { const dx = x - bx, dz = z - bz; if (dx * dx + dz * dz > 14) continue; const u = dx * Math.cos(a) - dz * Math.sin(a), v = dx * Math.sin(a) + dz * Math.cos(a), k = 1 - iwStep(0.25, 1.35, Math.abs(v) + 0.18 * Math.sin(u * 2.3 + bx)); h += k * (1 - iwStep(1.3, 2.7, Math.abs(u))) * (0.95 + 0.16 * Math.sin(u * 3.1 + bz)); }
-  if (z < -150 && z > -330) { const r = Math.abs(z - phRoad(x)); if (r < 9) h += (phHigh(x, phRoad(x)) + 0.12 - h) * (1 - iwStep(3, 9, r)); if (x > 30 && x < 130 && z > -265) { const l = phLane(x, z); if (l < 7) h += -1.4 * (1 - iwStep(1.3, 3, l)) + 0.8 * iwStep(2.4, 3.8, l) * (1 - iwStep(4.6, 7, l)); } }
+  if (z > -40 || (z < -78 && z > -156 && x > 38 && x < 82)) for (const [bx, bz, a] of IW.banks) { const dx = x - bx, dz = z - bz; if (dx * dx + dz * dz > 14) continue; const u = dx * Math.cos(a) - dz * Math.sin(a), v = dx * Math.sin(a) + dz * Math.cos(a), k = 1 - iwStep(0.25, 1.35, Math.abs(v) + 0.18 * Math.sin(u * 2.3 + bx)); h += k * (1 - iwStep(1.3, 2.7, Math.abs(u))) * (0.95 + 0.16 * Math.sin(u * 3.1 + bz)); }
+  if (z < -150 && z > -330) { const r = Math.abs(z - phRoad(x)); if (r < 9) h += (phHigh(x, phRoad(x)) + 0.12 - h) * (1 - iwStep(3, 9, r)); if (x > 30 && x < 130 && z > -265) { const l = phLane(x, z); if (l < 7) h += -1.4 * (1 - iwStep(1.3, 3, l)) + 0.8 * iwStep(2.4, 3.8, l) * (1 - iwStep(4.6, 7, l)) * (z > -187 ? iwStep(2.4, 3.8, Math.abs((x - 44) * 0.8 + (z + 174) * 0.6)) : 1); } /* no bank across the mouth of the lane */ }
   return h;
 }
 const phWorn = (x, z) => { let w = z < -170 && x > 30 && x < 130 ? 0.95 * (1 - iwStep(1, 2.6, phLane(x, z))) : 0; for (const p of phPads) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.R) w = Math.max(w, (p.k === 'gun' ? 0.5 : 0.85) * (1 - iwStep(p.R - 7, p.R, d))); } return w; }; // bare earth
@@ -2267,7 +2286,7 @@ function iwLandMat() {
     if (high > .5) { // the top: grass torn open down to the clay by weeks of bombing; farther off, fields and hedges
       float bare = smoothstep(.3, .62, rough + (sm.r - .5) * .7 + (tiny.r - .5) * .25 * near + smoothstep(.12, .4, 1. - N.y) * .5);
       vec3 grass = turfC(p, q, fine, mid.r, sm.r); grass = mix(grass, vec3(.33, .3, .17), smoothstep(.5, .7, big.r) * .5); float blade = (texture2D(grain, vec2(p.x * 1.3, p.y) / 1.1).g - .5) * near; grass *= 1. + blade * .7;
-      float f = smoothstep(-150., -210., p.y); if (f > 0.) { vec2 w = q + (big.rg - .5) * 60., cell = floor(w / vec2(120., 85.)), e = abs(fract(w / vec2(120., 85.)) - .5) * vec2(120., 85.); float h = fract(sin(dot(cell, vec2(12.99, 78.23))) * 437.5); vec3 field = h < .4 ? vec3(.2, .235, .1) : h < .7 ? vec3(.36, .335, .175) : vec3(.27, .26, .13); field *= .8 + .4 * mid.r; field = mix(vec3(.07, .09, .045), field, smoothstep(1.6, 3.4, min(60. - e.x, 42.5 - e.y) + (sm.r - .5) * 3.)); grass = mix(grass, field, f); }
+      float f = smoothstep(-150., -210., p.y) * smoothstep(6., 34., length(max(vec2(30. - p.x, 0.), 0.) + max(vec2(p.x - 196., -322. - p.y), 0.))); if (f > 0.) { vec2 w = q + (big.rg - .5) * 60., cell = floor(w / vec2(120., 85.)), e = abs(fract(w / vec2(120., 85.)) - .5) * vec2(120., 85.); float h = fract(sin(dot(cell, vec2(12.99, 78.23))) * 437.5); vec3 field = h < .4 ? vec3(.2, .235, .1) : h < .7 ? vec3(.36, .335, .175) : vec3(.27, .26, .13); field *= .8 + .4 * mid.r; field = mix(vec3(.07, .09, .045), field, smoothstep(1.6, 3.4, min(60. - e.x, 42.5 - e.y) + (sm.r - .5) * 3.)); grass = mix(grass, field, f); }
       vec3 clay = clayC(mid.r, sm.r, fine); clay += (tiny.b * .5 + peb.b * .5) * near * .06; clay *= .82 + .36 * smoothstep(-.4, .6, vW.y - 31.5);
       c = mix(grass, clay, bare); float rd = abs(p.y + 168. - 7. * sin(p.x / 75.)), way = 1. - smoothstep(2.5, 3.2, rd + (sm.r - .5) * .9); if (way > 0.) { vec3 gravel = mix(vec3(.3, .285, .26), vec3(.47, .45, .41), clamp(mid.r * .5 + sm.r * .4 + fine * .5 - .2, 0., 1.)); gravel *= 1. - .22 * smoothstep(.5, 0., rd) + .12 * smoothstep(.5, .1, abs(rd - 1.1)); c = mix(c, gravel, way); } g = bump(q / 7.3, 3.4) * (1. - smoothstep(60., 220., d)) + (vec2(tiny.g, texture2D(grain, p / 1.9 + .013).g) - .5) * mix(.5, .34, bare) * near;
     } else { // the beach: shingle and flat stones, clay washed down near the foot, dark and shiny where the sea reaches
@@ -2978,7 +2997,7 @@ function phMenUpdate(dt) {
 }
 /* =====================================================================
    THE GAME AT POINTE DU HOC, shared by all its parts: the men, the German machine guns, checkpoints, medals, saving, menus, and what happens every frame.
-   A part is one entry in PARTS (see pdh_cliff.js): first (its first checkpoint), start(checkpoint), stage(dt), and what its end screen says.
+   A part is one entry in PARTS (see pdh_cliff.js and pdh_guns.js): first (its first checkpoint), start(checkpoint), stage(dt), and what its end screen says.
    ===================================================================== */
 const soldiersIn = () => soldiers.filter(s => s.alive);
 const mark = { on: false, p: V(), label: '' };   // the orange marker showing where to go
@@ -3058,7 +3077,7 @@ function rideSoldier(s, dt) { // standing in a landing craft, then down its ramp
   const L = s.on, go = L.outT > s.outAt; s.moving = 0; if (go) { s.at[1] += 2.7 * dt; s.at[0] += (clamp(s.at[0], -0.4, 0.4) - s.at[0]) * Math.min(1, dt * 3); s.moving = 2.7; s.crouch = false; s.yaw = L.yaw; } else s.yaw = L.yaw + s.yaw0;
   craftSpot(L, s.at[0], s.at[1], phA); s.pos.set(phA.x, 0, phA.z); if (!go) { s.mm.x = s.pos.x; s.mm.z = s.pos.z; } if (s.at[1] > 8.5) { s.on = null; if (s.name) s.role = 'follow'; else { s.role = 'hold'; s.home.set(s.then[0], 0, s.then[1]); s.speed = rand(3.4, 4.4); s.stay = true; } }
 }
-function mouthRun(s, dt) { if (s.rope !== undefined) climbMan(s, dt); else edgeMan(s, dt); } // men with s.out set are moved by the part itself
+function mouthRun(s, dt) { if (s.quiet) quietMan(s, dt); else if (s.rope !== undefined) climbMan(s, dt); else edgeMan(s, dt); } // men with s.out set are moved by the part itself
 const spawnSquad = (x, z, yaw = 0) => { for (const [name, slot] of SQUAD) addSoldier(false, 'follow', x + (slot - 1) * 1.7, z + 2 + slot * 0.5, { name, slot, b: slot, yaw: yaw + Math.PI, gun: ['thompson', 'bar', 'garand'][slot] }); };
 const postHit = () => {}, postBlast = () => {};
 
@@ -3066,7 +3085,7 @@ const postHit = () => {}, postBlast = () => {};
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)), more: PARTS[part].keep ? PARTS[part].keep() : null }; }
 function startPart(cp, keepMouse) {
   if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
-  part = +Object.keys(PARTS).find(n => PARTS[n].starts[cp]); const P = PARTS[part]; clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0; clearPools(); impacts.length = timers.length = groundFires.length = 0; mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
+  part = +Object.keys(PARTS).find(n => PARTS[n].starts[cp]); const P = PARTS[part]; Object.assign(GRID, gridOne); clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0; clearPools(); impacts.length = timers.length = groundFires.length = 0; mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
   const first = cp === P.first; if (first) run.deaths = 0; const s0 = first ? null : saved[cp], W0 = CONFIG.weapons;
   Object.assign(foot, { score: s0 ? s0.score : 0, kills: s0 ? s0.kills : 0, shots: s0 ? s0.shots : 0, hits: s0 ? s0.hits : 0, runT: s0 ? s0.runT : 0, mags: s0 ? JSON.parse(JSON.stringify(s0.mags)) : { garand: { ammo: W0.garand.clip, spare: W0.garand.spare }, tommy: { ammo: W0.tommy.clip, spare: W0.tommy.spare } }, weapon: 'garand', trigger: false, swapT: 0, burst: 0, lastShot2: 0 });
   ({ ammo: foot.ammo, spare: foot.spare } = foot.mags.garand); if (foot.ammo + foot.spare < 24) foot.spare += 24; Object.assign(player, { hp: GC.health, dead: false, hits: s0 ? s0.taken : 0, invuln: 0 });
@@ -3114,7 +3133,7 @@ let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
 function toMenu() { camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
-$('startBtn').onclick = () => startPart(PARTS[1].first); $('nextBtn').onclick = () => startPart(PARTS[part + 1].first); $('againBtn').onclick = () => startPart(PARTS[part].first);
+$('startBtn').onclick = () => startPart(PARTS[1].first); $('part2Btn').onclick = () => startPart(PARTS[2].first); $('nextBtn').onclick = () => startPart(PARTS[part + 1].first); $('againBtn').onclick = () => startPart(PARTS[part].first);
 $('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); }; $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-pdh-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 function showQuality() { const t = 'Picture: ' + QUALITY_NAMES[quality.picked] + (quality.picked === 'auto' ? ' (' + quality.level + ')' : ''); $('qualityBtn').textContent = t; $('qualityBtn2').textContent = t; }
@@ -3320,9 +3339,157 @@ PARTS[1] = {
     } else if (st === 'won') { setObjective('The Rangers are up'); if (foot.stageT > 6.5) endPart(true); }
   },
 };
+/* =====================================================================
+   PART 2: THE GUNS, 6 June 1944, about eight to nine in the morning.
+   Stages: craters (from crater to crater to the gun bunker), bunker (its gun is a wooden pole!), field (inland under mortars and a second machine gun),
+   lane (over the coast road into the sunken lane; a patrol goes by), orchard (two guns, quietly), more (the other three), away (back to the lane), won.
+   In the lane and the orchard the Germans don't know you are there: each has a "how sure is he" bar over his head. Settings: CONFIG.guns.
+   ===================================================================== */
+const GU = CONFIG.guns, guLevel = () => GU[Object.keys(DIFFS).find(k => DIFFS[k] === DIFF)] || GU.normal;
+const GU_WAY = [[46, -4, 15], [50, -46, 19], [60, -95, 27], [57, -140, 25], [47, -166, 13], [45, -173, 9]]; // the way inland: across, toward the sea, how wide on each side. Mined ground (wire and signs) beyond it
+const guRoom = (x, z) => { let best = -99; for (let i = 1; i < GU_WAY.length; i++) { const [ax, az, aw] = GU_WAY[i - 1], [bx, bz, bw] = GU_WAY[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); best = Math.max(best, aw + (bw - aw) * t - Math.hypot(x - ax - dx * t, z - az - dz * t)); } return best; }; // metres left before the wire
+const GU_BUNKER = PH_SITE.casemate[0], GU_GATE = [117, -255], GU_FENCE = [57.6, -150.4]; // GU_FENCE: the second machine gun, behind its earth bank
+const guGrid = { x0: 14, z0: -322, nx: 184, nz: 324 }, gridOne = { x0: GRID.x0, z0: GRID.z0, nx: GRID.nx, nz: GRID.nz, a: GRID.a };
+const gu = { mg: null, mg2: null, guns: [], therm: 2, seen: false, workT: 0, work: null, mortT: 5, spotT: 0, patrol: false, blown: 0 };
+const guBreech = i => { const o = PH_SITE.gun[i], [x, z] = phLocal(o, 0, -1.5); return [x, z]; };
+
+/* ---------- Building it: the walking map, the wire with its signs, the wheel tracks ---------- */
+function guBuild(G) {
+  guGrid.a = new Uint8Array(guGrid.nx * guGrid.nz); Object.assign(GRID, guGrid); const [ox0, ox1, oz0, oz1] = PH_SITE.orchard;
+  for (let j = 0; j < GRID.nz; j++) for (let i = 0; i < GRID.nx; i++) { const x = GRID.x0 + i + 0.5, z = GRID.z0 + j + 0.5; let v = 2; if (z > -178 && guRoom(x, z) > 0 && iwInland(x, z) > 1.3) v = 0; else if (z < -168 && z > -262 && x > 38 && phLane(x, z) < 2.9) v = 0; else if (x > ox0 + 1.3 && x < ox1 - 1.3 && z > oz0 + 1.3 && z < oz1 - 1.3) v = 0; else if (Math.hypot(x - GU_GATE[0], z - GU_GATE[1]) < 5.5) v = 0; if (phBlocked(x, z, 0.1)) v = 1; GRID.a[j * GRID.nx + i] = v; }
+  for (const [x, z, s, tree] of iwSolids) if (x > 16 && x < 196 && z > -320 && z < 0) { if (tree) gridRect(x, z, 0.1, 0.1, 1); else if (s > 0.35 && guRoom(x, z) > -3) gridRect(x, z, s * 0.6, s * 0.6, s > 1.2 ? 1 : 3); }
+  const L = [], post = new THREE.CylinderGeometry(0.035, 0.045, 1.35, 5), wire = (a, b) => { const l = a.distanceTo(b); L.push([tf(new THREE.CylinderGeometry(0.008, 0.008, l, 3).applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()))), (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), '#3a3430']); }, signs = [];
+  for (const side of [-1, 1]) { let last = null, n = 0; // wire along both edges of the way inland
+    for (let z = -12; z > -161; z -= 3.6) { let x = GU_WAY[0][0]; for (let i = 1; i < GU_WAY.length; i++) if (z <= GU_WAY[i - 1][1] && z >= GU_WAY[i][1]) x = iwMix(GU_WAY[i - 1][0], GU_WAY[i][0], (z - GU_WAY[i - 1][1]) / (GU_WAY[i][1] - GU_WAY[i - 1][1])); let k = 0; while (guRoom(x, z) > -0.7 && k++ < 200) x += side * 0.25; if (phBlocked(x, z, 1.5) || iwInland(x, z) < 2) { last = null; continue; } const y = iwH0(x, z), lx = (iwHash(z, side + 5) - 0.5) * 0.3, lz = (iwHash(z, side + 6) - 0.5) * 0.3; L.push([tf(post.clone(), x, y + 0.5, z, lz, 0, -lx), '#4a3f33']); const tip = V(x + lx / 2, y + 1.08, z + lz / 2);
+      if (last) for (const d of [0, 0.4]) { const a = last.clone(), b = tip.clone(); a.y -= d; b.y -= d; const m = a.clone().lerp(b, 0.5); m.y -= 0.08; wire(a, m); wire(m, b); } last = tip; if (n++ % 4 === 1) signs.push([tip.x - side * 0.05, tip.y - 0.1, tip.z, -side * Math.PI / 2 + (iwHash(z, 9) - 0.5) * 0.6]); } }
+  { const m = new THREE.Mesh(mergeColored(L), iwMats.lit); m.userData.painted = true; G.add(m); }
+  { const c = document.createElement('canvas'); c.width = 128; c.height = 72; const q = c.getContext('2d'); q.fillStyle = '#cfc7ae'; q.fillRect(0, 0, 128, 72); q.fillStyle = 'rgba(70,50,30,.25)'; for (let k = 0; k < 40; k++) q.fillRect(iwHash(k, 1) * 128, iwHash(k, 2) * 72, 2 + iwHash(k, 3) * 14, 1.5); q.fillStyle = '#1c1a17'; q.font = '700 24px Oswald, Arial, sans-serif'; q.textAlign = 'center'; q.fillText('ACHTUNG', 64, 31); q.fillText('MINEN', 64, 60); // a painted board
+    const g = mergeSigns(signs), m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide, emissive: '#5a564c', emissiveMap: null })); G.add(m); }
+  G.add(guTracks());
+  // the bunker's machine gun fires out of the opening toward the sea; the second one stands behind a bank of earth by the road
+  gu.mg = makeMG({ yaw: GU_BUNKER[2], every: GU.mgEvery, live: () => part === 2 && !!(gu.mg.crew && gu.mg.crew.alive) }); gu.mg2 = makeMG({ yaw: 0.05, every: GU.mgEvery, live: () => part === 2 && !!(gu.mg2.crew && gu.mg2.crew.alive) && player.pos.z < -66 });
+  PH_SITE.gun.forEach((o, i) => { const [x, z] = guBreech(i), glow = dot('#fff2cf', 1.5, 0); glow.position.set(x, iwH(x, z) + 1.55, z); scene.add(glow); gu.guns.push({ x, z, y: iwH(x, z) + 1.55, glow, done: false, t: 0, sight: false }); });
+  Object.assign(GRID, gridOne);
+}
+function mergeSigns(list) { const P = [], U = [], N = [], I = [], w = 0.36, h = 0.2; for (const [x, y, z, a] of list) { const b = P.length / 3, c = Math.cos(a), s = Math.sin(a); for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x + u * w * c, y + v * h, z - u * w * s); U.push((u + 1) / 2, (v + 1) / 2); N.push(s, 0, c); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g; }
+function guTracks() { // two ruts from the back of the bunker, over the road, down the lane and in to each gun: they darken the ground they lie on
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, 64, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const u = Math.abs(x - 31.5) / 32, edge = 1 - iwStep(0.45, 0.95, u + (iwHash(x >> 2, y >> 2) - 0.5) * 0.22), tread = u < 0.5 && (y + Math.abs(x - 31.5) * 0.7) % 16 < 6 ? 0.2 : 0, k = edge * (0.44 + tread + 0.12 * iwHash(x, y)); q.fillStyle = `rgb(${Math.round(255 - 205 * k)},${Math.round(255 - 222 * k)},${Math.round(255 - 235 * k)})`; q.fillRect(x, y, 1, 1); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4; const P = [], U = [], I = [], back = phLocal(GU_BUNKER, 0, -8), ways = [[back, [55, -70], [60, -88], [56, -104], [57, -122], [50, -142], [45, -160], ...PH_SITE.lane, GU_GATE, [121, -262]]]; for (const o of PH_SITE.gun) ways.push([[121, -262], phLocal(o, 0, -7), phLocal(o, 0, -3.6)]);
+  for (const w of ways) { const K = new THREE.CatmullRomCurve3(w.map(([x, z]) => V(x, 0, z)), false, 'catmullrom', 0.4), n = Math.ceil(K.getLength() / 0.5); for (const side of [-0.85, 0.85]) { let was = false; for (let i = 0; i <= n; i++) { const p = K.getPointAt(i / n), t = K.getTangentAt(i / n), ok = !(p.z > -160 && (deepAt(p.x, p.z) > 0.35 || iwHash(Math.floor(i / 11), 77) < 0.2)); // (the bombs came after the wheels: gaps in the field)
+    const b = P.length / 3, wob = side + (iwNoise(i / 7, side + 3) - 0.5) * 0.2; for (const [u, v] of [[-0.26, 0], [0, 0.5], [0.26, 1]]) { const x = p.x - t.z * (wob + u), z = p.z + t.x * (wob + u); P.push(x, iwH(x, z) + 0.035, z); U.push(v, i / 2); } if (ok && was) for (let q = 0; q < 2; q++) { const a = b - 3 + q; I.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } was = ok; } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); m.userData.painted = true; return m;
+}
+
+/* ---------- The Germans in the craters and the field ---------- */
+const GU_FOES = [[41, -37], [66, -38], [34, -50], [69, -58], [58, -33], [38, -64], [47, -72]], GU_FIELD = [[48, -101], [76, -104], [66, -119], [41, -124], [80, -128], [50, -137], [71, -151], [44, -152], [58, -113], [66, -160]];
+function guRiflemen(list) { const n = Math.max(2, Math.round(list.length * guLevel().men)); list.slice(0, n).forEach(([x, z], i) => { for (let k = 0; k < 14 && (deepAt(x, z) > 0.3 || blocked(x, z)); k++) { z += 0.6; x += (48 - x) * 0.02; } addSoldier(true, 'defend', x, z, { yaw: rand(-0.4, 0.4), crouch: true, gun: i % 4 === 1 ? 'mp40' : 'kar98k' }); }); } // (each at the near rim of his crater, head just over it)
+function guCrew(mg, x, z, yaw) { const g = addSoldier(true, 'crew', x, z, { gun: 'mg42', crouch: true, alerted: true, yaw, b: 1 }); mg.crew = g; mg.home = yaw; mg.yaw = yaw; g.homeYaw = yaw; mg.t = 2; }
+function guAim(mg, dt) { // the gunner turns toward what he fires at
+  const g = mg.crew; if (!g || !g.alive) return; const at = mg.burst > 0 ? mg.aimTo : null, d0 = Math.atan2(player.pos.x - g.pos.x, player.pos.z - g.pos.z), want = mg.home + clamp(Math.atan2(Math.sin(d0 - mg.home), Math.cos(d0 - mg.home)), -1.1, 1.1); mg.yaw += clamp(Math.atan2(Math.sin(want - mg.yaw), Math.cos(want - mg.yaw)), -0.6 * dt, 0.6 * dt);
+  g.target = { pos: at || T5.set(g.pos.x + Math.sin(mg.yaw) * 20, 0, g.pos.z + Math.cos(mg.yaw) * 20).clone(), alive: true }; g.seen = true; g.homeYaw = at ? Math.atan2(at.x - g.pos.x, at.z - g.pos.z) : mg.yaw; g.yaw += Math.atan2(Math.sin(g.homeYaw - g.yaw), Math.cos(g.homeYaw - g.yaw)) * Math.min(1, dt * 7); if (!menMuzzle(g, mg.pos)) mg.pos.set(g.pos.x + Math.sin(g.yaw) * 0.9, iwH(g.pos.x, g.pos.z) + 1, g.pos.z + Math.cos(g.yaw) * 0.9);
+}
+function guMortar(dt) { // a whistle, then a burst ahead of you or beside you: nearer if you lie still too long. A crater keeps most of it off
+  if (phase !== 'foot' || (gu.mortT -= dt) > 0) return; gu.mortT = guLevel().mortar * rand(0.8, 1.3); gu.idle = foot.speedNow < 0.5 ? (gu.idle || 0) + 1 : 0; const r = gu.idle > 2 ? rand(2.5, 6) : rand(6, 13), a = rand(-1.3, 1.3) + (gu.idle > 2 ? rand(0, 6) : 0), x = player.pos.x + Math.sin(a) * r, z = player.pos.z - Math.cos(a) * r; if (guRoom(x, z) < -4) return; whistle(1.15);
+  later(1.15, () => { const p = V(x, iwH(x, z) + 0.4, z), d = Math.hypot(x - player.pos.x, z - player.pos.z); explosion(p, 4); for (let i = 0; i < 9; i++) puff(smokePool, p, { life: rand(0.8, 1.6), s0: 0.4, s1: 1.4, color: i % 2 ? '#4a3a28' : '#6b573c', op: 0.95, vx: rand(-4, 4), vy: rand(5, 11), vz: rand(-4, 4), grav: 13 }); menShellNear(x, z, 16); if (d < GU.mortarReach && phase === 'foot') { hitPlayerFoot((1 - d / GU.mortarReach) * GU.mortarDamage * (inCrater() && d > 1.5 ? 0.25 : 1), p); muffle(clamp(1 - d / GU.mortarReach, 0.2, 1)); } for (const s of soldiers) if (s.alive && !s.name && !s.out && Math.hypot(s.pos.x - x, s.pos.z - z) < 2.5) killSoldier(s, false); });
+}
+
+/* ---------- Germans who don't know you are there ---------- */
+const quietOnes = () => soldiers.filter(s => s.de && s.alive && s.quiet);
+function addQuiet(x, z, o) { return addSoldier(true, 'defend', x, z, { quiet: true, out: true, spot: 0, crouch: false, thinkT: rand(0, 0.15), wi: 0, speed: 1.1, waitT: 0, seesMe: 0, ...o }); }
+function quietMan(s, dt) {
+  if (s.alerted) { if (s.pos.distanceTo(player.pos) < GU.hearShot) { guAlarm(s); return; } s.alerted = false; s.target = null; } // (a shot far off is nothing special today)
+  const dx = player.pos.x - s.pos.x, dz = player.pos.z - s.pos.z, d = Math.hypot(dx, dz);
+  if ((s.thinkT -= dt) <= 0) { s.thinkT = 0.15; const front = (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / (d || 1); s.seesMe = 0; if (phase === 'foot' && d < GU.sight) { if (front > 0.35 && los(s.pos.x, s.pos.z, player.pos.x, player.pos.z)) s.seesMe = (d < 6 ? 2.2 : 1.25 * Math.pow(1 - d / GU.sight, 0.8)) * (front > 0.75 ? 1 : 0.6) * (foot.crouch ? GU.crouchHides : 1) * (foot.speedNow > 4.2 ? 1.5 : foot.speedNow < 0.3 ? 0.65 : 1); else if (d < 7 && foot.speedNow > 2.4 && !foot.crouch) s.seesMe = 0.7; } } // (seen; or heard running up behind him)
+  if (foot.crouch && foot.speedNow < 0.3 && d > GU.freeze) s.seesMe = 0; // (crouched and dead still, you are just one more shadow)
+  s.spot = clamp(s.spot + (s.seesMe > 0 ? s.seesMe * guLevel().eyes : -0.3) * dt, 0, 1); if (s.spot >= 1) { guAlarm(s); return; }
+  s.moving = 0; if (s.spot > 0.35) { if (!s.asked) { s.asked = 1; noiseAt(0.12, 'bandpass', 700, 0.5, s.pos); callout(pick(['Was war das?', 'Ist da jemand?', 'Hallo? Wer da?']), true, 'German soldier'); } s.yaw += clamp(Math.atan2(Math.sin(Math.atan2(dx, dz) - s.yaw), Math.cos(Math.atan2(dx, dz) - s.yaw)), -2.2 * dt, 2.2 * dt); return; } if (s.spot < 0.05) s.asked = 0;
+  if (s.walk) { if ((s.waitT -= dt) > 0) return; const w = s.wi; phWalk(s, dt); s.moving = s.moving ? s.speed : 0; if (s.wi !== w) { if (s.march) { if (s.wi === 0) { s.hid = true; s.alive = false; s.gone = true; s.g.visible = false; } } else s.waitT = rand(1.5, 4); } } else s.yaw += Math.atan2(Math.sin(s.yaw0 - s.yaw), Math.cos(s.yaw0 - s.yaw)) * Math.min(1, dt * 2);
+}
+function guAlarm(by) { // one of them is sure: everyone near him joins in
+  const near = quietOnes().filter(s => s === by || s.pos.distanceTo(by.pos) < GU.shoutReach); if (!near.length) return; for (const s of near) { Object.assign(s, { quiet: false, out: false, alerted: true, spot: 0, home: s.pos.clone(), homeYaw: s.yaw, fireT: rand(0.9, 2.2), target: 'P', seen: false, moving: 0 }); s.gbHome = null; }
+  gu.seen = true; foot.quietOver = true; msg('They have seen you!', 1.8); callout('Alarm! Amerikaner!', true, 'German soldier'); for (const s of soldiers) if (s.name) { s.found = true; if (foot.stage !== 'lane') s.role = 'follow'; }
+}
+const clubMan = () => { let best = null, bd = GU.clubReach; for (const s of soldiers) if (s.quiet && s.alive && !s.march) { const dx = s.pos.x - player.pos.x, dz = s.pos.z - player.pos.z, d = Math.hypot(dx, dz); if (d < bd && (-Math.sin(foot.yaw) * dx - Math.cos(foot.yaw) * dz) / (d || 1) > 0.5) { bd = d; best = s; } } return best; };
+function guClub(s) { foot.kick = 1; foot.throwT = 0.35; noise(0.09, 'lowpass', 300, 0.6); noise(0.05, 'bandpass', 1300, 0.25); killSoldier(s, true); foot.score += GU.scoring.quiet; msg('Knocked out, without a sound', 1.4); }
+
+/* ---------- The guns ---------- */
+const gunsLeft = () => gu.guns.filter(g => !g.done).length;
+const gunNear = () => { let best = null, bd = 2.9; for (const g of gu.guns) if (!g.done) { const d = Math.hypot(g.x - player.pos.x, g.z - player.pos.z); if (d < bd) { bd = d; best = g; } } return best; };
+function guWork(g, kind) { gu.work = g; gu.kind = kind; gu.workT = 0; foot.fixed = true; foot.trigger = false; noise(0.06, 'bandpass', 2300, 0.2); noise(0.12, 'bandpass', 900, 0.2, 0.35); }
+function guWorking(dt) {
+  const g = gu.work; if (!g) return; gu.workT += dt; const T = gu.kind === 'thermite' ? GU.thermiteTime : 0.7; setPrompt(gu.kind === 'thermite' ? 'THERMITE IN THE BREECH' : 'SMASHING THE SIGHT', '', true); $('cutFill').style.width = clamp(gu.workT / T, 0, 1) * 100 + '%'; $('cutFill').style.background = '#e8c05a'; if (gu.workT < T) return;
+  gu.work = null; foot.fixed = false; setPrompt(null); foot.useKind = null; if (gu.kind === 'sight') { g.sight = true; foot.score += GU.scoring.sight; foot.kick = 1; noise(0.08, 'bandpass', 2600, 0.35); noise(0.2, 'highpass', 4000, 0.12, 0.04); msg('Sight smashed', 1.2); return; }
+  g.done = true; g.t = 0.01; gu.therm--; foot.score += GU.scoring.gun; const n = gunsLeft(); msg(n ? `Gun destroyed: ${n} to go` : 'That was the last one!', 1.8); noise(1.4, 'highpass', 3200, 0.16); noise(2.4, 'bandpass', 1800, 0.1, 0.2);
+}
+function guBurn(dt) { // thermite: no bang, a white glare that eats through the steel, then red, then black
+  for (const g of gu.guns) { if (!g.t) continue; g.t += dt; const hot = clamp(1 - (g.t - 7) / 7, 0, 1), near = camera.position.distanceTo(T1.set(g.x, g.y, g.z)); g.glow.material.opacity = hot * (g.t < 7 ? rand(0.75, 1) : 0.7); g.glow.material.color.set(g.t < 7 ? '#fff0c4' : '#ff7a30'); g.glow.scale.setScalar(g.t < 7 ? rand(1.2, 1.7) : 0.9); if (g.t > 14) { g.glow.material.opacity = 0; g.t = 0; continue; } if (near > 70) continue;
+    if (g.t < 7) { lightFlash(T1, 2.2); for (let i = 0; i < 2; i++) if (Math.random() < dt * 34) puff(glowPool, T1, { life: rand(0.35, 0.9), s0: rand(0.05, 0.12), s1: 0.03, color: pick(['#fff6dd', '#ffd27a', '#ffb050']), vx: rand(-2, 2), vy: rand(0.6, 3.6), vz: rand(-2, 2), grav: 9 }); if (Math.random() < dt * 9) puff(glowPool, T1, { life: 0.9, s0: 0.16, s1: 0.1, color: '#ff9a40', vy: -0.2, grav: 3 }); if (Math.random() < dt * 3) noiseAt(0.5, 'highpass', 3000, 0.22, T1); }
+    if (Math.random() < dt * 6) puff(smokePool, T1, { life: rand(2, 4), s0: 0.3, s1: 1.9, color: '#e4e2dc', op: 0.55, vx: 0.4, vy: rand(0.7, 1.5) }); }
+}
+function guBlast() { // the powder store beyond the orchard goes up
+  gu.blown = 1; const P = [[152, -338], [160, -344], [145, -346]]; P.forEach(([x, z], i) => later(i * 0.45, () => { const p = V(x, PH_TOP + 2, z); explosion(p, 26 - i * 5); shake = Math.max(shake, 1.6); screenFlash = Math.max(screenFlash, 0.55 - i * 0.15); for (let k = 0; k < 12; k++) puff(smokePool, T1.copy(p).add(T2.set(rand(-9, 9), rand(0, 14), rand(-9, 9))), { life: rand(5, 9), s0: 9, s1: 34, color: k % 3 ? '#2c2722' : '#564c40', op: 0.85, vy: rand(4, 11), vx: 1.5 }); if (!i) { muffle(0.9); warBlast(1.3, 900, 0.7); } }));
+}
+
+/* ---------- Who is in the lane and the orchard ---------- */
+function guPatrol() { const n = guLevel().patrol, x0 = 44, y = x => phRoad(x); for (let i = 0; i < n; i++) { const x = x0 + 15 + Math.floor(i / 2) * 2.3, o = i % 2 ? 0.8 : -0.8, z = y(x) + o; addQuiet(x, z, { yaw: -Math.PI / 2, b: i % 3, gun: i % 5 === 1 ? 'mp40' : i % 5 === 3 ? 'mg42' : 'kar98k', march: true, speed: 1.9, walk: [[x, z], [44, y(44) + o], [x0 - 13, y(x0 - 13) + o]], wi: 1 }); } }
+function guSentries() { const W = [[[82, -214], [90.5, -230]], [[107, -246], [98, -238.5]]]; W.slice(0, guLevel().lane).forEach(w => addQuiet(...w[0], { walk: w, wi: 1, yaw: 2.6, speed: 0.95 })); }
+function guGuards() { // men walking round the guns, and a group listening to their officer in the far corner
+  const g = PH_SITE.gun, p = (i, a, b) => phLocal(g[i], a, b), W = [[p(0, 4.6, 4), p(2, -4.6, 3), p(2, 5, -5), p(0, 5, -4.4)], [p(3, 4.4, -5), p(4, -4.8, 2), p(3, -4.6, 4)], [p(1, 4.8, 4.5), p(1, -5, 4), p(3, -5, 4.6)], [p(4, 5, 4), p(4, 5, -6), p(3, 4.8, 5)]]; W.slice(0, guLevel().guards).forEach((w, i) => addQuiet(...w[1], { walk: w, wi: 2, b: i % 3, gun: i % 2 ? 'mp40' : 'kar98k' }));
+  const c = [115, -307], n = guLevel().group; addQuiet(c[0], c[1], { yaw: 0.35, b: 1, gun: 'mp40' }); for (let i = 0; i < n; i++) { const a = 0.35 + (i - (n - 1) / 2) * 0.42; addQuiet(c[0] + Math.sin(a) * (3.2 + (i % 2) * 1.1), c[1] + Math.cos(a) * (3.2 + (i % 2) * 1.1), { yaw: a + Math.PI, b: i % 3 }); }
+}
+function guOrchard(cp) { for (const s of soldiers) if (s.de && s.alive) { s.hid = true; s.alive = false; s.gone = true; s.g.visible = false; } guGuards(); foot.quietOver = false; const at = [[114.2, -251.6], [118.8, -252.4], [116.4, -247.6]]; for (const s of soldiers) if (s.name) { s.role = 'hold'; s.home.set(at[s.slot][0], 0, at[s.slot][1]); s.speed = 3; s.stay = true; s.found = false; if (cp) { s.pos.set(at[s.slot][0], 0, at[s.slot][1]); s.mm.x = s.pos.x; s.mm.z = s.pos.z; } } }
+
+function guEyes() { // over each man who may notice you: a bar that fills as he grows sure
+  for (const s of soldiers) { if (!s.quiet || !s.alive || (s.spot < 0.02 && s.pos.distanceTo(player.pos) > 45)) continue; T2.set(s.pos.x, baseY(s) + 2.15, s.pos.z).project(camera); if (T2.z > 1 || Math.abs(T2.x) > 1 || Math.abs(T2.y) > 1) continue; if (s.spot < 0.02 && !los(player.pos.x, player.pos.z, s.pos.x, s.pos.z)) continue; const x = (T2.x + 1) / 2 * W, y = (1 - T2.y) / 2 * H, w = 34; g2.fillStyle = 'rgba(10,10,8,.55)'; g2.fillRect(x - w / 2 - 1, y - 7, w + 2, 6); g2.fillStyle = s.spot > 0.7 ? '#e5482f' : s.spot > 0.35 ? '#f0a63a' : '#e9e4d2'; g2.fillRect(x - w / 2, y - 6, w * Math.max(0.03, s.spot), 4); }
+}
+
+PARTS[2] = {
+  key: 'ww2-pdh-p2', id: 'pointe-2', title: 'The Guns', first: 'craters', medals: GU.medals, next: 'Part 3: Hold On', build: guBuild, overlay: guEyes,
+  starts: { craters: [45, -8.5, 0.1, 38], field: [53.4, -61.5, 0.1, 50], lane: [46, -169.5, 0.35, 75], orchard: [116.2, -253.4, -0.9, 92], more: [117.4, -254.4, -1.1, 104] }, // across, toward the sea, which way you look, minutes on the clock
+  uses: { club: ['KNOCK HIM OUT', 'with the butt of your rifle'], thermite: ['DESTROY THE GUN', 'a thermite grenade in the breech'], sight: ['SMASH THE GUN SIGHT', 'no thermite left: get more from Nowak'], fetch: ['TAKE MORE THERMITE', 'three grenades from Nowak'] },
+  retry: { craters: 'Try again', field: 'Try again behind the bunker', lane: 'Try again at the lane', orchard: 'Try again at the orchard', more: 'Try again with the last three guns' },
+  dead: { craters: 'You were killed among the craters.', field: 'You were killed on the way to the road.', lane: 'You were killed in the sunken lane.', orchard: 'You were killed in the orchard.', more: 'You were killed in the orchard. Two guns are already dead.' },
+  won: 'Five guns, five ruined breeches, and not one shell on the beaches.',
+  history: 'The bunkers really were empty: the Germans had moved the big guns inland because of the bombing and left wooden poles in their place. Rangers pushed on across the coast road, and at about nine in the morning two sergeants, Leonard Lomell and Jack Kuhn, followed marks in a sunken lane and found five 155 mm guns under nets in an orchard, aimed toward Utah Beach with their shells beside them. A group of Germans stood talking about a hundred yards off. Lomell had only two thermite grenades, so he spoiled two guns, smashed a sight, and the pair ran back to collect more for the rest. No sentry stood at the guns, and a patrol of dozens had just gone by. A big powder store nearby blew up soon after. You, your squad, the guards and the fight here are made up, the machine guns stand where the game needed them, and the way to the guns was really about three times as long.',
+  keep: () => ({ done: gu.guns.map(g => g.done), sight: gu.guns.map(g => g.sight), therm: gu.therm, seen: gu.seen }),
+  idle(dt) { PARTS[1].idle(dt); },
+  start(cp, more) {
+    PARTS[1].scene(); CL.state = 'top'; Object.assign(GRID, guGrid); Object.assign(gu, { therm: more ? more.therm : cp === 'more' ? 3 : 2, seen: !!(more && more.seen), work: null, mortT: 5, patrol: false, blown: 0, idle: 0 }); gu.guns.forEach((g, i) => { g.done = more ? more.done[i] : cp === 'more' && i < 2; g.sight = !!(more && more.sight[i]); g.t = 0; g.glow.material.opacity = 0; }); foot.fixed = false; foot.quietOver = false;
+    const [x, z, yaw] = this.starts[cp], pos = cp === 'lane' ? 2.2 : 0; spawnSquad(x, z + pos, yaw + Math.PI); for (const s of soldiers) s.yaw = yaw + Math.PI; addGroundFire(74, iwH(74, -47) + 0.3, -47, 1.8); addGroundFire(31, iwH(31, -92) + 0.3, -92, 1.6);
+    if (cp === 'craters') { const [a, b] = phLocal(GU_BUNKER, -2.4, 4.4); guCrew(gu.mg, a, b, GU_BUNKER[2]); guRiflemen(GU_FOES); msg('Find the big guns', 3); setHint(isTouch() ? 'Run from crater to crater. CROUCH in one and the machine gun can hardly hit you' : 'Run from crater to crater. Crouch (C) in one and the machine gun can hardly hit you', 8); }
+    else if (cp === 'field') guFieldMen(); else if (cp === 'lane') guSentries(); else guOrchard(cp); if (cp !== 'craters') msg({ field: 'Behind the bunker', lane: 'The sunken lane', orchard: 'The orchard', more: 'The orchard' }[cp], 2.2);
+  },
+  use(kind) { if (kind === 'club') { const s = clubMan(); if (s) guClub(s); } else if (kind === 'thermite' || kind === 'sight') { const g = gunNear(); if (g) guWork(g, kind); } else if (kind === 'fetch') { gu.therm = 3; checkpoint('more', '', false); msg('Three thermite grenades', 1.6); callout('Got these off the others. That makes one for each. Go!', true, 'Cpl. Nowak'); calloutT = 3; noise(0.12, 'bandpass', 1500, 0.2); } },
+  before() {},
+  update(dt) { guAim(gu.mg, dt); guAim(gu.mg2, dt); guBurn(dt); if (foot.stage === 'field' && player.pos.z < -72 && player.pos.z > -158) guMortar(dt); },
+  stage(dt) {
+    const st = foot.stage, { x, z } = player.pos, point = (px, pz, up, label) => { mark.on = true; mark.p.set(px, iwH(px, pz) + up, pz); mark.label = label; }, man = clubMan(); guWorking(dt); if (gu.work) return;
+    if (st === 'craters') {
+      const g = gu.mg.crew, gun = g && g.alive, [bx, bz] = phLocal(GU_BUNKER, 0, 1), d = Math.hypot(x - bx, z - bz); point(bx, bz, 3.4, 'Gun bunker'); setObjective(gun ? 'Get to the gun bunker. There is a machine gun in its mouth: go from crater to crater' : 'Go into the bunker and destroy the big gun');
+      say('a', 1.5, "Orders are simple. Find the big guns and wreck them. First bunker's straight inland!"); say('b', 7, 'Machine gun, in the mouth of the bunker! Use the holes!', 'Cpl. Nowak'); say('c', 20, 'Get a grenade in there, or go round and shoot him from the side!', 'Sgt. Harlan'); if (!gun && !foot.said.gun) { foot.said.gun = 1; foot.score += GU.scoring.nest; msg('Machine gun silenced', 1.8); }
+      if (!gun && d < 6.2) { nextStage('bunker'); setHint('', 0); msg("That's no gun...", 2.6); }
+    } else if (st === 'bunker') { mark.on = false; setObjective('Look at the big gun'); say('a', 0.6, "Wait. That's a pole. It's a telephone pole, propped up on sticks!", 'Pvt. Tully'); say('b', 4.2, "All this way for a stick of wood? Then where are the real ones?", 'Cpl. Nowak'); say('c', 7.4, 'Look here, out the back. Wheel tracks. Something heavy went inland. Follow them!'); if (foot.stageT > 10.4 || (foot.stageT > 3 && z < -61)) { checkpoint('field', 'Follow the wheel tracks'); guFieldMen(); } }
+    else if (st === 'field') {
+      point(45, -167, 1.6, 'Coast road'); setObjective('Follow the wheel tracks inland to the coast road'); say('a', 1, 'Follow the ruts. Stay out of the open!'); say('b', 7, 'Mortars! When it whistles, get in a hole!', 'Pvt. Tully'); say('c', 24, 'Machine gun by the road, behind that bank! Come at it from the side!', 'Cpl. Nowak'); if (gu.mg2.crew && !gu.mg2.crew.alive && !foot.said.gun) { foot.said.gun = 1; foot.score += GU.scoring.nest; msg('Machine gun silenced', 1.8); }
+      if (z < -168 && Math.abs(x - 45) < 9) { for (const s of soldiers) if (s.de && s.alive) { s.hid = true; s.alive = false; s.gone = true; s.g.visible = false; } checkpoint('lane', 'The coast road'); guSentries(); }
+    } else if (st === 'lane') {
+      setObjective(foot.quietOver ? 'Fight your way down the lane' : 'Follow the tracks down the sunken lane. Quietly: no shooting'); point(...GU_GATE, 1.6, 'End of the tracks'); say('a', 0.8, 'The tracks go down there, between the hedges. Easy now. No shooting unless we have to.');
+      if (!gu.patrol && z < -178.5) { gu.patrol = true; guPatrol(); [[52.4, -185.4], [54.6, -187.6], [56.6, -190.6]].forEach(([a, b], i) => { const s = soldiers.find(q => q.name && q.slot === i); if (s) { s.role = 'hold'; s.home.set(a, 0, b); s.speed = 5; s.stay = true; } }); callout('Down! Patrol behind us, on the road! Get low and stay low!', true, 'Sgt. Harlan'); calloutT = 3.4; setHint(isTouch() ? 'CROUCH now and keep still. The bar over a man fills as he notices you' : 'Crouch (C) now and keep still. The bar over a man fills as he notices you', 7); foot.said.p = foot.stageT; } if (gu.patrol && !foot.quietOver) { if (foot.stageT - foot.said.p > 17) { for (const s of soldiers) if (s.name) s.role = 'follow'; say('p2', 0, "They're gone. There must have been a whole platoon behind them. Keep moving.", 'Cpl. Nowak'); } if (foot.stageT - foot.said.p > 23) say('p3', 0, 'One man ahead in the lane. Get up behind him and use your rifle butt.'); }
+      setUse(man ? 'club' : null); if (Math.hypot(x - 113, z + 251) < 4 && z < -248.5) { checkpoint('orchard', 'The orchard'); guOrchard(); setUse(null); }
+    } else if (st === 'orchard' || st === 'more') {
+      const g = gunNear(), left = gunsLeft(), empty = gu.therm < 1, N = soldiers.find(s => s.name && s.slot === 1), nd = N ? Math.hypot(N.pos.x - x, N.pos.z - z) : 99; setObjective(empty ? 'No thermite left. Get more from Nowak at the lane (smash gun sights on the way if you like)' : `Destroy the guns: ${left} left · thermite ${gu.therm}`);
+      if (empty) { if (N) point(N.pos.x, N.pos.z, 2.3, 'Nowak: thermite'); } else { let b = null, bd = 1e9; for (const q of gu.guns) if (!q.done) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } if (b) point(b.x, b.z, 2.6, 'Gun'); }
+      if (st === 'orchard') { say('a', 0.8, "Would you look at that. There they are. Five of them, aimed at Utah Beach, and hardly anyone home."); say('b', 5, "They're all over in that corner, listening to an officer. We'll cover you from here. Thermite makes no bang: one in each breech."); say('c', 9.5, "You've got two. I'll go round the others and find more!", 'Cpl. Nowak'); if (!foot.said.h) { foot.said.h = 1; setHint(isTouch() ? 'CROUCH to stay hidden. When a bar fills, stop dead till he looks away' : 'Crouch (C) to stay hidden. When a bar fills, stop dead till he looks away', 9); } if (empty) say('d', 0, 'Out of thermite! Come back, I have more here!', 'Cpl. Nowak'); }
+      if (!left) { nextStage('away'); setUse(null); foot.runEnd = foot.runT; callout("That's all five! Get out of there!", true, 'Sgt. Harlan'); calloutT = 3; later(2.5, () => { const s = quietOnes()[0]; if (s && foot.stage === 'away') { gu.wasQuiet = !gu.seen; const q = gu.seen; guAlarm(s); gu.seen = q; } }); return; }
+      setUse(man ? 'club' : g ? (empty ? (g.sight ? null : 'sight') : 'thermite') : empty && nd < 3 ? 'fetch' : null);
+    } else if (st === 'away') { point(...GU_GATE, 1.6, 'Back to the lane'); setObjective('Run back to the lane!'); say('a', 3, 'They found the glow! Run!', 'Pvt. Tully'); if (Math.hypot(x - GU_GATE[0], z - GU_GATE[1]) < 7) { if (!gu.seen) { foot.score += GU.scoring.unseen; } nextStage('won'); mark.on = false; guBlast(); for (const s of soldiers) if (s.de && s.alive) { s.role = 'gone'; s.target = null; s.seen = false; s.crouch = true; s.out = false; s.quiet = false; } } }
+    else if (st === 'won') { setObjective('The guns of Pointe du Hoc are dead'); say('a', 1.8, 'What in the world was that?', 'Pvt. Tully'); say('b', 4.2, gu.seen ? 'Their powder store. Never mind it. The guns are dead. Send it: mission accomplished.' : 'Their powder store. Never mind it. The guns are dead, and they never even saw us.'); if (foot.stageT > 8.5) endPart(true); }
+  },
+};
+function guFieldMen() { guCrew(gu.mg2, ...GU_FENCE, 0.05); gu.mg2.crew.pos.z -= 1.7; guRiflemen(GU_FIELD); }
 setTimeout(() => iwLoadShapes(['pointe.glb', 'ww2weapons.glb']).then(() => {
   iwBuild(world); phSiteBuild(world); clBuild(world); phGuns(world); hands = { L: IG.hand_l, R: IG.hand_r }; inHands(rifleView, rifleFlash, IG.garand, [0, -0.1, -0.3], [0, -0.125, 0.1]); inHands(tommyView, tommyFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]);
-  for (const n in PARTS) PARTS[n].build(world); ready = true; last = performance.now(); toMenu(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: The Cliff';
+  for (const n in PARTS) PARTS[n].build(world); ready = true; last = performance.now(); toMenu(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: The Cliff'; $('part2Btn').disabled = false;
 }).catch(e => { $('startBtn').textContent = 'Could not load'; $('modelLine').textContent = 'The cliff could not be loaded: ' + e.message + '. Check your connection and reload the page.'; $('modelLine').classList.remove('hide'); console.error(e); }), 60);
 requestAnimationFrame(loop);
 let hands = null; const handGuns = []; // your own gun and hands
