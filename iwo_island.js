@@ -63,6 +63,7 @@ function iwBase(x, z) { // the land before the shells hit it
 const iwCraters = new Map(), iwCraterList = [];
 {
   let n = 0; const add = (x, z, r) => { iwCraterList.push([x, z, r]); const R = r * 1.7; for (let i = Math.floor((x - R) / 16); i <= Math.floor((x + R) / 16); i++) for (let j = Math.floor((z - R) / 16); j <= Math.floor((z + R) / 16); j++) { const k = i * 1000 + j; if (!iwCraters.has(k)) iwCraters.set(k, []); iwCraters.get(k).push([x, z, r]); } };
+  for (const [x, z, r] of IW.moreCraters || []) add(x, z, r); // (the ones a level puts there on purpose)
   for (let k = 0; n < IW.craters && k < 6000; k++) {
     const x = -260 + iwHash(k, 1) * 700, z = -300 + iwHash(k, 2) * 292, r = 1.5 + Math.pow(iwHash(k, 3), 2.4) * 5.6, d = iwInland(x, z);
     if (d < 25 || Math.hypot(x - VOLC.x, z - VOLC.z) < VOLC.r - 30 || iwOnPath(x, z)[0] < r + 6 || (Math.abs(x - IW_FIELD.x) < IW_FIELD.w && Math.abs(z - IW_FIELD.z) < 14 && k % 5)) continue;
@@ -221,14 +222,14 @@ const iwLitMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors:
 const iwMats = {};
 function iwScatter(G, geo, n, place, far = 1) { // many copies of one shape, in groups by area so the ones behind you aren't drawn
   const cell = new Map(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
-  for (let k = 0, made = 0; made < n && k < n * 12; k++) { const p = place(k); if (!p) continue; made++; const key = Math.floor(p.x / 170) + ',' + Math.floor(p.z / 170); if (!cell.has(key)) cell.set(key, []); cell.get(key).push(p); }
+  for (let k = 0, made = 0; made < n && k < n * 12; k++) { const p = place(k); if (!p) continue; made++; if (p.solid) iwSolids.push([p.x, p.z, p.solid, p.stump]); const key = Math.floor(p.x / 170) + ',' + Math.floor(p.z / 170); if (!cell.has(key)) cell.set(key, []); cell.get(key).push(p); }
   for (const list of cell.values()) {
     const c = V(); list.forEach(p => c.add(V(p.x, p.y, p.z))); c.divideScalar(list.length); const g = geo.clone(), I = new THREE.InstancedMesh(g, iwMats.lit, list.length); I.position.copy(c); let r = 0;
     list.forEach((p, i) => { I.setMatrixAt(i, M.compose(V(p.x - c.x, p.y - c.y, p.z - c.z), Q.setFromEuler(E.set(p.rx || 0, p.ry || 0, p.rz || 0)), V(p.s * (p.sx || 1), p.s * (p.sy || 1), p.s * (p.sz || 1)))); r = Math.max(r, Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) + p.s * 6); });
     g.boundingSphere = new THREE.Sphere(V(), r); I.updateMatrix(); I.matrixAutoUpdate = false; I.userData.painted = true; I.userData.scatter = true; I.userData.at = c; I.userData.r = r; I.userData.far = far; G.add(I); iwThings.push(I);
   }
 }
-const iwThings = [];
+const iwThings = [], iwSolids = []; // (iwSolids: rocks and stumps you bump into: across, toward the sea, size, true = a stump)
 function iwRock(seed, flat = 0.7) { const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.72 + 0.5 * iwHash(Math.round(x * 9) + seed, Math.round(y * 9) * 3 + Math.round(z * 9)); p.setXYZ(i, x * k, y * k * flat, z * k); } g.computeVertexNormals(); return g; }
 function iwStump(seed) { // a tree the shells left: a split trunk and a couple of broken arms
   const L = [], q = k => iwHash(seed, k), h = 1.6 + q(1) * 1.6, c = ['#2f2820', '#3b3127', '#241f1a'];
@@ -289,10 +290,10 @@ function iwBuild(G) {
   for (let x = -1024; x < 1792; x += 512) for (let z = -1024; z < 256; z += 512) iwLand.roots.push(iwNode(x, z, 512));
   G.add(iwSeaMesh = iwSea()); G.add(iwSkyMesh = iwSky());
   const paint = (g, hex) => mergeColored([[g, hex]]), land = (x, z) => iwInland(x, z), foot = (x, z) => iwOnPath(x, z)[0], nearBunker = (x, z, r) => IW_BUNKERS.some(b => Math.hypot(b[0] - x, b[1] - z) < r), spot = k => [iwHash(k, 11), iwHash(k, 12), iwHash(k, 13), iwHash(k, 14)];
-  const rocks = (seed, n, hex, area, size) => iwScatter(G, paint(iwRock(seed), hex), Math.round(n * DETAIL), k => { const [a, b, c, e] = spot(k + seed * 5000), [x, z] = area(a, b), y = iwH0(x, z), s = size(c); if (y < 0.4 || foot(x, z) < 3 + s || nearBunker(x, z, 8) || (Math.abs(x - IW_FIELD.x) < IW_FIELD.w && Math.abs(z - IW_FIELD.z) < IW_FIELD.d)) return null; return { x, y: y - s * 0.3, z, s, ry: e * 6.3, rx: (c - 0.5) * 0.7, sx: 0.85 + e * 0.35 }; });
+  const rocks = (seed, n, hex, area, size) => iwScatter(G, paint(iwRock(seed), hex), Math.round(n * DETAIL), k => { const [a, b, c, e] = spot(k + seed * 5000), [x, z] = area(a, b), y = iwH0(x, z), s = size(c); if (y < 0.4 || foot(x, z) < 3 + s || nearBunker(x, z, 8) || (Math.abs(x - IW_FIELD.x) < IW_FIELD.w && Math.abs(z - IW_FIELD.z) < IW_FIELD.d)) return null; return { x, y: y - s * 0.3, z, s, solid: s > 0.6 ? s : 0, ry: e * 6.3, rx: (c - 0.5) * 0.7, sx: 0.85 + e * 0.35 }; });
   const cone = (a, b) => { const r = 48 + Math.sqrt(a) * 200, t = b * 6.283; return [VOLC.x + Math.cos(t) * r, VOLC.z + Math.sin(t) * r]; }, neck = (a, b) => [-250 + a * 700, -290 + b * 225];
   rocks(1, 420, '#5d5349', cone, c => 0.4 + Math.pow(c, 4) * 2.4); rocks(2, 300, '#4a433b', cone, c => 0.4 + Math.pow(c, 3) * 1.8); rocks(3, 300, '#4d463e', neck, c => 0.25 + Math.pow(c, 4) * 1.5); rocks(4, 200, '#6a6054', (a, b) => [560 + a * 760, -650 + b * 640], c => 1 + Math.pow(c, 3) * 5);
-  for (let s = 0; s < 3; s++) iwScatter(G, iwStump(s + 1), Math.round(IW.stumps / 3 * DETAIL), k => { const [a, b, c, e] = spot(k + 40000 + s * 4000), x = -240 + a * 760, z = -285 + b * 195, d = land(x, z); if (d < 72 || foot(x, z) < 4 || nearBunker(x, z, 7) || iwNoise(x / 40, z / 40) < 0.45 || Math.hypot(x - VOLC.x, z - VOLC.z) < 190 || (Math.abs(x - IW_FIELD.x) < IW_FIELD.w && Math.abs(z - IW_FIELD.z) < IW_FIELD.d)) return null; return { x, y: iwH0(x, z) - 0.1, z, s: 0.75 + c * 0.7, ry: e * 6.3, rz: (c - 0.5) * 0.35 }; });
+  for (let s = 0; s < 3; s++) iwScatter(G, iwStump(s + 1), Math.round(IW.stumps / 3 * DETAIL), k => { const [a, b, c, e] = spot(k + 40000 + s * 4000), x = -240 + a * 760, z = -285 + b * 195, d = land(x, z); if (d < 72 || foot(x, z) < 4 || nearBunker(x, z, 7) || iwNoise(x / 40, z / 40) < 0.45 || Math.hypot(x - VOLC.x, z - VOLC.z) < 190 || (Math.abs(x - IW_FIELD.x) < IW_FIELD.w && Math.abs(z - IW_FIELD.z) < IW_FIELD.d)) return null; return { x, y: iwH0(x, z) - 0.1, z, s: 0.75 + c * 0.7, solid: 0.3, stump: true, ry: e * 6.3, rz: (c - 0.5) * 0.35 }; });
   for (let s = 0; s < 2; s++) iwScatter(G, iwScrub(s + 1), Math.round(IW.scrub / 2 * DETAIL), k => { const [a, b, c, e] = spot(k + 70000 + s * 9000), [x, z] = b > 0.72 ? cone(a, (b - 0.72) / 0.28) : neck(a, b / 0.72), d = land(x, z); if (d < 66 || foot(x, z) < 2.5 || nearBunker(x, z, 6) || iwNoise(x / 26, z / 26) < 0.42) return null; const y = iwH0(x, z); if (Math.abs(iwH0(x + 1, z) - y) + Math.abs(iwH0(x, z + 1) - y) > 1.5) return null; return { x, y: y - 0.05, z, s: 0.7 + c * 0.9, ry: e * 6.3 }; }, 0.32);
   const posts = []; for (const [x, z, a] of IW_BUNKERS) { const y = Math.min(iwH0(x, z), iwH0(x + 2, z + 2), iwH0(x - 2, z + 2)) - 0.1; for (const [g, c] of iwBunker()) posts.push([tf(g, x, y, z, 0, a), c]); }
   // the airfield: a strip of rolled ash with wrecked planes pushed off it

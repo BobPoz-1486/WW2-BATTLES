@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: Iwo Jima</title>
+<meta name="description" content="A first-person World War II game about the landing on Iwo Jima, February 1945. Part 1, Black Sand.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--olive:#2b2f33;--olive2:#3b4046;--line:#5d656d;--paper:#eee8d5;--red:#c8102e;--ink:#f3efe3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:16px/1.5 "Special Elite",ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#overlay{pointer-events:none} /* the 2D layer on top must let clicks and touches through to the game */
+#hud{position:fixed;inset:0;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.tag{font-family:Oswald,sans-serif;font-weight:500;font-size:17px;background:rgba(18,22,14,.66);padding:6px 12px;border-radius:6px;text-shadow:0 1px 2px #000;line-height:1.25}
+.tag b{font-weight:700;font-size:22px}
+.right{display:flex;gap:8px;align-items:flex-start}
+#pauseBtn,#skipBtn{pointer-events:auto;font:700 16px Oswald,sans-serif;color:var(--ink);background:rgba(18,22,14,.66);border:1px solid var(--line);border-radius:6px;min-width:44px;min-height:44px;cursor:pointer;padding:0 12px}
+#msg{position:absolute;left:0;right:0;top:18%;text-align:center;font:700 clamp(20px,3.4vw,30px) Oswald,sans-serif;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .4s;padding:0 16px}
+#callout{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));width:max-content;max-width:min(560px,82vw);text-align:center;font:500 18px Oswald,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 8px #000;opacity:0;transition:opacity .3s}
+#callout b{color:#9fd3ff;font-weight:500}
+#prompt{position:absolute;left:0;right:0;top:58%;text-align:center;font:700 clamp(26px,5vw,44px) Oswald,sans-serif;color:#ffe27a;text-shadow:0 2px 8px #000;display:none}
+#prompt small{display:block;font:500 16px Oswald,sans-serif;color:#f3efe3}
+#cutBar{width:min(260px,60vw);height:12px;margin:8px auto 0;border-radius:6px;background:rgba(18,22,14,.8);border:1px solid #0008;overflow:hidden;display:none}
+#cutBar i{display:block;height:100%;width:0;background:#e8b04a}
+#status{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(18,22,14,.66);border-radius:6px;padding:8px 12px;font:500 14px Oswald,sans-serif;display:none;min-width:150px}
+#status b{font:700 20px Oswald,sans-serif}
+#status .bar{height:8px;background:#20261a;border-radius:4px;overflow:hidden;margin-top:4px}
+#status .bar i{display:block;height:100%;width:100%;background:#9fc46a;transition:width .3s}
+#hint{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;font:500 14px Oswald,sans-serif;color:#d9d3bd;text-shadow:0 1px 3px #000;opacity:.9}
+body.sunlit #vignette{opacity:.22}body.sunlit #game+div{opacity:.5}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(4,4,8,.7))}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(200,16,46,.7));opacity:0}
+#blast{position:fixed;inset:0;pointer-events:none;background:#ffe2b0;opacity:0;mix-blend-mode:screen}
+#water{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(30,60,70,.12),rgba(8,24,30,.7));opacity:0;transition:opacity .4s}
+#fade{position:fixed;inset:0;pointer-events:none;background:#000;opacity:0;transition:opacity 1.2s}
+#actBtn{position:fixed;right:calc(18px + env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom));width:100px;height:100px;border-radius:50%;background:rgba(200,16,46,.85);border:3px solid #f3efe3aa;color:#fff;font:700 19px Oswald,sans-serif;display:none;touch-action:none}
+body.touch #actBtn.show{display:block}
+#obj{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(76px + env(safe-area-inset-top));max-width:min(380px,70vw);background:rgba(18,22,14,.66);border-left:3px solid #ffe27a;border-radius:4px;padding:6px 10px;font:500 15px/1.3 Oswald,sans-serif;display:none}
+#ammo{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(18,22,14,.66);border-radius:6px;padding:8px 12px;font:500 14px Oswald,sans-serif;display:none;min-width:150px;text-align:right}
+#ammo b{font:700 28px Oswald,sans-serif}
+#ammo .bar{height:8px;background:#20261a;border-radius:4px;overflow:hidden;margin-top:6px}
+#ammo .bar i{display:block;height:100%;width:100%;background:#9fc46a;transition:width .3s}
+#footBtns{display:none}
+body.touch.foot #footBtns{display:block}
+body.touch.foot #ammo{bottom:auto;top:calc(10px + env(safe-area-inset-top));right:calc(66px + env(safe-area-inset-right));padding:4px 10px;min-width:110px;line-height:1.2}
+body.touch.foot #ammo b{font-size:22px}
+.fb{position:fixed;border-radius:50%;background:rgba(18,22,14,.6);border:2px solid #f3efe388;color:#fff;font:700 14px Oswald,sans-serif;width:62px;height:62px;padding:0;touch-action:none;z-index:2}
+.fb.on{background:rgba(232,176,74,.55)}
+#fbFire{right:calc(20px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:96px;height:96px;background:rgba(200,16,46,.8);font-size:18px}
+#fbAim{right:calc(128px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
+#fbReload{right:calc(126px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom))}
+#fbNade{right:calc(62px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom))}
+#fbCricket{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom))}
+#fbCrouch{right:calc(196px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
+#fbJump{right:calc(132px + env(safe-area-inset-right));bottom:calc(182px + env(safe-area-inset-bottom));display:none}
+#fbJump.show{display:block}
+#fbUse{right:calc(20px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom));display:none;background:rgba(232,176,74,.75)}
+#fbUse.show{display:block}
+body.foot #hint{bottom:auto;top:calc(130px + env(safe-area-inset-top))}
+body.foot #msg{top:30%}
+#flagbar{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(230px,34vw);text-align:center;font:500 13px Oswald,sans-serif;color:#efe9d4;text-shadow:0 1px 3px #000;pointer-events:none}
+#flagbar b{font-weight:500;white-space:nowrap}#flagbar div{height:9px;margin-top:4px;background:#8f2a24;border:1px solid rgba(0,0,0,.6);border-radius:4px;overflow:hidden}#flagbar i{display:block;height:100%;width:0;background:#6f9fd8}#flagbar.bad b{color:#ffb14a}@media(max-width:600px){#flagbar{top:calc(136px + env(safe-area-inset-top));width:200px}}
+@media(max-width:600px){#hint{bottom:auto;top:calc(86px + env(safe-area-inset-top));font-size:13px;padding:0 12px}}
+.screen{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,8,12,.55);padding:16px;z-index:5}
+.card{background:var(--olive);border:2px solid var(--line);border-radius:10px;max-width:660px;width:100%;max-height:92vh;overflow:auto;padding:clamp(18px,4vw,32px);box-shadow:0 20px 60px #000a;touch-action:pan-y}
+.card h1{font:700 clamp(32px,6vw,50px)/1.05 Oswald,sans-serif;margin:0 0 6px}
+.card h2{font:700 clamp(24px,4vw,34px)/1.1 Oswald,sans-serif;margin:0 0 8px}
+.date{font:500 16px Oswald,sans-serif;color:#d9cf9f;margin:0 0 14px}
+.card p{margin:0 0 12px;max-width:66ch}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px;background:#202428;border-radius:8px;padding:12px 14px;margin:6px 0 16px}
+.keys b{font:500 15px Oswald,sans-serif;color:#ffe27a}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.btn{font:700 18px Oswald,sans-serif;background:var(--red);color:#fff;border:0;border-radius:6px;padding:10px 22px;min-height:48px;cursor:pointer}
+.btn.alt{background:transparent;border:2px solid var(--paper);color:var(--paper)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,#pauseBtn:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:6px 0 14px}
+.stats div{background:#202428;border-radius:8px;padding:8px 12px}
+.stats b{display:block;font:700 26px/1.1 Oswald,sans-serif;color:#ffe27a}
+.stats span{font-size:13px}
+.history{border-left:3px solid var(--red);padding-left:12px;font-size:15px}
+.small{font-size:13px;color:#cfc8ae}
+.hide{display:none!important}
+.diff{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 14px}
+.diff button{font:500 16px Oswald,sans-serif;min-height:44px;padding:6px 18px;border-radius:6px;border:2px solid var(--paper);background:transparent;color:var(--paper);cursor:pointer}
+.diff button[aria-pressed=true]{background:var(--paper);color:#1d2215}
+.diff button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.diff span{font:500 15px Oswald,sans-serif}
+#campLine{font-weight:700}
+/* ---------- Phone text layout: keep messages clear of the buttons and of each other ---------- */
+/* Landscape phones: the buttons fill the bottom right, so talk and tips go in the bottom left, the big prompt just under the crosshair */
+@media (orientation: landscape) {
+  body.touch.foot #callout{left:calc(14px + env(safe-area-inset-left));right:calc(272px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;bottom:calc(10px + env(safe-area-inset-bottom));text-align:left;font-size:15px;line-height:1.25;background:rgba(0,0,0,.35);border-radius:6px;padding:3px 8px;pointer-events:none}
+  body.touch.foot #hint{top:auto;bottom:calc(62px + env(safe-area-inset-bottom));left:calc(14px + env(safe-area-inset-left));right:calc(272px + env(safe-area-inset-right));text-align:left;font-size:13px;line-height:1.25;padding:0;pointer-events:none}
+  body.touch.foot #prompt{top:calc(50% + 16px);left:0;right:calc(272px + env(safe-area-inset-right));padding-left:calc(14px + env(safe-area-inset-left));font-size:clamp(20px,3.6vw,28px);pointer-events:none}
+  body.touch.foot #prompt small{font-size:14px}
+  body.touch.foot #msg{top:calc(138px + env(safe-area-inset-top));font-size:clamp(18px,3vw,24px)}
+  body.touch.foot #fbUse{right:calc(196px + env(safe-area-inset-right));bottom:calc(180px + env(safe-area-inset-bottom))}
+}
+/* Upright phones: the buttons fill the bottom, so talk sits above them */
+@media (orientation: portrait) {
+  body.touch.foot #callout{bottom:calc(300px + env(safe-area-inset-bottom));max-width:92vw;font-size:16px;pointer-events:none}
+  body.touch.foot #prompt{top:33%;font-size:clamp(22px,6vw,30px);pointer-events:none}
+}
+
+#fbSwap{right:calc(196px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom));display:none}
+#fbSwap.show{display:block}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="overlay"></canvas>
+<div id="vignette"></div>
+<div id="hurt"></div>
+<div id="blast"></div>
+
+<div id="hud" class="hide">
+  <div class="top">
+    <div class="tag"><span id="phaseName">Iwo Jima</span><br><b id="clock">8:55 AM</b></div>
+    <div class="right">
+      <button id="pauseBtn" aria-label="Pause">II</button>
+    </div>
+  </div>
+  <div id="msg"></div>
+  <div id="callout"></div>
+  <div id="prompt"><span id="promptText"></span><small id="promptSmall"></small><div id="cutBar"><i id="cutFill"></i></div></div>
+  <div id="hint"></div>
+  <div id="obj"></div>
+  <div id="ammo"><b id="ammoNum">8</b> / <span id="ammoSpare">48</span><br><span id="nades">Grenades 3</span><div class="bar"><i id="hpBar2"></i></div></div>
+</div>
+<div id="footBtns">
+  <button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button>
+  <button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbUse">USE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbJump">JUMP</button><button class="fb" id="fbSwap">SWAP</button>
+</div>
+<div id="fade"></div>
+
+<!-- Main menu / briefing -->
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>Iwo Jima</h1>
+    <p class="date">February 1945 · Volcano Islands, Pacific Ocean</p>
+    <p>A small island of rock and black volcanic sand, with a volcano at one end and airfields the Americans need. About 21,000 Japanese soldiers are dug in under it, in miles of tunnels. You are a US Marine, landing at the foot of the volcano with your squad: Sgt. Dolan, Cpl. Reyes and Pvt. Whitlock.</p>
+    <p><b>Part 1: Black Sand.</b> 19 February. Ride in past the battleships and climb the steep, loose <b>banks of sand</b>: they slide away under your boots, so <b>JUMP</b> your way up. It is quiet at first. When the beach opens up, go from <b>crater to crater</b>: when you hear shells whistling in, get down in one and crouch. Get beside the concrete <b>gun post</b> (its gun can't turn that far), push a grenade through the slit, and lead the way off the beach.</p>
+    <p><b>Medals:</b> the clock starts on the beach. Finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
+    <div class="keys">
+      <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
+      <b>Move</b><span>WASD · Shift run · C crouch. Touch: drag on the left side</span>
+      <b>Jump</b><span>Space (or JUMP) hops up loose sand, and climbs over logs and rocks</span>
+      <b>Fight</b><span>Click to fire; hold it with the Thompson · right-click aim · R reload · G grenade · E use</span>
+      <b>Weapons</b><span>Q switches between the M1 Garand rifle (accurate, 8 shots) and the Thompson submachine gun (fast, best up close). Touch: SWAP</span>
+      <b>Other</b><span>P or Esc = pause</span>
+    </div>
+    <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
+    <div class="btns">
+      <button class="btn" id="startBtn" disabled>Loading...</button>
+      <a class="btn alt" href="iwo_look.html" style="text-decoration:none">Look round the island</a>
+    <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <p class="small hide" id="modelLine"></p>
+    
+    <p class="small" id="bestLine" style="margin-top:12px"></p>
+  </div>
+</div>
+<div id="pause" class="screen hide">
+  <div class="card">
+    <h2>Paused</h2>
+    <div class="btns">
+      <button class="btn" id="resumeBtn">Resume</button>
+      <button class="btn alt" id="restartBtn">Restart</button>
+      <button class="btn alt" id="menuBtn">Mission menu</button>
+      <button class="btn alt" id="qualityBtn2">Picture: Auto</button>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="screen hide">
+  <div class="card">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="stats" id="endStats"></div>
+    <p class="small" id="campLine"></p>
+    <p class="history" id="endHistory"></p>
+    <p class="small" id="endNext"></p>
+    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+//KIT
+</script>
+<script>
+{
+//SETTINGS
+//ENGINE
+//ISLAND
+//PEOPLE
+//PLAY
+}
+</script>
+</body>
+</html>
