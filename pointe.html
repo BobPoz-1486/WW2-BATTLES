@@ -190,7 +190,7 @@ body.rope #ammo{display:none!important}body.rope #status{display:block}
       <button class="btn" id="part3Btn" disabled>Part 3: Hold On</button>
       <a class="btn alt" href="pdh_look.html" style="text-decoration:none">Just the climb, or look round</a>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small hide" id="modelLine"></p>
     
     <p class="small" id="bestLine" style="margin-top:12px"></p>
@@ -1107,6 +1107,7 @@ Object.assign(CONFIG, {
     scoring: { wave: 1500, lamp: 1500, shelled: 50, flag: 500, relief: 1000 },
     medals: { gold: 5 * 60, silver: 7 * 60, deathPenalty: 20 },
   },
+  sounds: { sea: 0.3, wind: 0.05, motor: 0.1 }, // how loud the waves, the wind on the cliff and the landing craft's motor are (0 = off)
   brains: {                  // smarter enemies on the clifftop
     on: true, runs: 14, leash: 18, keen: 8, // false = they hold one spot; metres they run and stray; seconds a man shoots quicker from new cover
     easy:   { movers: 1, nerve: 2,   flank: 0,    rest: 14, blind: 1 }, // movers: how many run at once · nerve: near misses before he moves · flank: chance he tries your side · rest: seconds between moves · blind: shots at where he last saw you
@@ -3026,13 +3027,173 @@ function phMenUpdate(dt) {
   }
   for (const s of soldiers) if (!s.on && s.rope === undefined && s.g.visible) iwShadeAdd(s.pos.x, s.pos.z, s.crouch ? 0.9 : 0.75, s.crouch ? 1.5 : 2.3); iwShadeDone();
 }
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, lastSlow: -1e9, fov: 70, end: null, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+/* ---------- Film moments at Pointe du Hoc: the opening shots of each part, and the view when you win. The film itself is film_core.js, shared with the other battles ---------- */
+const glideIn = { pending: false }, handsOff = on => { if (on) { rifleView.visible = tommyView.visible = false; $('water').style.opacity = 0; } };
+const shotAt = (x, z, h) => V(x, Math.max(0, groundY(x, z)) + h, z); // a camera place: h metres above the ground or the sea
+const overGround = move => k => { move(k); const p = camera.position, y = Math.max(0, iwH(p.x, p.z)) + 0.8; if (p.y < y) p.y = y; }; // (never under the ground)
+const cut = (move, start) => ({ move: overGround(move), start: () => { jumped = true; if (start) start(); } });
+const nearMan = (s, a, b, look = [14, 0, 1.2]) => { const { x, z } = s.pos, w = s.yaw, at = ([f, r, h]) => shotAt(x + Math.sin(w) * f + Math.cos(w) * r, z + Math.cos(w) * f - Math.sin(w) * r, h); return moveShot(at(a), at(b), at(look)); }; // places counted from a man: ahead of him, to his left, up
+const filmGame = {
+  hold() { film.mt = mt; player.invuln = 99; }, touch: () => setTouchMode(),
+  release() { startPart(PARTS[part].first, true); }, // the part begins afresh, exactly as it would without the film
+  me() { const s = addSoldier(false, 'hold', player.pos.x, player.pos.z, { yaw: foot.yaw + Math.PI, gun: 'garand' }); s.stay = true; }, // you, standing where you stood
+  live(dt) { // the battle goes on behind the film
+    mt = film.mt + film.clock; for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); }
+    const P = PARTS[part]; P.before(dt); updateSoldiers(dt); updateMGs(dt); updateImpacts(dt); P.update(dt); updateBullets(dt); updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); shake = 0; screenFlash = Math.max(0, screenFlash - dt * 2);
+  } };
+const FILM_PARTS = {
+  1: { title: 'The Rangers are up', shots: () => { const L = pc.craft[0], from = (f, r, h) => V(L.x + Math.sin(L.yaw) * f + Math.cos(L.yaw) * r, h, L.z + Math.cos(L.yaw) * f - Math.sin(L.yaw) * r); return [
+      cut(moveShot(V(-26, 4, 126), V(-34, 3.4, 122), V(-86, 9, 92))),
+      cut(k => filmLook(from(8.5 - k * 1.5, -5, 2.5), from(-3, 0.5, 1.5))),
+      cut(moveShot(shotAt(-52, -7, 3.4), shotAt(-54, -3.5, 2.8), V(-84, 0, 100)), () => { pc.shipT = 0; })]; },
+    orders: ['6 JUNE 1944, 7:00 AM', 'POINTE DU HOC, NORMANDY', '', 'CLIMB THE CLIFF.', 'SILENCE THE MACHINE GUN.', 'FIND THE BIG GUNS.'],
+    end: () => { const p = player.pos; return moveShot(shotAt(p.x - 3, p.z - 5, 2.4), V(p.x - 34, PH_TOP + 24, 46), shotAt(p.x, p.z, 1.2), V(p.x + 10, PH_TOP - 9, -4)); } },
+  2: { title: 'The guns are dead', shots: () => { const [a, b] = phLocal(GU_BUNKER, 0, 0), list = [cut(moveShot(shotAt(12, -20, 11), shotAt(21, -24, 9), V(a, PH_TOP + 2, b)))], g = gu.mg.crew; if (g) list.push(cut(nearMan(g, [-2.6, 1.2, 1.9], [-2, 0.9, 1.75], [18, 0, 0.8])));
+      const s = soldiers.find(s => s.name && s.slot === 0); list.push(cut(nearMan(s, [3.4, 2.2, 1.5], [2.7, 1.7, 1.55], [-0.6, -0.7, 1.35]))); return list; },
+    orders: ['6 JUNE 1944, 7:40 AM', 'POINTE DU HOC, NORMANDY', '', 'FIND THE BIG GUNS.', 'DESTROY ALL FIVE.', 'DO NOT BE SEEN.'],
+    end: () => { const p = player.pos; addGroundFire(152, PH_TOP + 1, -338, 5); [0.5, 1.3].forEach((t, i) => later(t, () => explosion(V(150 + i * 9, PH_TOP + 3, -338), 24))); return moveShot(shotAt(p.x - 5, p.z + 4, 2.4), shotAt(p.x - 26, p.z + 24, 27), shotAt(p.x + 4, p.z - 8, 2.5), V(150, PH_TOP + 9, -330)); } },
+  3: { title: 'The Pointe is held', shots: () => { const H = soldiers.find(s => s.name && s.slot === 0); return [
+      cut(moveShot(shotAt(38, -132, 6.5), shotAt(46, -135, 5), V(80, PH_TOP + 1, -205))),
+      cut(nearMan(H, [-3.6, 1.5, 1.6], [-2.8, 1.1, 1.55], [16, -2, 0.6])),
+      cut(moveShot(shotAt(96, -218, 1.5), shotAt(93, -214, 1.6), V(62, PH_TOP + 1.5, -160)), () => { ghFlare(72, -178); gh.flares[0].t = 1; for (let i = 0; i < 6; i++) addStorm(83 + (i % 3) * 3.4, -208 + Math.floor(i / 3) * 5 + (i % 3), { yaw: -0.6, hop: [70 + i, -186], hopT: 9 }); })]; },
+    orders: ['6 JUNE 1944, 11:30 PM', 'THE COAST ROAD, POINTE DU HOC', '', 'HOLD THE ROAD.', 'USE ANY WEAPON YOU FIND.', 'NO ONE IS COMING TONIGHT.'],
+    end: () => moveShot(shotAt(GH_FLAG[0] - 3, GH_FLAG[1] - 4, 2.2), V(GH_FLAG[0] + 24, PH_TOP + 30, GH_FLAG[1] - 34), shotAt(...GH_FLAG, 0.4), V(20, PH_TOP - 6, 30)) },
+};
+const startWithFilm = n => playIntro(n, () => startPart(PARTS[n].first));
+let endStay = false; // after the film the camera stays where it ended, behind the results
+function winPart() { // you did it: the camera leaves your eyes, then the results
+  $('endTitle').textContent = FILM_PARTS[part].title; const wide = filmOn && !calmMotion(); if (wide) { foot.trigger = false; document.exitPointerLock?.(); setUse(null); hideFootUI(); phase = 'film'; film.clock = 0; camera.fov = 60; camera.updateProjectionMatrix(); jumped = true; filmGame.me(); }
+  playOutro(true, () => { endStay = wide; endPart(true); if (wide) { camera.fov = 60; camera.updateProjectionMatrix(); } }, part);
+}
+
+/* ---------- Sea, wind and the motor of the landing craft ---------- */
+const air = { sea: null, wind: null, motor: null };
+function updateAir() {
+  if (!ac || !noiseBuf) return; const t = performance.now() / 1000;
+  if (!air.sea) {
+    const hiss = (rate, type, f) => { const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; s.loop = true; s.playbackRate.value = rate; q.type = type; q.frequency.value = f; g.gain.value = 0; s.connect(q); q.connect(g); g.connect(master); s.start(); return g; };
+    air.sea = hiss(0.6, 'lowpass', 620); air.wind = hiss(0.35, 'bandpass', 380); const q = ac.createBiquadFilter(); air.motor = ac.createGain(); air.motor.gain.value = 0; q.type = 'lowpass'; q.frequency.value = 210; q.connect(air.motor); air.motor.connect(master);
+    for (const f of [41, 61.7, 82.6]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(q); o.start(); }
+  }
+  const S = CONFIG.sounds, on = phase === 'foot' || phase === 'footDead' || phase === 'film', p = camera.position, high = clamp((p.y - 3) / 28, 0, 1), near = clamp(1 - (p.z < 30 ? 30 - p.z : 0) / 70, 0, 1), set = (g, v, k = 0.3) => g.gain.setTargetAtTime(on ? v : 0, ac.currentTime, k);
+  set(air.sea, near * near * (1 - 0.72 * high) * S.sea * (0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 0.8 + Math.sin(t * 0.23) * 2), 2))); set(air.wind, (0.25 + 0.75 * high) * S.wind * (0.6 + 0.4 * Math.sin(t * 0.31) * Math.sin(t * 0.13 + 2)));
+  const L = pc.craft[0]; set(air.motor, part === 1 && foot.stage === 'ride' && L && !L.landed ? S.motor * clamp(1 - p.distanceTo(T5.set(L.x, 1, L.z)) / 60, 0.1, 1) : 0, 0.5);
+}
+
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  campFresh(); start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; phase = film.back; filmGame.release(); if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = film.fov; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  if (ac) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); warBlast(0.9, 6000, 0.9); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; filmGame.live(dt);
+}
+function explosionFlash(m) { puff(glowPool, m, { life: 0.25, s0: 5, s1: 1.5, color: '#ffd27a' }); for (let k = 0; k < 9; k++) puff(smokePool, T1.copy(m).add(T2.set(rand(-1.4, 1.4), rand(-0.3, 1.2), rand(-2, 0.5))), { life: rand(1.6, 3), s0: 1.2, s1: 4.6, color: '#b9b6ac', op: 0.6, vy: 0.9, vx: rand(-1, 1), vz: -1.5 }); }
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = phase; phase = 'film'; film.fov = camera.fov; filmGame.hold(); handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = FILM_PARTS[film.part].night ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done, part) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0, end: FILM_PARTS[part] && FILM_PARTS[part].end ? FILM_PARTS[part].end() : null });
+  handsOff(true); film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  if (!film.end) filmGame.me(f); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  if (film.end) { film.end(1 - Math.pow(1 - u, 1.7)); if (u >= 1) endOutro(); return; } // (a part that ends indoors is seen from outside)
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; if (!glideIn.pending) handsOff(false); $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') filmGame.touch(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
 /* =====================================================================
    THE GAME AT POINTE DU HOC, shared by all its parts: the men, the German machine guns, checkpoints, medals, saving, menus, and what happens every frame.
    A part is one entry in PARTS (see pdh_cliff.js, pdh_guns.js and pdh_hold.js): first (its first checkpoint), start(checkpoint), stage(dt), and what its end screen says.
    ===================================================================== */
 const soldiersIn = () => soldiers.filter(s => s.alive);
 const mark = { on: false, p: V(), label: '' };   // the orange marker showing where to go
-const impacts = [], timers = [], run = { deaths: 0 }, PARTS = {}, film = { slowT: 0 }; // (film: the opening shots come in the last building step)
+const impacts = [], timers = [], run = { deaths: 0 }, PARTS = {};
 const world = new THREE.Group(); scene.add(world);
 let part = 1, saved = {}, jumped = true, ready = false, ambT = 1;
 const war = { on: true }; // (your squad keeps low when it stands still)
@@ -3119,7 +3280,7 @@ const postHit = () => {}, postBlast = () => {};
 /* ---------- Starting, or starting again from a checkpoint ---------- */
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)), more: PARTS[part].keep ? PARTS[part].keep() : null }; }
 function startPart(cp, keepMouse) {
-  if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
+  if (!ready) return; endStay = false; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
   part = +Object.keys(PARTS).find(n => PARTS[n].starts[cp]); const P = PARTS[part]; Object.assign(GRID, gridOne); phNight('day'); ghShow(false); GC.enemySight = SIGHT0; GC.allyAccuracy = ALLY0; foot.slots = ['garand', 'tommy']; clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0; clearPools(); impacts.length = timers.length = groundFires.length = 0; mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
   const first = cp === P.first; if (first) run.deaths = 0; const s0 = first ? null : saved[cp], W0 = CONFIG.weapons;
   Object.assign(foot, { score: s0 ? s0.score : 0, kills: s0 ? s0.kills : 0, shots: s0 ? s0.shots : 0, hits: s0 ? s0.hits : 0, runT: s0 ? s0.runT : 0, mags: s0 ? JSON.parse(JSON.stringify(s0.mags)) : { garand: { ammo: W0.garand.clip, spare: W0.garand.spare }, tommy: { ammo: W0.tommy.clip, spare: W0.tommy.spare } }, weapon: 'garand', trigger: false, swapT: 0, burst: 0, lastShot2: 0 });
@@ -3167,8 +3328,8 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); phNight('day'); ghShow(false); for (const f of gh.flares) scene.remove(f.m); gh.flares.length = 0; for (const b of gh.bombs) scene.remove(b.m); gh.bombs.length = 0; timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
-$('startBtn').onclick = () => startPart(PARTS[1].first); $('part2Btn').onclick = () => startPart(PARTS[2].first); $('part3Btn').onclick = () => startPart(PARTS[3].first); $('nextBtn').onclick = () => startPart(PARTS[part + 1].first); $('againBtn').onclick = () => startPart(PARTS[part].first);
+function toMenu() { endStay = false; camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); phNight('day'); ghShow(false); for (const f of gh.flares) scene.remove(f.m); gh.flares.length = 0; for (const b of gh.bombs) scene.remove(b.m); gh.bombs.length = 0; timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
+$('startBtn').onclick = () => startWithFilm(1); $('part2Btn').onclick = () => startWithFilm(2); $('part3Btn').onclick = () => startWithFilm(3); $('nextBtn').onclick = () => startWithFilm(part + 1); $('againBtn').onclick = () => startWithFilm(part);
 $('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); }; $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-pdh-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 function showQuality() { const t = 'Picture: ' + QUALITY_NAMES[quality.picked] + (quality.picked === 'auto' ? ' (' + quality.level + ')' : ''); $('qualityBtn').textContent = t; $('qualityBtn2').textContent = t; }
@@ -3185,9 +3346,12 @@ CL.sound = (k, v) => { if (!SN.ac) return; const n = sndNoise;
 
 /* ---------- Every frame ---------- */
 let last = performance.now();
-function frame(dt) { // one step of the game
-  updateWar(dt); pathBudget = COZY.pathsPerFrame; phOnes = 1;
-  if (phase === 'menu' || phase === 'end') { mt += dt; const t = mt; camera.position.set(-16 + Math.sin(t / 23) * 6, 3 + Math.sin(t * 0.8) * 0.2, 92); camera.rotation.set(0.12, -0.2 + Math.sin(t / 17) * 0.05, Math.sin(t * 0.6) * 0.012); PARTS[part].idle(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); }
+function frame(real) { // one step of the game (real = seconds since the last one; dt = the same, but stretched in slow motion)
+  const opening = updateFilm(real), dt = filmTime(real); updateWar(real); updateAir(); pathBudget = COZY.pathsPerFrame; phOnes = 1;
+  if (opening) { /* the film moves everything */ }
+  else if (film.mode === 'outro') { film.mt = mt; film.clock = dt; filmGame.live(dt); updateOutro(real); }
+  else if (phase === 'end' && endStay) { film.mt = mt; film.clock = dt; filmGame.live(dt); }
+  else if (phase === 'menu' || phase === 'end') { mt += dt; const t = mt; camera.position.set(-16 + Math.sin(t / 23) * 6, 3 + Math.sin(t * 0.8) * 0.2, 92); camera.rotation.set(0.12, -0.2 + Math.sin(t / 17) * 0.05, Math.sin(t * 0.6) * 0.012); PARTS[part].idle(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); }
   else if (phase !== 'paused') {
     mt += dt; shake = Math.max(0, shake - dt * 2); flashScore *= Math.exp(-dt * 8); if (phase === 'foot') quality.update(dt); const P = PARTS[part]; P.before(dt);
     if (phase === 'foot') { updateFoot(dt); if (phase === 'foot') { updateSoldiers(dt); updateNades(dt); } } else if (phase === 'footDead') { updateFootDead(dt); updateSoldiers(dt); }
@@ -3371,7 +3535,7 @@ PARTS[1] = {
       const g = pc.mg.crew, gun = g && g.alive, d = Math.hypot(x - NEST.x, z - NEST.z); setObjective(gun ? 'Take the machine gun at the edge, before it cuts down the men on the ropes' : `Take the machine gun nest: ${Math.max(0, Math.round(d - 5))} m`); mark.on = true; mark.p.set(NEST.x, iwH(NEST.x, NEST.z) + 1.7, NEST.z); mark.label = 'Machine gun';
       say('a', 1.2, "Look at this place. It's like the moon."); say('b', 5, "That gun's along the edge, over there! Crater to crater!", 'Cpl. Nowak'); say('c', 24, "He's behind sandbags. Get a grenade in there!", 'Pvt. Tully'); if (!gun && !foot.said.gun) { foot.said.gun = 1; foot.score += PC.scoring.gun; msg('Machine gun silenced', 2); }
       if (!gun && d < 5.5) { nextStage('won'); mark.on = false; msg('The cliff is ours', 3); callout('That\'s the last gun on the ropes. Radio the ships: "Praise the Lord." That means we\'re up.', true, 'Sgt. Harlan'); calloutT = 5; for (const s of soldiers) if (s.de && s.alive) { s.role = 'gone'; s.target = null; s.seen = false; s.crouch = true; } }
-    } else if (st === 'won') { setObjective('The Rangers are up'); if (foot.stageT > 6.5) endPart(true); }
+    } else if (st === 'won') { setObjective('The Rangers are up'); if (foot.stageT > 6.5) winPart(); }
   },
 };
 /* =====================================================================
@@ -3462,7 +3626,7 @@ function guBurn(dt) { // thermite: no bang, a white glare that eats through the 
     if (Math.random() < dt * 6) puff(smokePool, T1, { life: rand(2, 4), s0: 0.3, s1: 1.9, color: '#e4e2dc', op: 0.55, vx: 0.4, vy: rand(0.7, 1.5) }); }
 }
 function guBlast() { // the powder store beyond the orchard goes up
-  gu.blown = 1; const P = [[152, -338], [160, -344], [145, -346]]; P.forEach(([x, z], i) => later(i * 0.45, () => { const p = V(x, PH_TOP + 2, z); explosion(p, 26 - i * 5); shake = Math.max(shake, 1.6); screenFlash = Math.max(screenFlash, 0.55 - i * 0.15); for (let k = 0; k < 12; k++) puff(smokePool, T1.copy(p).add(T2.set(rand(-9, 9), rand(0, 14), rand(-9, 9))), { life: rand(5, 9), s0: 9, s1: 34, color: k % 3 ? '#2c2722' : '#564c40', op: 0.85, vy: rand(4, 11), vx: 1.5 }); if (!i) { muffle(0.9); warBlast(1.3, 900, 0.7); } }));
+  slowMoment(1.8);  gu.blown = 1; const P = [[152, -338], [160, -344], [145, -346]]; P.forEach(([x, z], i) => later(i * 0.45, () => { const p = V(x, PH_TOP + 2, z); explosion(p, 26 - i * 5); shake = Math.max(shake, 1.6); screenFlash = Math.max(screenFlash, 0.55 - i * 0.15); for (let k = 0; k < 12; k++) puff(smokePool, T1.copy(p).add(T2.set(rand(-9, 9), rand(0, 14), rand(-9, 9))), { life: rand(5, 9), s0: 9, s1: 34, color: k % 3 ? '#2c2722' : '#564c40', op: 0.85, vy: rand(4, 11), vx: 1.5 }); if (!i) { muffle(0.9); warBlast(1.3, 900, 0.7); } }));
 }
 
 /* ---------- Who is in the lane and the orchard ---------- */
@@ -3518,7 +3682,7 @@ PARTS[2] = {
       if (!left) { nextStage('away'); setUse(null); foot.runEnd = foot.runT; callout("That's all five! Get out of there!", true, 'Sgt. Harlan'); calloutT = 3; later(2.5, () => { const s = quietOnes()[0]; if (s && foot.stage === 'away') { gu.wasQuiet = !gu.seen; const q = gu.seen; guAlarm(s); gu.seen = q; } }); return; }
       setUse(man ? 'club' : g ? (empty ? (g.sight ? null : 'sight') : 'thermite') : empty && nd < 3 ? 'fetch' : null);
     } else if (st === 'away') { point(...GU_GATE, 1.6, 'Back to the lane'); setObjective('Run back to the lane!'); say('a', 3, 'They found the glow! Run!', 'Pvt. Tully'); if (Math.hypot(x - GU_GATE[0], z - GU_GATE[1]) < 7) { if (!gu.seen) { foot.score += GU.scoring.unseen; } nextStage('won'); mark.on = false; guBlast(); for (const s of soldiers) if (s.de && s.alive) { s.role = 'gone'; s.target = null; s.seen = false; s.crouch = true; s.out = false; s.quiet = false; } } }
-    else if (st === 'won') { setObjective('The guns of Pointe du Hoc are dead'); say('a', 1.8, 'What in the world was that?', 'Pvt. Tully'); say('b', 4.2, gu.seen ? 'Their powder store. Never mind it. The guns are dead. Send it: mission accomplished.' : 'Their powder store. Never mind it. The guns are dead, and they never even saw us.'); if (foot.stageT > 8.5) endPart(true); }
+    else if (st === 'won') { setObjective('The guns of Pointe du Hoc are dead'); say('a', 1.8, 'What in the world was that?', 'Pvt. Tully'); say('b', 4.2, gu.seen ? 'Their powder store. Never mind it. The guns are dead. Send it: mission accomplished.' : 'Their powder store. Never mind it. The guns are dead, and they never even saw us.'); if (foot.stageT > 8.5) winPart(); }
   },
 };
 function guFieldMen() { guCrew(gu.mg2, ...GU_FENCE, 0.05); gu.mg2.crew.pos.z -= 1.7; guRiflemen(GU_FIELD); }
@@ -3637,8 +3801,8 @@ function lampWork(dt) {
 
 /* ---------- The destroyer's guns ---------- */
 function navalShell(x, z) { whistle(1.3); later(1.3, () => { const p = V(x, iwH(x, z) + 0.8, z), d = Math.hypot(x - player.pos.x, z - player.pos.z); explosion(p, 11); for (let i = 0; i < 12; i++) puff(smokePool, p, { life: rand(1, 2.2), s0: 0.7, s1: 3, color: '#5a4732', op: 0.95, vx: rand(-6, 6), vy: rand(8, 18), vz: rand(-6, 6), grav: 14 }); shake = Math.max(shake, clamp(1.6 - d / 40, 0, 1.4)); menShellNear(x, z, 20); if (d < 60) muffle(clamp(0.8 - d / 60, 0.05, 0.7)); for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - x, s.pos.z - z) < GH.shellReach) { killSoldier(s, false); foot.score += GH.scoring.shelled; } if (d < 8 && phase === 'foot') hitPlayerFoot((1 - d / 8) * 80, p); }); }
-function salvo(x, z, n = GH.salvo) { const [, sx, sz] = IW_FLEET[0]; for (let i = 0; i < n; i++) later(i * 0.5, () => { puff(glowPool, T1.set(sx + rand(-22, 22), 9, sz), { life: 0.4, s0: 26, s1: 8, color: '#ffcf80' }); noise(1.2, 'lowpass', 120, 0.22, 0.5); let a = x + rand(-9, 9), b = z + rand(-7, 6); b = Math.min(b, -25); navalShell(a, b); }); }
-function callShip() { const L = stormers().filter(s => s.pos.z < -24); let x = 50, z = -42; if (L.length) { const s = pick(L); x = s.pos.x; z = s.pos.z; } gh.call = GH.callWait; salvo(x, z); msg('The destroyer answers', 1.4); gh.lampOn = 1; gh.glow.material.opacity = 1; later(0.4, () => { gh.lampOn = 0; gh.glow.material.opacity = 0; }); }
+function shipSalvo(x, z, n = GH.salvo) { const [, sx, sz] = IW_FLEET[0]; for (let i = 0; i < n; i++) later(i * 0.5, () => { puff(glowPool, T1.set(sx + rand(-22, 22), 9, sz), { life: 0.4, s0: 26, s1: 8, color: '#ffcf80' }); noise(1.2, 'lowpass', 120, 0.22, 0.5); let a = x + rand(-9, 9), b = z + rand(-7, 6); b = Math.min(b, -25); navalShell(a, b); }); }
+function callShip() { const L = stormers().filter(s => s.pos.z < -24); let x = 50, z = -42; if (L.length) { const s = pick(L); x = s.pos.x; z = s.pos.z; } gh.call = GH.callWait; shipSalvo(x, z); msg('The destroyer answers', 1.4); gh.lampOn = 1; gh.glow.material.opacity = 1; later(0.4, () => { gh.lampOn = 0; gh.glow.material.opacity = 0; }); }
 
 PARTS[3] = {
   key: 'ww2-pdh-p3', id: 'pointe-3', title: 'Hold On', first: 'line', medals: GH.medals, build: ghBuild,
@@ -3659,9 +3823,9 @@ PARTS[3] = {
   second() { ghWave(ghLevel().second, ghLevel().max + 2, 2.3, ['field', 'lane']); gh.spawnT = 4; gh.mgOn = 6; msg('Here they come again', 2.4); },
   back() { gh.left = 0; const n = ghLevel().chase; for (let i = 0; i < n; i++) addStorm(rand(40, 68), rand(-176, -170)); const at = [[44, -104], [78, -112], [40, -84], [76, -92], [36, -60], [68, -66]]; at.slice(0, ghLevel().flank).forEach(([x, z]) => { const s = addSoldier(true, 'defend', x, z, { yaw: rand(-1, 4), crouch: true, gun: Math.random() < 0.4 ? 'mp40' : 'kar98k' }); }); for (const s of soldiers) if (!s.de) { s.role = s.name ? 'follow' : 'hold'; if (!s.name) { s.home.set(52, 0, -9); s.speed = 5; } } msg('Fall back to the cliff!', 2.6); ghFlare(58, -110); },
   cliff() { ghWave(99, Math.max(2, ghLevel().max - 4), 5, ['cliff']); gh.spawnT = 8; msg('The edge of the cliff', 2.2); },
-  hold() { ghWave(ghLevel().last, ghLevel().max + 1, 1.8, ['cliff']); gh.spawnT = 1; gh.call = 9; salvo(50, -46, 6); msg('Shells on the way!', 2); },
+  hold() { ghWave(ghLevel().last, ghLevel().max + 1, 1.8, ['cliff']); gh.spawnT = 1; gh.call = 9; shipSalvo(50, -46, 6); later(1.35, () => slowMoment(1.4)); msg('Shells on the way!', 2); },
   use(kind) { if (kind === 'take') { const s = lootNear(); if (s) takeGun(s); } else if (kind === 'ready') gh.lull = 0; else if (kind === 'lamp') lampOnTo(); else if (kind === 'call') callShip(); else if (kind === 'flag') { gh.flag.visible = true; gh.relT = foot.stageT; foot.score += GH.scoring.flag; noise(0.5, 'bandpass', 700, 0.2); msg('The flag is out', 1.6); } },
-  before(dt) { for (const s of soldiers) if (s.de && !s.gun0) s.gun0 = Object.keys(ph.gun).find(k => ph.gun[k] === s.shape.gun[0]); ghLights(phase === 'foot' || phase === 'footDead' ? dt : 0); ghDark(); if (phase === 'foot' && player.pos.z < GH.farthest) { player.pos.z = GH.farthest; if (!(foot.farT > mt)) { foot.farT = mt + 4; msg('Too far! Get back to the line', 1.6); } } },
+  before(dt) { for (const s of soldiers) if (s.de && !s.gun0) s.gun0 = Object.keys(ph.gun).find(k => ph.gun[k] === s.shape.gun[0]); ghLights(dt); ghDark(); if (phase === 'foot' && player.pos.z < GH.farthest) { player.pos.z = GH.farthest; if (!(foot.farT > mt)) { foot.farT = mt + 4; msg('Too far! Get back to the line', 1.6); } } },
   update(dt) { ghBombs(dt); ghSpawning(dt); if (iwU.niteK.value > 0.5 && (gh.flareT -= dt) < 0) { gh.flareT = GH.flareEvery * rand(0.8, 1.2); const st = foot.stage; if (['line', 'second'].includes(st)) ghFlare(rand(62, 90), rand(-190, -172)); else if (st === 'back') ghFlare(player.pos.x + rand(-9, 9), player.pos.z + 14); else ghFlare(rand(38, 60), rand(-44, -30)); } },
   stage(dt) {
     const st = foot.stage, { x, z } = player.pos, point = (px, pz, up, label) => { mark.on = true; mark.p.set(px, groundY(px, pz) + up, pz); mark.label = label; }, near = lootNear(), body = near && LOOT[near.gun0], left = gh.left + stormers().length;
@@ -3679,7 +3843,7 @@ PARTS[3] = {
     else if (st === 'dawn') {
       if (!gh.dawn && foot.stageT > 1.8) { gh.dawn = 1; clearGermans(); phNight('dawn'); for (const f of gh.flares) f.t = 99; clockAdd = 1335; player.pos.set(46, 0, -6.5); foot.yaw = 0.05; foot.pitch = 0; foot.crouch = false; $('fbCrouch').classList.remove('on'); player.hp = 100; clearPools(); gh.relief = []; for (let i = 0; i < 9; i++) { const a = 47 + (i % 3) * 2.2, b = -62 - Math.floor(i / 3) * 3.4 - (i % 3) * 0.7; const s = addSoldier(false, 'hold', a, b, { friend: true, out: true, wi: 0, yaw: 0, walk: [[a - 9, -38], [42 + (i % 3) * 2.6, -15.4 - Math.floor(i / 3) * 2.2]] }); gh.relief.push(s); } msg('8 June 1944 · two nights later', 3.4); $('fade').style.opacity = 0; }
       if (!gh.dawn) return; const out = gh.flag.visible, at = Math.hypot(x - GH_FLAG[0], z - GH_FLAG[1]) < 3; if (!out) say('a', 3.4, "Engines, on the road. Ours, or theirs?", 'Pvt. Tully'); if (!out) say('b', 7, "Ours, I think. Get the flag out, before they take us for Germans!"); setUse(!out && at ? 'flag' : null); if (!out) { setObjective('Spread the flag out on the ground'); point(...GH_FLAG, 0.9, 'Flag'); } else { setObjective('Help has come'); mark.on = false; if (foot.stageT - gh.relT > 1.2) say('c', 0, 'Rangers! Hold your fire! They are Rangers!', 'Voice from the road'); if (gh.relief[0].wi > 1 || foot.stageT - gh.relT > 24) { nextStage('won'); foot.score += GH.scoring.relief; } } }
-    else if (st === 'won') { setObjective('The Pointe is held'); say('a', 0.6, 'Is this all of you? Where are the rest?', 'Sergeant, 29th Division'); say('b', 4.2, 'You\'re looking at them. Two hundred and twenty-five came up here. About ninety can still stand.'); say('c', 9.2, 'And the guns?', 'Sergeant, 29th Division'); say('d', 11.6, "Never fired a shot."); if (foot.stageT > 15.5) endPart(true); }
+    else if (st === 'won') { setObjective('The Pointe is held'); say('a', 0.6, 'Is this all of you? Where are the rest?', 'Sergeant, 29th Division'); say('b', 4.2, 'You\'re looking at them. Two hundred and twenty-five came up here. About ninety can still stand.'); say('c', 9.2, 'And the guns?', 'Sergeant, 29th Division'); say('d', 11.6, "Never fired a shot."); if (foot.stageT > 15.5) winPart(); }
   },
 };
 function whistleBlow() { if (!ac) return; const t = ac.currentTime; for (const [w, d] of [[0, 0.5], [0.7, 0.9]]) { const o = ac.createOscillator(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(); o.frequency.value = 2350; l.frequency.value = 28; lg.gain.value = 120; l.connect(lg); lg.connect(o.frequency); g.gain.setValueAtTime(0.0001, t + w); g.gain.linearRampToValueAtTime(0.045, t + w + 0.04); g.gain.setValueAtTime(0.045, t + w + d); g.gain.linearRampToValueAtTime(0.0001, t + w + d + 0.08); o.connect(g); g.connect(master); o.start(t + w); l.start(t + w); o.stop(t + w + d + 0.1); l.stop(t + w + d + 0.1); } }

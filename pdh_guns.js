@@ -86,7 +86,7 @@ function guBurn(dt) { // thermite: no bang, a white glare that eats through the 
     if (Math.random() < dt * 6) puff(smokePool, T1, { life: rand(2, 4), s0: 0.3, s1: 1.9, color: '#e4e2dc', op: 0.55, vx: 0.4, vy: rand(0.7, 1.5) }); }
 }
 function guBlast() { // the powder store beyond the orchard goes up
-  gu.blown = 1; const P = [[152, -338], [160, -344], [145, -346]]; P.forEach(([x, z], i) => later(i * 0.45, () => { const p = V(x, PH_TOP + 2, z); explosion(p, 26 - i * 5); shake = Math.max(shake, 1.6); screenFlash = Math.max(screenFlash, 0.55 - i * 0.15); for (let k = 0; k < 12; k++) puff(smokePool, T1.copy(p).add(T2.set(rand(-9, 9), rand(0, 14), rand(-9, 9))), { life: rand(5, 9), s0: 9, s1: 34, color: k % 3 ? '#2c2722' : '#564c40', op: 0.85, vy: rand(4, 11), vx: 1.5 }); if (!i) { muffle(0.9); warBlast(1.3, 900, 0.7); } }));
+  slowMoment(1.8);  gu.blown = 1; const P = [[152, -338], [160, -344], [145, -346]]; P.forEach(([x, z], i) => later(i * 0.45, () => { const p = V(x, PH_TOP + 2, z); explosion(p, 26 - i * 5); shake = Math.max(shake, 1.6); screenFlash = Math.max(screenFlash, 0.55 - i * 0.15); for (let k = 0; k < 12; k++) puff(smokePool, T1.copy(p).add(T2.set(rand(-9, 9), rand(0, 14), rand(-9, 9))), { life: rand(5, 9), s0: 9, s1: 34, color: k % 3 ? '#2c2722' : '#564c40', op: 0.85, vy: rand(4, 11), vx: 1.5 }); if (!i) { muffle(0.9); warBlast(1.3, 900, 0.7); } }));
 }
 
 /* ---------- Who is in the lane and the orchard ---------- */
@@ -142,7 +142,7 @@ PARTS[2] = {
       if (!left) { nextStage('away'); setUse(null); foot.runEnd = foot.runT; callout("That's all five! Get out of there!", true, 'Sgt. Harlan'); calloutT = 3; later(2.5, () => { const s = quietOnes()[0]; if (s && foot.stage === 'away') { gu.wasQuiet = !gu.seen; const q = gu.seen; guAlarm(s); gu.seen = q; } }); return; }
       setUse(man ? 'club' : g ? (empty ? (g.sight ? null : 'sight') : 'thermite') : empty && nd < 3 ? 'fetch' : null);
     } else if (st === 'away') { point(...GU_GATE, 1.6, 'Back to the lane'); setObjective('Run back to the lane!'); say('a', 3, 'They found the glow! Run!', 'Pvt. Tully'); if (Math.hypot(x - GU_GATE[0], z - GU_GATE[1]) < 7) { if (!gu.seen) { foot.score += GU.scoring.unseen; } nextStage('won'); mark.on = false; guBlast(); for (const s of soldiers) if (s.de && s.alive) { s.role = 'gone'; s.target = null; s.seen = false; s.crouch = true; s.out = false; s.quiet = false; } } }
-    else if (st === 'won') { setObjective('The guns of Pointe du Hoc are dead'); say('a', 1.8, 'What in the world was that?', 'Pvt. Tully'); say('b', 4.2, gu.seen ? 'Their powder store. Never mind it. The guns are dead. Send it: mission accomplished.' : 'Their powder store. Never mind it. The guns are dead, and they never even saw us.'); if (foot.stageT > 8.5) endPart(true); }
+    else if (st === 'won') { setObjective('The guns of Pointe du Hoc are dead'); say('a', 1.8, 'What in the world was that?', 'Pvt. Tully'); say('b', 4.2, gu.seen ? 'Their powder store. Never mind it. The guns are dead. Send it: mission accomplished.' : 'Their powder store. Never mind it. The guns are dead, and they never even saw us.'); if (foot.stageT > 8.5) winPart(); }
   },
 };
 function guFieldMen() { guCrew(gu.mg2, ...GU_FENCE, 0.05); gu.mg2.crew.pos.z -= 1.7; guRiflemen(GU_FIELD); }

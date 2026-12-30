@@ -1,4 +1,5 @@
 # Pointe du Hoc: writes pdh_look.html (the rope climb tryout page, from pdh_shell.html) and pointe.html (the game, from pdh_page.html). Never edit those two by hand.
+import re
 import os
 H=os.path.dirname(os.path.abspath(__file__));R=lambda n:open(os.path.join(H,n),encoding='utf-8').read()
 def lit(t): # plain (Lambert) materials are never told where the camera is by three.js, so they get it as a number of ours, eyeP
@@ -24,6 +25,7 @@ def write(page,out,*marks):
     s=R(page)
     for mark,text in marks:
         assert s.count(mark)==1,mark; s=s.replace(mark,text)
+    names=re.findall(r'^function (\w+)\(',s,re.M);twice={n for n in names if names.count(n)>1};assert not twice,('two functions share a name, the last one would replace the first:',twice)
     open(os.path.join(H,out),'w',encoding='utf-8').write(s);print(out,'ok')
 write('pdh_shell.html','pdh_look.html',('//SETTINGS\n',R('pdh_settings.js')),('//LAND\n',land),('//PEOPLE\n',men+R('pdh_site.js')),('//CLIMB\n',R('pdh_climb.js')+people),('//SOUND\n',R('pdh_sound.js')))
 # ---------- The game page, pointe.html. The battle engine (soldiers' thinking, your guns, touch, screen) is Iwo Jima's, with the few places where Pointe du Hoc differs changed here
@@ -70,5 +72,6 @@ import re;climb=re.sub(r'\bpuff\(','clPuff(',R('pdh_climb.js')) # (the engine ha
 one=people.index('const mapMode');first=people[one:people.index('\n',one)];ppl=people.replace(first,"const soldiers = [], shUp = V(0, 1, 0), onLip = (x, z) => { const d = iwInland(x, z); return d <= 0 && d > (x > 38 ? -2.4 : -1.3); }, groundY = (x, z) => onLip(x, z) ? phSheet[1](x, z) : iwH(x, z), SG = { us: {}, de: {} };")
 guns=R('iwo_play.js');i=guns.index('let hands = null;');guns=guns[i:]
 game,boot=R('pdh_game.js').replace('//CLIMB_SOUND\n',snd).split('//BOOT\n') # (each part's own file goes between the two)
+film=once(R('film_core.js'),('/*PARTS*/',R('pdh_film.js')),('{ bigBlast();','{ bigBlast(); warBlast(0.9, 6000, 0.9);')) # opening shots, orders, slow motion, the view when you win
 write('pdh_page.html','pointe.html',('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('pdh_settings.js')+R('pdh_play_settings.js')+tail),('//ENGINE\n',engine),('//LAND\n',land),('//PEOPLE\n',men+R('pdh_site.js')),
-  ('//CLIMB\n',"const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, drag: false }; // your place while you are on a rope\n"+climb+ppl),('//PLAY\n',game+R('pdh_cliff.js')+R('pdh_guns.js')+R('pdh_hold.js')+boot+guns))
+  ('//CLIMB\n',"const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, drag: false }; // your place while you are on a rope\n"+climb+ppl),('//PLAY\n',film+game+R('pdh_cliff.js')+R('pdh_guns.js')+R('pdh_hold.js')+boot+guns))

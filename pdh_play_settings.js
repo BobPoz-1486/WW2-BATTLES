@@ -84,6 +84,7 @@ Object.assign(CONFIG, {
     scoring: { wave: 1500, lamp: 1500, shelled: 50, flag: 500, relief: 1000 },
     medals: { gold: 5 * 60, silver: 7 * 60, deathPenalty: 20 },
   },
+  sounds: { sea: 0.3, wind: 0.05, motor: 0.1 }, // how loud the waves, the wind on the cliff and the landing craft's motor are (0 = off)
   brains: {                  // smarter enemies on the clifftop
     on: true, runs: 14, leash: 18, keen: 8, // false = they hold one spot; metres they run and stray; seconds a man shoots quicker from new cover
     easy:   { movers: 1, nerve: 2,   flank: 0,    rest: 14, blind: 1 }, // movers: how many run at once · nerve: near misses before he moves · flank: chance he tries your side · rest: seconds between moves · blind: shots at where he last saw you

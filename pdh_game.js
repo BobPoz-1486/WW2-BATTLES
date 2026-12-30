@@ -4,7 +4,7 @@
    ===================================================================== */
 const soldiersIn = () => soldiers.filter(s => s.alive);
 const mark = { on: false, p: V(), label: '' };   // the orange marker showing where to go
-const impacts = [], timers = [], run = { deaths: 0 }, PARTS = {}, film = { slowT: 0 }; // (film: the opening shots come in the last building step)
+const impacts = [], timers = [], run = { deaths: 0 }, PARTS = {};
 const world = new THREE.Group(); scene.add(world);
 let part = 1, saved = {}, jumped = true, ready = false, ambT = 1;
 const war = { on: true }; // (your squad keeps low when it stands still)
@@ -91,7 +91,7 @@ const postHit = () => {}, postBlast = () => {};
 /* ---------- Starting, or starting again from a checkpoint ---------- */
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)), more: PARTS[part].keep ? PARTS[part].keep() : null }; }
 function startPart(cp, keepMouse) {
-  if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
+  if (!ready) return; endStay = false; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
   part = +Object.keys(PARTS).find(n => PARTS[n].starts[cp]); const P = PARTS[part]; Object.assign(GRID, gridOne); phNight('day'); ghShow(false); GC.enemySight = SIGHT0; GC.allyAccuracy = ALLY0; foot.slots = ['garand', 'tommy']; clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0; clearPools(); impacts.length = timers.length = groundFires.length = 0; mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
   const first = cp === P.first; if (first) run.deaths = 0; const s0 = first ? null : saved[cp], W0 = CONFIG.weapons;
   Object.assign(foot, { score: s0 ? s0.score : 0, kills: s0 ? s0.kills : 0, shots: s0 ? s0.shots : 0, hits: s0 ? s0.hits : 0, runT: s0 ? s0.runT : 0, mags: s0 ? JSON.parse(JSON.stringify(s0.mags)) : { garand: { ammo: W0.garand.clip, spare: W0.garand.spare }, tommy: { ammo: W0.tommy.clip, spare: W0.tommy.spare } }, weapon: 'garand', trigger: false, swapT: 0, burst: 0, lastShot2: 0 });
@@ -139,8 +139,8 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); phNight('day'); ghShow(false); for (const f of gh.flares) scene.remove(f.m); gh.flares.length = 0; for (const b of gh.bombs) scene.remove(b.m); gh.bombs.length = 0; timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
-$('startBtn').onclick = () => startPart(PARTS[1].first); $('part2Btn').onclick = () => startPart(PARTS[2].first); $('part3Btn').onclick = () => startPart(PARTS[3].first); $('nextBtn').onclick = () => startPart(PARTS[part + 1].first); $('againBtn').onclick = () => startPart(PARTS[part].first);
+function toMenu() { endStay = false; camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); phNight('day'); ghShow(false); for (const f of gh.flares) scene.remove(f.m); gh.flares.length = 0; for (const b of gh.bombs) scene.remove(b.m); gh.bombs.length = 0; timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
+$('startBtn').onclick = () => startWithFilm(1); $('part2Btn').onclick = () => startWithFilm(2); $('part3Btn').onclick = () => startWithFilm(3); $('nextBtn').onclick = () => startWithFilm(part + 1); $('againBtn').onclick = () => startWithFilm(part);
 $('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); }; $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-pdh-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 function showQuality() { const t = 'Picture: ' + QUALITY_NAMES[quality.picked] + (quality.picked === 'auto' ? ' (' + quality.level + ')' : ''); $('qualityBtn').textContent = t; $('qualityBtn2').textContent = t; }
@@ -153,9 +153,12 @@ const SN = { get ac() { return ac; } }, sndNoise = (dur, type, f, vol, wait = 0)
 
 /* ---------- Every frame ---------- */
 let last = performance.now();
-function frame(dt) { // one step of the game
-  updateWar(dt); pathBudget = COZY.pathsPerFrame; phOnes = 1;
-  if (phase === 'menu' || phase === 'end') { mt += dt; const t = mt; camera.position.set(-16 + Math.sin(t / 23) * 6, 3 + Math.sin(t * 0.8) * 0.2, 92); camera.rotation.set(0.12, -0.2 + Math.sin(t / 17) * 0.05, Math.sin(t * 0.6) * 0.012); PARTS[part].idle(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); }
+function frame(real) { // one step of the game (real = seconds since the last one; dt = the same, but stretched in slow motion)
+  const opening = updateFilm(real), dt = filmTime(real); updateWar(real); updateAir(); pathBudget = COZY.pathsPerFrame; phOnes = 1;
+  if (opening) { /* the film moves everything */ }
+  else if (film.mode === 'outro') { film.mt = mt; film.clock = dt; filmGame.live(dt); updateOutro(real); }
+  else if (phase === 'end' && endStay) { film.mt = mt; film.clock = dt; filmGame.live(dt); }
+  else if (phase === 'menu' || phase === 'end') { mt += dt; const t = mt; camera.position.set(-16 + Math.sin(t / 23) * 6, 3 + Math.sin(t * 0.8) * 0.2, 92); camera.rotation.set(0.12, -0.2 + Math.sin(t / 17) * 0.05, Math.sin(t * 0.6) * 0.012); PARTS[part].idle(dt); updatePool(smokePool, dt); updatePool(glowPool, dt); }
   else if (phase !== 'paused') {
     mt += dt; shake = Math.max(0, shake - dt * 2); flashScore *= Math.exp(-dt * 8); if (phase === 'foot') quality.update(dt); const P = PARTS[part]; P.before(dt);
     if (phase === 'foot') { updateFoot(dt); if (phase === 'foot') { updateSoldiers(dt); updateNades(dt); } } else if (phase === 'footDead') { updateFootDead(dt); updateSoldiers(dt); }

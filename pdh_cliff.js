@@ -173,6 +173,6 @@ PARTS[1] = {
       const g = pc.mg.crew, gun = g && g.alive, d = Math.hypot(x - NEST.x, z - NEST.z); setObjective(gun ? 'Take the machine gun at the edge, before it cuts down the men on the ropes' : `Take the machine gun nest: ${Math.max(0, Math.round(d - 5))} m`); mark.on = true; mark.p.set(NEST.x, iwH(NEST.x, NEST.z) + 1.7, NEST.z); mark.label = 'Machine gun';
       say('a', 1.2, "Look at this place. It's like the moon."); say('b', 5, "That gun's along the edge, over there! Crater to crater!", 'Cpl. Nowak'); say('c', 24, "He's behind sandbags. Get a grenade in there!", 'Pvt. Tully'); if (!gun && !foot.said.gun) { foot.said.gun = 1; foot.score += PC.scoring.gun; msg('Machine gun silenced', 2); }
       if (!gun && d < 5.5) { nextStage('won'); mark.on = false; msg('The cliff is ours', 3); callout('That\'s the last gun on the ropes. Radio the ships: "Praise the Lord." That means we\'re up.', true, 'Sgt. Harlan'); calloutT = 5; for (const s of soldiers) if (s.de && s.alive) { s.role = 'gone'; s.target = null; s.seen = false; s.crouch = true; } }
-    } else if (st === 'won') { setObjective('The Rangers are up'); if (foot.stageT > 6.5) endPart(true); }
+    } else if (st === 'won') { setObjective('The Rangers are up'); if (foot.stageT > 6.5) winPart(); }
   },
 };
