@@ -23,7 +23,7 @@ function guBuild(G) {
       if (last) for (const d of [0, 0.4]) { const a = last.clone(), b = tip.clone(); a.y -= d; b.y -= d; const m = a.clone().lerp(b, 0.5); m.y -= 0.08; wire(a, m); wire(m, b); } last = tip; if (n++ % 4 === 1) signs.push([tip.x - side * 0.05, tip.y - 0.1, tip.z, -side * Math.PI / 2 + (iwHash(z, 9) - 0.5) * 0.6]); } }
   { const m = new THREE.Mesh(mergeColored(L), iwMats.lit); m.userData.painted = true; G.add(m); }
   { const c = document.createElement('canvas'); c.width = 128; c.height = 72; const q = c.getContext('2d'); q.fillStyle = '#cfc7ae'; q.fillRect(0, 0, 128, 72); q.fillStyle = 'rgba(70,50,30,.25)'; for (let k = 0; k < 40; k++) q.fillRect(iwHash(k, 1) * 128, iwHash(k, 2) * 72, 2 + iwHash(k, 3) * 14, 1.5); q.fillStyle = '#1c1a17'; q.font = '700 24px Oswald, Arial, sans-serif'; q.textAlign = 'center'; q.fillText('ACHTUNG', 64, 31); q.fillText('MINEN', 64, 60); // a painted board
-    const g = mergeSigns(signs), m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide, emissive: '#5a564c', emissiveMap: null })); G.add(m); }
+    const g = mergeSigns(signs), m = gu.signs = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide, color: '#9e9e9e' })); G.add(m); }
   G.add(guTracks());
   // the bunker's machine gun fires out of the opening toward the sea; the second one stands behind a bank of earth by the road
   gu.mg = makeMG({ yaw: GU_BUNKER[2], every: GU.mgEvery, live: () => part === 2 && !!(gu.mg.crew && gu.mg.crew.alive) }); gu.mg2 = makeMG({ yaw: 0.05, every: GU.mgEvery, live: () => part === 2 && !!(gu.mg2.crew && gu.mg2.crew.alive) && player.pos.z < -66 });

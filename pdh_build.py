@@ -33,7 +33,7 @@ def once(t,*ch):
         assert t.count(a)==1,('MISS',t.count(a),a[:140]); t=t.replace(a,b)
     return t
 engine=once(raw,
-  ("THE GAME ENGINE FOR IWO JIMA","THE GAME ENGINE FOR POINTE DU HOC (Iwo Jima's, changed by pdh_build.py)"),('here those are the Japanese soldiers','here those are the Germans'),('the level itself is in iwo_play.js','the level itself is in pdh_game.js, pdh_cliff.js and pdh_guns.js'),
+  ("THE GAME ENGINE FOR IWO JIMA","THE GAME ENGINE FOR POINTE DU HOC (Iwo Jima's, changed by pdh_build.py)"),('here those are the Japanese soldiers','here those are the Germans'),('the level itself is in iwo_play.js','the level itself is in pdh_game.js, pdh_cliff.js, pdh_guns.js and pdh_hold.js'),
   ("const mapMode = 'iwo';","const mapMode = 'pdh';"),
   ("const GRID = { x0: -110, z0: -200, cs: 1, nx: 190, nz: 215 };","const GRID = { x0: -62, z0: -76, cs: 1, nx: 132, nz: 118 };"),
   (war,"const warLevel = () => foot.stage === 'ride' ? 0.16 : CL.state === 'rope' ? 0.12 : part === 2 && !foot.quietOver && ['lane', 'orchard', 'more'].includes(foot.stage) ? 0.09 : 0.24;"),
@@ -51,6 +51,18 @@ engine=once(raw,
   ("  if (phase !== 'foot') return;\n  // turning","  if (phase !== 'foot') return; if (onRope()) return ropeFoot(dt); // on the rope everything is different (pdh_cliff.js)\n  // turning"),
   ("function jump() {\n","function jump() {\n  if (onRope()) { ropeJump(); return; } if (jumpInstead()) return;\n"),
 )
+engine=engine.replace("foot.weapon === 'tommy'","isAuto(foot.weapon)")
+engine=once(engine, # any gun you pick up works like one of the two you came with
+  ("const wSpec = () => CW[foot.weapon];","const wSpec = () => CW[foot.weapon], isAuto = w => !!CW[w].auto;"),
+  ("if (tommy) sndTommy(); else sndGarand();","if (foot.weapon === 'kar') { if (!recShot('kar98')) sndGarand(); boltClack(0.45); } else if (foot.weapon === 'mg42') { if (!recShot('mg42')) sndTommy(); } else if (tommy) sndTommy(); else sndGarand();"),
+  ("Math.random() > CW.tommy.longRangeKill","Math.random() > (wSpec().longRangeKill ?? 1)"),
+  ("if (!tommy) sndPing();","if (foot.weapon === 'garand') sndPing();"),
+  ("tommyView.visible = w === 'tommy'; rifleView.visible = w === 'garand';","tommyView.visible = isAuto(w); rifleView.visible = !isAuto(w); dressGun(w);"),
+  ("const WNAME = { tommy: 'Thompson', garand: 'Garand' };","const WNAME = { tommy: 'Thompson', garand: 'Garand', kar: 'Kar 98k', mp40: 'MP 40', mg42: 'MG 42' };"),
+  ("msg({ tommy: 'Thompson submachine gun', garand: 'M1 Garand rifle' }[w], 1.2)","msg({ tommy: 'Thompson submachine gun', garand: 'M1 Garand rifle', kar: 'German Kar 98k rifle', mp40: 'German MP 40', mg42: 'German MG 42' }[w], 1.2)"),
+  ("const order = ['garand', 'tommy'];","const order = foot.slots || ['garand', 'tommy'];"),
+  ("p.sp.material.color.set(o.color || '#ffffff');","p.sp.material.color.set(o.color || '#ffffff'); if (pool === smokePool && iwU.niteK.value > 0) p.sp.material.color.multiplyScalar(1 - 0.84 * iwU.niteK.value);"),
+)
 shoot=engine.index('let endT = 300;');end=engine.index('let hit = null, ht = endT;',shoot);s=engine[shoot:end];assert s.count('groundY(')==3;engine=engine[:shoot]+s.replace('groundY(','shotH(')+engine[end:]
 tail=R('iwo_settings.js');tail=tail[tail.index('const $ = id'):]
 snd=R('pdh_sound.js');i=snd.index('let sndRockT');snd=snd[i:snd.index('function sndUpdate',i)]
@@ -59,4 +71,4 @@ one=people.index('const mapMode');first=people[one:people.index('\n',one)];ppl=p
 guns=R('iwo_play.js');i=guns.index('let hands = null;');guns=guns[i:]
 game,boot=R('pdh_game.js').replace('//CLIMB_SOUND\n',snd).split('//BOOT\n') # (each part's own file goes between the two)
 write('pdh_page.html','pointe.html',('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('pdh_settings.js')+R('pdh_play_settings.js')+tail),('//ENGINE\n',engine),('//LAND\n',land),('//PEOPLE\n',men+R('pdh_site.js')),
-  ('//CLIMB\n',"const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, drag: false }; // your place while you are on a rope\n"+climb+ppl),('//PLAY\n',game+R('pdh_cliff.js')+R('pdh_guns.js')+boot+guns))
+  ('//CLIMB\n',"const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, drag: false }; // your place while you are on a rope\n"+climb+ppl),('//PLAY\n',game+R('pdh_cliff.js')+R('pdh_guns.js')+R('pdh_hold.js')+boot+guns))

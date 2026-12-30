@@ -172,7 +172,7 @@ body.rope #ammo{display:none!important}body.rope #status{display:block}
     <p>A point of rock sticks out into the sea between the two American D-Day beaches. On top of it are concrete bunkers and six big guns that can reach both. You are a US Army <b>Ranger</b>. Your job, with Sgt. Harlan, Cpl. Nowak and Pvt. Tully: climb the 100-foot cliff on ropes and put those guns out of action.</p>
     <p><b>Part 1: The Cliff.</b> You are forty minutes late and they are awake. Ride in along the cliffs, then <b>fire the rockets</b> that carry the ropes up: too soon and the wet ropes fall short. Cross the cratered beach and shoot the men at the <b>edge</b>: the fewer are left, the fewer grenades come down while you <b>climb</b>. Then go over the top and take the machine gun.</p>
     <p><b>Part 2: The Guns.</b> Go from <b>crater to crater</b> to the gun bunker, then follow the wheel tracks inland. In the sunken lane and the orchard the Germans don't know you are there: <b>crouch</b>, watch the bar over each man, and put a silent <b>thermite grenade</b> in every gun.</p>
-    <p class="small">Part 3 is being built.</p>
+    <p><b>Part 3: Hold On.</b> Night on the coast road, and hardly a round left. Hold off the attacks, <b>take the guns of the fallen</b>, run back to the cliff in the dark, and call the destroyer with a <b>signal lamp</b>.</p>
     <p><b>Medals:</b> in Part 1 the clock starts on the beach. Finish fast with no deaths for <b>gold</b>. Falling off a rope counts as a death.</p>
     <div class="keys">
       <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
@@ -187,6 +187,7 @@ body.rope #ammo{display:none!important}body.rope #status{display:block}
     <div class="btns">
       <button class="btn" id="startBtn" disabled>Loading...</button>
       <button class="btn" id="part2Btn" disabled>Part 2: The Guns</button>
+      <button class="btn" id="part3Btn" disabled>Part 3: Hold On</button>
       <a class="btn alt" href="pdh_look.html" style="text-decoration:none">Just the climb, or look round</a>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
@@ -1007,6 +1008,7 @@ const CONFIG = {
     craters: 210,            // bomb and shell craters
     banks: [[12.5, -8, 1.2], [19, -13.5, 1.4], [26, -7.5, 1.5], [31, -13, 1.35], [37.5, -8, 1.6], [39, -17, 1.2], [28, -23, 0.9], [17, -23, 1.1], [57.6, -150, 0], [44, -131, 0.3], [75, -121, -0.25], [55, -84, 0.2]], // heaps of thrown-up earth on the clifftop to hide behind: across, toward the sea, which way they lie
     beachCraters: [[2.2, 24, 2.7], [-7, 18.5, 2.6], [10.5, 17.5, 2.9], [0.5, 13, 2.4], [17.5, 11.5, 2.6], [-12, 10.5, 2.5], [8, 8.5, 2.2]], // craters put on purpose on the beach below the ropes: across, toward the sea, size (3.2 at most)
+    foxholes: [[57.6, -147.4, 1.7], [49.8, -151.2, 1.6], [65, -150, 1.6], [42, -153.4, 1.6], [70, -147.4, 1.5]], // holes dug beside the coast road (Part 3)
     grass: 3600,             // tufts of grass near the edge
     pebbles: 900,            // stones round your feet
     smoke: 13,               // puffs in each column of smoke
@@ -1040,7 +1042,10 @@ Object.assign(CONFIG, {
   },
   weapons: {                 // Q or SWAP switches between them
     garand: { clip: 8,  spare: 56,  reload: 2.2, fireDelay: 0.28 },
-    tommy:  { clip: 30, spare: 120, reload: 3.0, fireDelay: 0.085, longRangeKill: 0.4 }, // longRangeKill: chance a hit beyond 45 m stops a man
+    tommy:  { auto: true, clip: 30, spare: 120, reload: 3.0, fireDelay: 0.085, longRangeKill: 0.4 }, // longRangeKill: chance a hit beyond 45 m stops a man
+    kar:    { clip: 5,  spare: 10,  reload: 2.6, fireDelay: 1.25 },  // the three German guns you can pick up in Part 3
+    mp40:   { auto: true, clip: 32, spare: 32, reload: 2.8, fireDelay: 0.115, longRangeKill: 0.4 },
+    mg42:   { auto: true, clip: 50, spare: 50, reload: 4.5, fireDelay: 0.055, longRangeKill: 0.9 },
   },
   mg: {                      // the German machine gun
     aimChance: 0.5,          // chance a burst is aimed at you when the gun can see you
@@ -1082,6 +1087,26 @@ Object.assign(CONFIG, {
     scoring: { nest: 1000, gun: 1500, sight: 200, quiet: 300, unseen: 2500 }, // unseen: bonus if nobody ever raised the alarm
     medals: { gold: 5 * 60, silver: 7 * 60, deathPenalty: 20 } // sneaking takes longer than fighting, so gold leaves time for it,
   },
+  // Part 3: Hold On
+  hold: {
+    garand: 16, tommy: 20,   // rounds you start with, besides the clip in the Garand
+    moon: [0.4, 0.5, 0.7], dark: [0.2, 0.255, 0.37], // how bright the moon and the night sky are (red, green, blue): higher = easier to see
+    flareEvery: 22, flareTime: 19, flareHigh: 58, flareLight: 0.85, // German flares: seconds between them, seconds they burn, metres up, how bright
+    sight: 42, sightFlare: 70, // how far they can see you in the dark, and under a flare (metres)
+    squadAim: 0.6,           // how well your own men shoot in the dark (1 = as by day)
+    rush: 4.6, stop: [2.4, 5], close: 11, // attackers: metres per second, seconds they stay down between rushes, how near they come
+    nadeFuse: 2.3, nadeReach: 5, nadeDamage: 80, // their stick grenades: seconds on the ground, metres, damage right next to it
+    lull: 45, firstTime: 110, secondTime: 80, overrun: [32, 24, 4], // seconds to search the dead; longest the first attack lasts; longest the second attack lasts before you must fall back; or after 32 s, as soon as 4 men are within 24 m of you
+    farthest: -204,          // how far out you may go to search (metres inland)
+    dash: 0.32, lampAim: 0.09, // the signal lamp: seconds that make a long flash; how exactly you must aim at the ship
+    salvo: 5, shellReach: 7, callWait: 20, // the destroyer: shells each time, how far each one reaches, seconds between calls
+    // how the three levels differ. first, second, last: men in each attack · max: at one time · nade: seconds between a man's grenades · chase, flank: men behind you and beside you on the way back
+    easy:   { first: 8,  second: 12, last: 10, max: 5, nade: 16, chase: 2, flank: 2 },
+    normal: { first: 11, second: 18, last: 15, max: 7, nade: 12, chase: 4, flank: 4 },
+    hard:   { first: 14, second: 22, last: 18, max: 8, nade: 10,  chase: 6, flank: 6 },
+    scoring: { wave: 1500, lamp: 1500, shelled: 50, flag: 500, relief: 1000 },
+    medals: { gold: 5 * 60, silver: 7 * 60, deathPenalty: 20 },
+  },
   brains: {                  // smarter enemies on the clifftop
     on: true, runs: 14, leash: 18, keen: 8, // false = they hold one spot; metres they run and stray; seconds a man shoots quicker from new cover
     easy:   { movers: 1, nerve: 2,   flank: 0,    rest: 14, blind: 1 }, // movers: how many run at once · nerve: near misses before he moves · flank: chance he tries your side · rest: seconds between moves · blind: shots at where he last saw you
@@ -1111,7 +1136,7 @@ const flashLight = { position: V(), intensity: 0 }; // (the island has its own l
 
 /* =====================================================================
    THE GAME ENGINE FOR POINTE DU HOC (Iwo Jima's, changed by pdh_build.py): particles, sound, touch and keyboard, soldiers' thinking, your guns, grenades, jumping, what the screen shows.
-   Taken from Bastogne (December 2026) and trimmed; the level itself is in pdh_game.js, pdh_cliff.js and pdh_guns.js.
+   Taken from Bastogne (December 2026) and trimmed; the level itself is in pdh_game.js, pdh_cliff.js, pdh_guns.js and pdh_hold.js.
    Inside the code the enemy side is still called "de", like in the other battles: here those are the Germans.
    ===================================================================== */
 function softTexture() { // soft round dot used for smoke, fire, flashes and lights
@@ -1197,7 +1222,7 @@ function puff(pool, pos, o) { // adds one particle; the oldest one is reused whe
   const p = pool.list[pool.next]; pool.next = (pool.next + 1) % pool.list.length;
   p.sp.position.copy(pos); p.vel.set(o.vx || 0, o.vy || 0, o.vz || 0);
   p.life = p.max = o.life; p.s0 = o.s0; p.s1 = o.s1; p.op = o.op ?? 1; p.grav = o.grav || 0;
-  p.sp.material.color.set(o.color || '#ffffff'); p.sp.visible = true; p.sp.scale.set(o.s0, o.s0, 1);
+  p.sp.material.color.set(o.color || '#ffffff'); if (pool === smokePool && iwU.niteK.value > 0) p.sp.material.color.multiplyScalar(1 - 0.84 * iwU.niteK.value); p.sp.visible = true; p.sp.scale.set(o.s0, o.s0, 1);
 }
 function updatePool(pool, dt) {
   for (const p of pool.list) {
@@ -1760,8 +1785,8 @@ function hitPlayerFoot(dmg, from) {
 function shoot() {
   if (phase !== 'foot' || foot.carry || foot.fixed || foot.seated || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb) return;
   if (foot.ammo <= 0) { reload(); return; }
-  foot.ammo--; foot.fireCool = wSpec().fireDelay; const tommy = foot.weapon === 'tommy'; foot.kick = 1; foot.lastShot = mt; foot.shots++;
-  const fl = tommy ? tommyFlash : rifleFlash; if (tommy) sndTommy(); else sndGarand(); fl.visible = true; fl.material.rotation = rand(0, 6); setTimeout(() => { fl.visible = false; }, 40);
+  foot.ammo--; foot.fireCool = wSpec().fireDelay; const tommy = isAuto(foot.weapon); foot.kick = 1; foot.lastShot = mt; foot.shots++;
+  const fl = tommy ? tommyFlash : rifleFlash; if (foot.weapon === 'kar') { if (!recShot('kar98')) sndGarand(); boltClack(0.45); } else if (foot.weapon === 'mg42') { if (!recShot('mg42')) sndTommy(); } else if (tommy) sndTommy(); else sndGarand(); fl.visible = true; fl.material.rotation = rand(0, 6); setTimeout(() => { fl.visible = false; }, 40);
   camera.getWorldDirection(T1); lightFlash(T2.copy(camera.position).addScaledVector(T1, 1), 1.5);
   const spread = (foot.aim > 0.8 ? (tommy ? 0.012 : 0.0015) + (foot.speedNow > 0.5 ? 0.006 : 0) : (tommy ? 0.04 : 0.03) + (foot.speedNow > 0.5 ? 0.025 : 0)) * (tommy ? 1 + foot.burst * 0.04 : 1); // the Thompson climbs in long bursts
   foot.burst = tommy && mt - foot.lastShot2 < 0.15 ? Math.min(15, foot.burst + 1) : 0; foot.lastShot2 = mt;
@@ -1778,7 +1803,7 @@ function shoot() {
     const off = Math.hypot(o.x + T1.x * t - s.pos.x, o.z + T1.z * t - s.pos.z), y = o.y + T1.y * t, top = s.crouch ? 1.3 : 1.75;
     if (off < DIFF.aim && y - baseY(s) > 0.1 && y - baseY(s) < top) { hit = s; ht = t; }
   }
-  if (hit && tommy && ht * dxz > 45 && Math.random() > CW.tommy.longRangeKill) { foot.hitMarker = 0.15; hit = null; } // far away, the Thompson's little bullets often don't stop a man
+  if (hit && tommy && ht * dxz > 45 && Math.random() > (wSpec().longRangeKill ?? 1)) { foot.hitMarker = 0.15; hit = null; } // far away, the Thompson's little bullets often don't stop a man
   if (!hit) { menNearMiss(o, T1, endT); gbNear(o, T1, endT); }
   if (hit) { killSoldier(hit, true); foot.hits++; foot.hitMarker = 0.25; }
   else if (endT < 300) { // dust or wood chips where the bullet hits
@@ -1786,12 +1811,12 @@ function shoot() {
     puff(smokePool, T3, { life: 0.8, s0: 0.3, s1: 1.2, color: '#3b3735', op: 0.8, vy: 0.6 }); postHit(T3);
   }
   for (const s of soldiers) if (s.de && s.alive && s.pos.distanceTo(T5.set(player.pos.x, 0, player.pos.z)) < 150) { s.alerted = true; if (!s.target && los(s.pos.x, s.pos.z, player.pos.x, player.pos.z)) { s.target = 'P'; faceTo(s, player.pos.x, player.pos.z); } }
-  if (foot.ammo === 0) { if (!tommy) sndPing(); setTimeout(() => { if (phase === 'foot') reload(); }, 350); }
+  if (foot.ammo === 0) { if (foot.weapon === 'garand') sndPing(); setTimeout(() => { if (phase === 'foot') reload(); }, 350); }
 }
 function reload() {
   if (foot.climb || foot.carry || foot.fixed || foot.seated) return;
   if (foot.reloadT > 0 || foot.swapT > 0 || foot.ammo === wSpec().clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg('Out of ammo!', 1.5); return; }
-  foot.reloadT = wSpec().reload; foot.trigger = false; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9); if (foot.weapon === 'tommy') boltClack(wSpec().reload - 0.25);
+  foot.reloadT = wSpec().reload; foot.trigger = false; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9); if (isAuto(foot.weapon)) boltClack(wSpec().reload - 0.25);
 }
 
 /* ---------- Jumping, and climbing over low things ----------
@@ -1928,25 +1953,25 @@ function whistle(dur = 0.9) { // an incoming shell: a falling whistle that ends 
 }
 
 const CW = CONFIG.weapons;
-const wSpec = () => CW[foot.weapon];
+const wSpec = () => CW[foot.weapon], isAuto = w => !!CW[w].auto;
 // the Thompson: wooden stock and front grip, a plain barrel, a straight 30-round magazine
 const tommyView = new THREE.Group(); tommyView.visible = false; camera.add(tommyView);
 const tommyFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: SOFT, color: '#ffcf70', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
 tommyFlash.scale.set(0.25, 0.25, 1); tommyFlash.visible = false; tommyView.add(tommyFlash);
 const TOMMY_HIP = V(0.17, -0.16, -0.3), TOMMY_AIM = V(0, -0.002, -0.15);
-const WNAME = { tommy: 'Thompson', garand: 'Garand' };
-function gunView() { return foot.weapon === 'tommy' ? tommyView : rifleView; }
+const WNAME = { tommy: 'Thompson', garand: 'Garand', kar: 'Kar 98k', mp40: 'MP 40', mg42: 'MG 42' };
+function gunView() { return isAuto(foot.weapon) ? tommyView : rifleView; }
 function selectWeapon(w, quiet) { // put away the gun you hold and take up another
   foot.mags[foot.weapon] = { ammo: foot.ammo, spare: foot.spare };
   foot.weapon = w;
   ({ ammo: foot.ammo, spare: foot.spare } = foot.mags[w]);
   foot.swapT = 0.45; foot.fireCool = 0.45; foot.trigger = false; foot.reloadT = 0;
-  tommyView.visible = w === 'tommy'; rifleView.visible = w === 'garand';
-  noise(0.08, 'bandpass', 1400, 0.2); if (!quiet) msg({ tommy: 'Thompson submachine gun', garand: 'M1 Garand rifle' }[w], 1.2);
+  tommyView.visible = isAuto(w); rifleView.visible = !isAuto(w); dressGun(w);
+  noise(0.08, 'bandpass', 1400, 0.2); if (!quiet) msg({ tommy: 'Thompson submachine gun', garand: 'M1 Garand rifle', kar: 'German Kar 98k rifle', mp40: 'German MP 40', mg42: 'German MG 42' }[w], 1.2);
 }
 function swapWeapon() {
   if (foot.reloadT > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb || foot.carry || foot.fixed || foot.seated) return;
-  const order = ['garand', 'tommy'];
+  const order = foot.slots || ['garand', 'tommy'];
   selectWeapon(order[(order.indexOf(foot.weapon) + 1) % order.length]);
 }
 fbtn('fbSwap', () => swapWeapon());
@@ -1961,9 +1986,9 @@ for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('fbFire').add
 function sndTommy() { if (recShot('thompson')) return; noise(0.07, 'bandpass', 1200, 0.5); noise(0.14, 'lowpass', 600, 0.5); } // a deeper thump than the Thompson
 function updateWeapons(dt) {
   foot.swapT -= dt;
-  if (foot.trigger && foot.weapon === 'tommy' && phase === 'foot') shoot();
+  if (foot.trigger && isAuto(foot.weapon) && phase === 'foot') shoot();
   // the Thompson view follows the same moves as the rifle (aiming, kick, reloading)
-  if (foot.weapon === 'tommy') {
+  if (isAuto(foot.weapon)) {
     const v = tommyView;
     const lower = foot.climb ? climbLower() : foot.reloadT > 0 ? Math.sin(Math.min(1, (wSpec().reload - foot.reloadT) / wSpec().reload) * Math.PI) : foot.throwT > 0 || foot.swapT > 0 ? 0.8 : 0;
     v.position.lerpVectors(TOMMY_HIP, TOMMY_AIM, foot.aim);
@@ -2154,7 +2179,7 @@ function phDig(h, x, z) {
     if (p.k === 'pit') { if (Math.hypot(a, b) < 6.05) t = p.y - 1.06; else if (Math.abs(a) < 1.6 && b < -4) t = p.y - 1.06 * iwStep(-10.5, -6.2, b); } else if (p.k === 'shelter' && Math.abs(a) < 1.2 && b > 2.3 && b < 5.8) t = p.y - 1.35 * iwStep(5.8, 3.4, b); else if (p.k === 'casemate' && Math.abs(a) < 6 && Math.abs(b) < 7) t = p.y - 0.16;
     h += (t - h) * k;
   }
-  if (z > -40 || (z < -78 && z > -156 && x > 38 && x < 82)) for (const [bx, bz, a] of IW.banks) { const dx = x - bx, dz = z - bz; if (dx * dx + dz * dz > 14) continue; const u = dx * Math.cos(a) - dz * Math.sin(a), v = dx * Math.sin(a) + dz * Math.cos(a), k = 1 - iwStep(0.25, 1.35, Math.abs(v) + 0.18 * Math.sin(u * 2.3 + bx)); h += k * (1 - iwStep(1.3, 2.7, Math.abs(u))) * (0.95 + 0.16 * Math.sin(u * 3.1 + bz)); }
+  if (z > -40 || (z < -78 && z > -158 && x > 36 && x < 82)) for (const [bx, bz, a] of IW.banks) { const dx = x - bx, dz = z - bz; if (dx * dx + dz * dz > 14) continue; const u = dx * Math.cos(a) - dz * Math.sin(a), v = dx * Math.sin(a) + dz * Math.cos(a), k = 1 - iwStep(0.25, 1.35, Math.abs(v) + 0.18 * Math.sin(u * 2.3 + bx)); h += k * (1 - iwStep(1.3, 2.7, Math.abs(u))) * (0.95 + 0.16 * Math.sin(u * 3.1 + bz)); }
   if (z < -150 && z > -330) { const r = Math.abs(z - phRoad(x)); if (r < 9) h += (phHigh(x, phRoad(x)) + 0.12 - h) * (1 - iwStep(3, 9, r)); if (x > 30 && x < 130 && z > -265) { const l = phLane(x, z); if (l < 7) h += -1.4 * (1 - iwStep(1.3, 3, l)) + 0.8 * iwStep(2.4, 3.8, l) * (1 - iwStep(4.6, 7, l)) * (z > -187 ? iwStep(2.4, 3.8, Math.abs((x - 44) * 0.8 + (z + 174) * 0.6)) : 1); } /* no bank across the mouth of the lane */ }
   return h;
 }
@@ -2172,6 +2197,7 @@ const iwCraters = new Map(), iwCraterList = [];
     const x = -150 + iwHash(k, 1) * 400, z = -170 + iwHash(k, 2) * 280, d = iwInland(x, z), r = d < 0 ? 1.2 + iwHash(k, 3) * 2 : 2 + Math.pow(iwHash(k, 3), 1.7) * 7.5; if (phPads.some(p => Math.hypot(p.x - x, p.z - z) < p.R - 3 + r * 1.3) || Math.abs(z - phRoad(x)) < 5 + r * 1.5) continue; if (d < -17 || (d < 0 && (d > -r - 4 || k % 5)) || (d > 0 && d < 2) || (x > PH_WALL[0] - r * 1.8 && x < PH_WALL[1] + r * 1.8 && z > -r * 1.8 - 5)) continue;
     if (iwHash(k, 4) > iwStep(-170, -70, z) * iwStep(-150, -40, x) + 0.12) continue; if (iwCraterList.some(c => Math.hypot(c[0] - x, c[1] - z) < (c[2] + r) * 0.82)) continue; add(x, z, r); n++;
   }
+  for (const [x, z, r] of IW.foxholes) add(x, z, r);
 }
 const phHole = (h, x, z, low) => { const list = iwCraters.get(Math.floor(x / 16) * 1000 + Math.floor(z / 16)); if (list) for (const [cx, cz, r] of list) { if (low !== r < 3.3 && low) continue; const q = Math.hypot(x - cx, z - cz) / r + (iwNoise(x / 2.1, z / 2.1) - 0.5) * 0.3 + (iwNoise(x / 0.8, z / 0.8) - 0.5) * 0.08; if (q < 1.7) h += q < 1 ? -Math.min(3.4, r * 0.42) * (1 - q * Math.abs(q)) + 0.13 * r * q * q : 0.13 * r * (1 - iwStep(1, 1.7, q)); } return h; };
 const phSheet = [(x, z) => phHole(phLow(x, z, iwInland(x, z)), x, z, true), (x, z) => phDig(phHole(phHigh(x, z), x, z, false), x, z)]; // 0 = the beach, 1 = the top
@@ -2258,7 +2284,8 @@ function phStones(kind) {
 const iwEye = { value: camera.position };
 const iwU = { // one set of numbers for every shader, so the haze always matches the horizon
   time: { value: 0 }, sun: { value: IW_SUN }, sunC: { value: new THREE.Color(IW.sunColour).multiplyScalar(IW.sunPower) }, skyC: { value: new THREE.Color(IW.shadeColour).multiplyScalar(IW.shadePower) },
-  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, grey: { value: IW.cloud }, caveOn: { value: 0 }, torchP: { value: V() }, torchD: { value: V(0, 0, -1) }, torchC: { value: new THREE.Color(0, 0, 0) }, lamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, flashL: { value: new THREE.Vector4(0, 0, 0, 0) },
+  hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, grey: { value: IW.cloud }, caveOn: { value: 0 }, niteK: { value: 0 }, nl: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, nc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 1)) }, // (niteK: 1 = night; nl, nc: up to four lights in the dark: place and strength, colour and how far)
+  torchP: { value: V() }, torchD: { value: V(0, 0, -1) }, torchC: { value: new THREE.Color(0, 0, 0) }, lamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, flashL: { value: new THREE.Vector4(0, 0, 0, 0) },
   isle: { value: null }, grain: { value: null }, rockT: { value: null }, pebT: { value: null }, box: { value: new THREE.Vector4(IW_MAP.x0, IW_MAP.z0, 1 / IW_MAP.w, 1 / IW_MAP.d) },
 };
 const IW_COMMON = `
@@ -2267,7 +2294,11 @@ const IW_COMMON = `
     vec3 d = vW - torchP; float r = length(d); d /= max(r, .001); float c = dot(d, torchD), cone = .5 * smoothstep(.78, .93, c) + .6 * smoothstep(.92, .985, c); vec3 L = vec3(.02, .022, .028) * (.7 + .3 * N.y) + torchC * (cone * (.2 + .8 * max(dot(N, -d), 0.)) / (1. + .02 * r + .022 * r * r) + .07 / (1. + r));
     for (int i = 0; i < 4; i++) { vec3 q = lamps[i].xyz - vW; float s = length(q), w = lamps[i].w; L += (w < 0. ? vec3(.8, .92, 1.) * -w : vec3(1., .56, .24) * w) * (.35 + .65 * max(dot(N, q / max(s, .001)), 0.)) / (1. + .55 * s * s); }
     vec3 f = flashL.xyz - vW; return L + vec3(1., .78, .45) * flashL.w / (1. + .12 * dot(f, f)); }
-  vec3 hazed(vec3 c, float d, float y) { vec3 to = normalize(vW - cameraPosition); float k = 1. - exp(-d * haze * mix(1., .55, clamp(y / 90., 0., 1.))); return mix(c, hazeC + sunC * .05 * pow(max(dot(to, sun), 0.), 6.), k); }`;
+  vec3 hazed(vec3 c, float d, float y) { vec3 to = normalize(vW - cameraPosition); float k = 1. - exp(-d * haze * mix(1., .55, clamp(y / 90., 0., 1.))); return mix(c, hazeC + sunC * .05 * pow(max(dot(to, sun), 0.), 6.), k); }
+  uniform float niteK; uniform vec4 nl[4], nc[4];
+  vec3 skyN() { vec3 L = skyC; if (niteK > .01) { vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); for (int i = 0; i < 4; i++) { vec3 q = nl[i].xyz - vW; float s = dot(q, q); L += nc[i].rgb * nl[i].w * (.3 + .7 * max(dot(n, q) * inversesqrt(s + .01), 0.)) / (1. + s / nc[i].w); } } return L; } // the sky's light, and at night flares, fires and gun flashes
+  #define skyC skyN()
+`;
 const iwShader = (vertex, fragment, o = {}) => new THREE.ShaderMaterial(Object.assign({ uniforms: iwU, vertexShader: `varying vec3 vW; ${o.attr || ''} ${o.vary || ''} void main() { ${vertex} }`, fragmentShader: `${IW_COMMON} ${o.vary || ''} ${o.head || ''} void main() { ${fragment} }`, extensions: { derivatives: true } }, o.more || {}));
 
 /* ---------- The ground: big squares far away, 1 m squares at your feet ---------- */
@@ -2387,7 +2418,7 @@ function iwSky() {
     vec3 c = mix(hazeC, zenC, pow(up, .5)); c += sunC * (.05 * pow(s, 6.) + .16 * pow(s, 60.) + 1.1 * pow(s, 1800.) + 1.6 * smoothstep(.99978, .99999, s));
     if (D.y > .02) { vec2 q = D.xz / (D.y + .12); float n = texture2D(grain, q * .11 + time * .0004).r * .6 + texture2D(grain, q * .31 + time * .0007).r * .3 + texture2D(grain, q * .9).r * .12;
       float n2 = texture2D(grain, q * .11 + sun.xz * .02 + time * .0004).r * .6 + texture2D(grain, q * .31 + sun.xz * .03 + time * .0007).r * .3 + .06;
-      float cl = smoothstep(.52, .74, n) * smoothstep(.02, .16, D.y); c = mix(c, mix(vec3(.62, .66, .72), vec3(1., .985, .95), clamp(.55 + (n - n2) * 5., 0., 1.)), cl * .85); }
+      float cl = smoothstep(.52, .74, n) * smoothstep(.02, .16, D.y); c = mix(c, mix(vec3(.62, .66, .72), vec3(1., .985, .95), clamp(.55 + (n - n2) * 5., 0., 1.)) * (1. - .93 * niteK), cl * .85); }
     if (grey > 0.) { float n = texture2D(grain, D.xz / (D.y + .25) * .16 + time * .0006).r * .6 + texture2D(grain, D.xz / (D.y + .25) * .5 + time * .001).r * .4; c = mix(c, mix(hazeC, zenC, smoothstep(0., .5, up)) * (.82 + .4 * n), grey); }
     gl_FragColor = vec4(c, 1.);`, { vary: 'varying vec3 vD;', more: { side: THREE.BackSide, depthWrite: false } }));
   m.frustumCulled = false; m.renderOrder = -2; return m;
@@ -2997,7 +3028,7 @@ function phMenUpdate(dt) {
 }
 /* =====================================================================
    THE GAME AT POINTE DU HOC, shared by all its parts: the men, the German machine guns, checkpoints, medals, saving, menus, and what happens every frame.
-   A part is one entry in PARTS (see pdh_cliff.js and pdh_guns.js): first (its first checkpoint), start(checkpoint), stage(dt), and what its end screen says.
+   A part is one entry in PARTS (see pdh_cliff.js, pdh_guns.js and pdh_hold.js): first (its first checkpoint), start(checkpoint), stage(dt), and what its end screen says.
    ===================================================================== */
 const soldiersIn = () => soldiers.filter(s => s.alive);
 const mark = { on: false, p: V(), label: '' };   // the orange marker showing where to go
@@ -3077,15 +3108,19 @@ function rideSoldier(s, dt) { // standing in a landing craft, then down its ramp
   const L = s.on, go = L.outT > s.outAt; s.moving = 0; if (go) { s.at[1] += 2.7 * dt; s.at[0] += (clamp(s.at[0], -0.4, 0.4) - s.at[0]) * Math.min(1, dt * 3); s.moving = 2.7; s.crouch = false; s.yaw = L.yaw; } else s.yaw = L.yaw + s.yaw0;
   craftSpot(L, s.at[0], s.at[1], phA); s.pos.set(phA.x, 0, phA.z); if (!go) { s.mm.x = s.pos.x; s.mm.z = s.pos.z; } if (s.at[1] > 8.5) { s.on = null; if (s.name) s.role = 'follow'; else { s.role = 'hold'; s.home.set(s.then[0], 0, s.then[1]); s.speed = rand(3.4, 4.4); s.stay = true; } }
 }
-function mouthRun(s, dt) { if (s.quiet) quietMan(s, dt); else if (s.rope !== undefined) climbMan(s, dt); else edgeMan(s, dt); } // men with s.out set are moved by the part itself
+function mouthRun(s, dt) { if (s.quiet) quietMan(s, dt); else if (s.storm) stormMan(s, dt); else if (s.friend) friendWalk(s, dt); else if (s.rope !== undefined) climbMan(s, dt); else edgeMan(s, dt); } // men with s.out set are moved by the part itself
 const spawnSquad = (x, z, yaw = 0) => { for (const [name, slot] of SQUAD) addSoldier(false, 'follow', x + (slot - 1) * 1.7, z + 2 + slot * 0.5, { name, slot, b: slot, yaw: yaw + Math.PI, gun: ['thompson', 'bar', 'garand'][slot] }); };
+function dressGun(w) { // your own view of the gun: the bolt rifle shares the Garand's place, the other automatics the Thompson's
+  const v = isAuto(w) ? tommyView : rifleView, [name, L, R] = GUN_LOOK[w], M = v.children.filter(m => m.isMesh); if (!M.length || v.userData.now === w) return; v.userData.now = w; M[0].geometry = IG[name]; M[1].position.set(...L); M[2].position.set(...R); IG[name].computeBoundingBox(); (isAuto(w) ? tommyFlash : rifleFlash).position.z = IG[name].boundingBox.min.z - 0.07;
+}
+const GUN_LOOK = { garand: ['garand', [0, -0.1, -0.3], [0, -0.125, 0.1]], tommy: ['thompson', [0, -0.07, -0.25], [0, -0.115, 0.06]], kar: ['kar98k', [0, -0.09, -0.27], [0, -0.115, 0.12]], mp40: ['mp40', [0, -0.12, -0.17], [0, -0.12, 0.05]], mg42: ['mg42', [0, -0.12, -0.26], [0, -0.13, 0.12]] };
 const postHit = () => {}, postBlast = () => {};
 
 /* ---------- Starting, or starting again from a checkpoint ---------- */
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)), more: PARTS[part].keep ? PARTS[part].keep() : null }; }
 function startPart(cp, keepMouse) {
   if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
-  part = +Object.keys(PARTS).find(n => PARTS[n].starts[cp]); const P = PARTS[part]; Object.assign(GRID, gridOne); clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0; clearPools(); impacts.length = timers.length = groundFires.length = 0; mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
+  part = +Object.keys(PARTS).find(n => PARTS[n].starts[cp]); const P = PARTS[part]; Object.assign(GRID, gridOne); phNight('day'); ghShow(false); GC.enemySight = SIGHT0; GC.allyAccuracy = ALLY0; foot.slots = ['garand', 'tommy']; clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0; clearPools(); impacts.length = timers.length = groundFires.length = 0; mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
   const first = cp === P.first; if (first) run.deaths = 0; const s0 = first ? null : saved[cp], W0 = CONFIG.weapons;
   Object.assign(foot, { score: s0 ? s0.score : 0, kills: s0 ? s0.kills : 0, shots: s0 ? s0.shots : 0, hits: s0 ? s0.hits : 0, runT: s0 ? s0.runT : 0, mags: s0 ? JSON.parse(JSON.stringify(s0.mags)) : { garand: { ammo: W0.garand.clip, spare: W0.garand.spare }, tommy: { ammo: W0.tommy.clip, spare: W0.tommy.spare } }, weapon: 'garand', trigger: false, swapT: 0, burst: 0, lastShot2: 0 });
   ({ ammo: foot.ammo, spare: foot.spare } = foot.mags.garand); if (foot.ammo + foot.spare < 24) foot.spare += 24; Object.assign(player, { hp: GC.health, dead: false, hits: s0 ? s0.taken : 0, invuln: 0 });
@@ -3093,7 +3128,7 @@ function startPart(cp, keepMouse) {
   phase = 'foot'; show(null); calloutT = 0; $('callout').style.opacity = 0; $('water').style.opacity = 0; $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 250);
   document.body.classList.add('foot'); objective.style.display = 'block'; setPrompt(null); setUse(null); camera.fov = 70; camera.updateProjectionMatrix(); const [x, z] = P.starts[cp]; player.pos.set(x, 0, z); clockAdd = P.starts[cp][3] || 0; P.start(cp, s0 && s0.more); if (!foot.seated) camera.position.set(x, iwH(x, z) + 1.65, z); gunUp(!foot.seated); saved[cp] = snapshot();
 }
-function gunUp(on) { rifleView.visible = on && foot.weapon === 'garand'; tommyView.visible = on && foot.weapon === 'tommy'; $('ammo').style.display = on ? 'block' : 'none'; $('fbSwap').classList.toggle('show', on); $('footBtns').style.visibility = on ? '' : 'hidden'; $('fbUse').style.visibility = on ? '' : 'visible'; }
+function gunUp(on) { rifleView.visible = on && !isAuto(foot.weapon); tommyView.visible = on && isAuto(foot.weapon); dressGun(foot.weapon); $('ammo').style.display = on ? 'block' : 'none'; $('fbSwap').classList.toggle('show', on); $('footBtns').style.visibility = on ? '' : 'hidden'; $('fbUse').style.visibility = on ? '' : 'visible'; }
 function hideFootUI() { document.body.classList.remove('foot', 'rope'); $('obj').style.display = 'none'; $('ammo').style.display = 'none'; rifleView.visible = false; tommyView.visible = false; $('fbSwap').classList.remove('show'); foot.aimTouch = false; foot.crouch = false; foot.trigger = false; $('fbAim').classList.remove('on'); $('fbCrouch').classList.remove('on'); setUse(null); mark.on = false; $('hint').textContent = ''; }
 function setHint(text, secs) { $('hint').textContent = text; foot.hintT = secs; }
 function say(key, t, text, who = 'Sgt. Harlan') { key = foot.stage + ':' + key; if (!foot.said[key] && foot.stageT >= t) { foot.said[key] = 1; callout(text, true, who); calloutT = 3.4; } } // (each stage has its own lines)
@@ -3132,8 +3167,8 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
-$('startBtn').onclick = () => startPart(PARTS[1].first); $('part2Btn').onclick = () => startPart(PARTS[2].first); $('nextBtn').onclick = () => startPart(PARTS[part + 1].first); $('againBtn').onclick = () => startPart(PARTS[part].first);
+function toMenu() { camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); phNight('day'); ghShow(false); for (const f of gh.flares) scene.remove(f.m); gh.flares.length = 0; for (const b of gh.bombs) scene.remove(b.m); gh.bombs.length = 0; timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
+$('startBtn').onclick = () => startPart(PARTS[1].first); $('part2Btn').onclick = () => startPart(PARTS[2].first); $('part3Btn').onclick = () => startPart(PARTS[3].first); $('nextBtn').onclick = () => startPart(PARTS[part + 1].first); $('againBtn').onclick = () => startPart(PARTS[part].first);
 $('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); }; $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-pdh-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 function showQuality() { const t = 'Picture: ' + QUALITY_NAMES[quality.picked] + (quality.picked === 'auto' ? ' (' + quality.level + ')' : ''); $('qualityBtn').textContent = t; $('qualityBtn2').textContent = t; }
@@ -3364,7 +3399,7 @@ function guBuild(G) {
       if (last) for (const d of [0, 0.4]) { const a = last.clone(), b = tip.clone(); a.y -= d; b.y -= d; const m = a.clone().lerp(b, 0.5); m.y -= 0.08; wire(a, m); wire(m, b); } last = tip; if (n++ % 4 === 1) signs.push([tip.x - side * 0.05, tip.y - 0.1, tip.z, -side * Math.PI / 2 + (iwHash(z, 9) - 0.5) * 0.6]); } }
   { const m = new THREE.Mesh(mergeColored(L), iwMats.lit); m.userData.painted = true; G.add(m); }
   { const c = document.createElement('canvas'); c.width = 128; c.height = 72; const q = c.getContext('2d'); q.fillStyle = '#cfc7ae'; q.fillRect(0, 0, 128, 72); q.fillStyle = 'rgba(70,50,30,.25)'; for (let k = 0; k < 40; k++) q.fillRect(iwHash(k, 1) * 128, iwHash(k, 2) * 72, 2 + iwHash(k, 3) * 14, 1.5); q.fillStyle = '#1c1a17'; q.font = '700 24px Oswald, Arial, sans-serif'; q.textAlign = 'center'; q.fillText('ACHTUNG', 64, 31); q.fillText('MINEN', 64, 60); // a painted board
-    const g = mergeSigns(signs), m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide, emissive: '#5a564c', emissiveMap: null })); G.add(m); }
+    const g = mergeSigns(signs), m = gu.signs = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide, color: '#9e9e9e' })); G.add(m); }
   G.add(guTracks());
   // the bunker's machine gun fires out of the opening toward the sea; the second one stands behind a bank of earth by the road
   gu.mg = makeMG({ yaw: GU_BUNKER[2], every: GU.mgEvery, live: () => part === 2 && !!(gu.mg.crew && gu.mg.crew.alive) }); gu.mg2 = makeMG({ yaw: 0.05, every: GU.mgEvery, live: () => part === 2 && !!(gu.mg2.crew && gu.mg2.crew.alive) && player.pos.z < -66 });
@@ -3487,9 +3522,170 @@ PARTS[2] = {
   },
 };
 function guFieldMen() { guCrew(gu.mg2, ...GU_FENCE, 0.05); gu.mg2.crew.pos.z -= 1.7; guRiflemen(GU_FIELD); }
+/* =====================================================================
+   PART 3: HOLD ON, the night of 6 June to the morning of 8 June 1944.
+   Stages: line (the first attack on the coast road), lull (search the dead for guns and rounds), second (the big attack), back (fall back to the cliff in the dark),
+   cliff (send for help with a signal lamp), hold (the destroyer's shells and the last attack), dawn (8 June: the flag and the relief), won.
+   You start nearly out of ammunition: German guns lie where their owners fell. Night, flares and fires: phNight. Settings: CONFIG.hold.
+   ===================================================================== */
+const GH = CONFIG.hold, ghLevel = () => GH[Object.keys(DIFFS).find(k => DIFFS[k] === DIFF)] || GH.normal;
+const GH_HOLES = [[57.6, -147.6], [49.8, -151.4], [65, -150.2], [42, -153.6], [70, -147.5]]; // the holes: yours, Harlan, Nowak, Tully, two more men
+const GH_LAMP = [36, -3.4], GH_SHIP = V(-60, 13, 560), GH_FLAG = [47, -11];
+const ghGrid = { x0: 14, z0: -260, nx: 130, nz: 262 }, gh = { left: 0, wave: 0, spawnT: 0, flares: [], bombs: [], shipT: 0, sos: null, lampOn: 0, call: 0 };
+const SIGHT0 = CONFIG.ground.enemySight, ALLY0 = CONFIG.ground.allyAccuracy;
+
+/* ---------- Night, dusk and dawn: the same land in another light ---------- */
+const phCol = (r, g, b) => new THREE.Color(r, g, b), SKIES = {
+  day: { sunC: iwU.sunC.value.clone(), skyC: iwU.skyC.value.clone(), hazeC: iwU.hazeC.value.clone(), zenC: iwU.zenC.value.clone(), haze: iwU.haze.value, nite: 0 },
+  dusk: { sunC: phCol(0.42, 0.42, 0.5), skyC: phCol(0.31, 0.33, 0.43), hazeC: phCol(0.42, 0.31, 0.3), zenC: phCol(0.1, 0.13, 0.22), haze: 0.0011, nite: 0.75 },
+  night: { sunC: phCol(...GH.moon), skyC: phCol(...GH.dark), hazeC: phCol(0.13, 0.17, 0.25), zenC: phCol(0.03, 0.042, 0.08), haze: 0.0009, nite: 1 },
+  dawn: { sunC: phCol(1.45, 1.05, 0.72), skyC: phCol(0.47, 0.5, 0.58), hazeC: phCol(0.74, 0.66, 0.6), zenC: phCol(0.34, 0.43, 0.55), haze: 0.0008, nite: 0 },
+};
+function phNight(a, b = a, t = 0) { const A = SKIES[a], B = SKIES[b]; for (const k of ['sunC', 'skyC', 'hazeC', 'zenC']) iwU[k].value.copy(A[k]).lerp(B[k], t); iwU.haze.value = iwMix(A.haze, B.haze, t); iwU.niteK.value = iwMix(A.nite, B.nite, t); if (gu.signs) gu.signs.material.color.setScalar(iwMix(0.62, 0.12, iwU.niteK.value)); }
+function ghLights(dt) { // what lights the dark: the last flash, two flares, the nearest fire
+  const L = iwU.nl.value, C = iwU.nc.value; L[0].set(flashLight.position.x, flashLight.position.y, flashLight.position.z, flashScore > 0.02 ? Math.min(3, flashScore * 3) : 0); C[0].set(1, 0.72, 0.42, 160);
+  for (let i = gh.flares.length - 1; i >= 0; i--) { const f = gh.flares[i]; f.t += dt; f.p.y -= 2.1 * dt; f.p.x += 0.9 * dt; const k = clamp(f.t * 2, 0, 1) * clamp((GH.flareTime - f.t) / 3, 0, 1); f.m.position.copy(f.p); f.m.material.opacity = k * rand(0.8, 1); f.m.scale.setScalar(rand(0.36, 0.46)); f.k = k * rand(0.88, 1.05); if (Math.random() < dt * 7 && k > 0.2) puff(smokePool, f.p, { life: 4, s0: 0.8, s1: 5, color: '#ffffff', op: 0.35, vy: 1.4, vx: 1 }); if (f.t > GH.flareTime) { scene.remove(f.m); f.m.material.dispose(); gh.flares.splice(i, 1); } }
+  for (let i = 0; i < 2; i++) { const f = gh.flares[i]; if (f) { L[1 + i].set(f.p.x, f.p.y, f.p.z, f.k * GH.flareLight); C[1 + i].set(0.95, 0.98, 0.86, 2600); } else L[1 + i].w = 0; }
+  let best = null, bd = 1e9; for (const f of groundFires) { const d = f.p.distanceTo(camera.position); if (d < bd) { bd = d; best = f; } } if (best) { L[3].set(best.p.x, best.p.y + 1.6, best.p.z, rand(0.75, 1)); C[3].set(1.3, 0.62, 0.24, 60); } else L[3].w = 0;
+  if (gh.lampOn > 0) { L[3].set(GH_LAMP[0], groundY(...GH_LAMP) + 1.4, GH_LAMP[1] + 0.5, 0.8); C[3].set(0.9, 0.95, 1, 12); }
+}
+function ghFlare(x, z, green) { if (gh.flares.length > 1) return; const m = dot(green ? '#9dffb0' : '#f6ffe2', 0.4, 0); scene.add(m); gh.flares.push({ m, t: 0, k: 0, p: V(x, iwH(x, z) + GH.flareHigh, z) }); noiseAt(0.5, 'bandpass', 900, 1.2, T1.set(x, 34, z)); later(0.5, () => noise(0.25, 'lowpass', 500, 0.16)); }
+const ghDark = () => { GC.enemySight = gh.flares.some(f => f.k > 0.3) ? GH.sightFlare : GH.sight; };
+
+/* ---------- German guns you can take, and the rounds in their pouches ---------- */
+const LOOT = { kar98k: ['kar', 'his rifle, a Karabiner 98', 15], mp40: ['mp40', 'his MP 40 submachine gun', 48], mg42: ['mg42', 'the MG 42 machine gun', 75] };
+const lootNear = () => { let best = null, bd = 2.2; for (const s of soldiers) if (s.de && !s.alive && !s.hid && s.loot !== 0 && LOOT[s.gun0]) { const d = Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z); if (d < bd) { bd = d; best = s; } } return best; };
+function takeGun(s) {
+  const [k, , n] = LOOT[s.gun0]; s.loot = 0; foot.mags[foot.weapon] = { ammo: foot.ammo, spare: foot.spare }; if (Math.random() < 0.4) { foot.nades = Math.min(6, foot.nades + 1); later(1.3, () => msg('And a stick grenade', 1.2)); } noise(0.1, 'bandpass', 1500, 0.2); noise(0.08, 'bandpass', 2400, 0.16, 0.18);
+  if (foot.slots.includes(k)) { foot.mags[k].spare += n; foot.spare = foot.mags[foot.weapon].spare; msg(`${WNAME[k]}: ${n} more rounds`, 1.3); return; }
+  const empty = foot.slots.find(w => foot.mags[w].ammo + foot.mags[w].spare <= 0), out = empty || foot.weapon; foot.slots[foot.slots.indexOf(out)] = k; foot.mags[k] = { ammo: Math.min(CW[k].clip, n), spare: Math.max(0, n - CW[k].clip) }; if (out === foot.weapon) { foot.ammo = foot.spare = 0; } selectWeapon(k); later(1.1, () => { if (!foot.said.their) { foot.said.their = 1; callout("Careful with that. Our own boys shoot at the sound of it.", true, 'Sgt. Harlan'); calloutT = 3; } });
+}
+
+/* ---------- Building it ---------- */
+const ghBag = () => { const g = new THREE.SphereGeometry(1, 12, 8), p = g.attributes.position, f = v => Math.sign(v) * Math.pow(Math.abs(v), 0.55); for (let i = 0; i < p.count; i++) p.setXYZ(i, f(p.getX(i)), f(p.getY(i)), f(p.getZ(i))); g.computeVertexNormals(); return g; }; // a full, squarish sandbag
+function ghBuild(G) {
+  ghGrid.a = new Uint8Array(ghGrid.nx * ghGrid.nz); Object.assign(GRID, ghGrid); const nest = (x, z) => Math.hypot(x - NEST.x, z - NEST.z) < 2.4;
+  for (let j = 0; j < GRID.nz; j++) for (let i = 0; i < GRID.nx; i++) { const x = GRID.x0 + i + 0.5, z = GRID.z0 + j + 0.5; let v = 2; if (z > -178 && guRoom(x, z) > 0 && iwInland(x, z) > 1.3) v = 0; else if (x > 36 && x < 74 && z > -178 && z < -142) v = 0; else if (x > 40 && x < 128 && z > -246 && z < -157) v = 0; if (nest(x, z)) v = 2; if (phBlocked(x, z, 0.1)) v = 1; GRID.a[j * GRID.nx + i] = v; }
+  for (const [x, z, s, tree] of iwSolids) if (x > 16 && x < 130 && z > -246 && z < 0 && !tree && s > 0.35) gridRect(x, z, s * 0.6, s * 0.6, s > 1.2 ? 1 : 3);
+  const S = []; for (let k = 0; k < 9; k++) for (let l = 0; l < 4; l++) { const x = GH_LAMP[0] - 2 + k * 0.5 + (l % 2) * 0.22, z = GH_LAMP[1] - 2.1 - Math.pow((k - 4) / 4, 2) * -0.7; S.push([tf(ghBag(), x, groundY(x, z) + 0.08 + l * 0.17, z, 0, (k - 4) * -0.09 + rand(-0.1, 0.1), rand(-0.05, 0.05), 0.31, 0.1, 0.19), pick(['#8b7d5e', '#7f7256', '#948666'])]); gridRect(x, z, 0.2, 0.2, 3); }
+  for (const [hx, hz] of GH_HOLES) for (let k = 0; k < 7; k++) for (let l = 0; l < 2; l++) { const a = (k - 3 + l * 0.5) * 0.25, x = hx + Math.sin(a) * 2.4, z = hz - Math.cos(a) * 2.4; S.push([tf(ghBag(), x, iwH(x, z) + 0.06 + l * 0.17, z, rand(-0.06, 0.06), -a + rand(-0.12, 0.12), rand(-0.07, 0.07), 0.33, 0.1, 0.19), pick(['#8b7d5e', '#7f7256', '#948666'])]); if (!l) gridRect(x, z, 0.2, 0.2, 3); } // sandbags in front of the holes
+  { const m = new THREE.Mesh(mergeColored(S), iwMats.soft); m.userData.painted = true; G.add(m); gh.bags = m; }
+  { const L = [], y = groundY(...GH_LAMP); for (let k = 0; k < 3; k++) { const a = k * 2.09 + 0.5; L.push([tf(new THREE.CylinderGeometry(0.014, 0.018, 1.1, 5), Math.sin(a) * 0.2, 0.52, Math.cos(a) * 0.2, Math.cos(a) * -0.36, 0, Math.sin(a) * 0.36), '#3c3d30']); } L.push([tf(new THREE.CylinderGeometry(0.13, 0.1, 0.24, 14).rotateX(Math.PI / 2), 0, 1.14, 0.02), '#4c5138'], [tf(new THREE.CylinderGeometry(0.145, 0.145, 0.05, 14).rotateX(Math.PI / 2), 0, 1.14, 0.15), '#2f3226'], [tf(new THREE.BoxGeometry(0.03, 0.2, 0.03), 0.09, 1.02, -0.12), '#22241c'], [tf(new THREE.BoxGeometry(0.34, 0.22, 0.24), 0.45, 0.11, -0.1), '#474b33']); const m = new THREE.Mesh(mergeColored(L), iwMats.soft); m.userData.painted = true; m.position.set(GH_LAMP[0], y, GH_LAMP[1]); m.rotation.y = Math.atan2(GH_SHIP.x - GH_LAMP[0], GH_SHIP.z - GH_LAMP[1]); G.add(m); gh.lamp = m; }
+  gh.glow = dot('#eef6ff', 0.5, 0); scene.add(gh.glow); gh.reply = dot('#fff3d0', 0.16, 0); scene.add(gh.reply); gh.reply.position.copy(GH_SHIP); gh.mast = dot('#ffdf9c', 0.028, 0); scene.add(gh.mast); gh.mast.position.copy(GH_SHIP).add(V(6, 9, 0)); gh.glow.position.set(GH_LAMP[0], groundY(...GH_LAMP) + 1.15, GH_LAMP[1] + 0.32);
+  { const c = document.createElement('canvas'); c.width = 190; c.height = 100; const q = c.getContext('2d'); for (let k = 0; k < 13; k++) { q.fillStyle = k % 2 ? '#d9d5c8' : '#8f2a2c'; q.fillRect(0, k * 100 / 13, 190, 100 / 13 + 1); } q.fillStyle = '#25304f'; q.fillRect(0, 0, 76, 54); q.fillStyle = '#e2dfd4'; for (let j = 0; j < 6; j++) for (let i = 0; i < 8; i++) q.fillRect(5 + i * 9, 5 + j * 8.4, 3, 3); // 48 stars in 1944
+    const g = new THREE.PlaneGeometry(2.9, 1.55, 14, 8).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = GH_FLAG[0] + p.getX(i), z = GH_FLAG[1] + p.getZ(i); p.setXYZ(i, x, iwH(x, z) + 0.12 + 0.05 * iwNoise(x * 3, z * 3), z); } const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide })); m.visible = false; G.add(m); gh.flag = m; }
+  Object.assign(GRID, gridOne);
+}
+const ghShow = on => { gh.lamp.visible = gh.bags.visible = on; if (!on) { gh.flag.visible = false; gh.glow.material.opacity = gh.reply.material.opacity = 0; } gh.mast.material.opacity = on ? 0.8 : 0; };
+
+/* ---------- Germans who come at you: a rush, down, a few shots, another rush ---------- */
+const stormers = () => soldiers.filter(s => s.storm && s.alive);
+function addStorm(x, z, o = {}) { if (gh.left % 7 === 3) o.gun = 'mg42'; const g = Math.random(), s = addSoldier(true, 'storm', x, z, { storm: true, out: true, alerted: true, yaw: 0, gun: g < 0.3 ? 'mp40' : 'kar98k', rest: 0, hopT: 0, nadeT: rand(4, 10), way: null, ...o }); s.gun0 = o.gun || s.gun0 || (g < 0.3 ? 'mp40' : 'kar98k'); return s; }
+function ghGoal(s) { const st = foot.stage; if (st === 'back') return [player.pos.x, player.pos.z]; if (st === 'cliff' || st === 'hold') return [clamp(GH_LAMP[0] + (s.t0 - 0.5) * 22, 34, 58), -9]; const h = GH_HOLES[Math.floor(s.t0 * 3.99)]; return [h[0], h[1]]; }
+function stormHop(s) { // the next bit of ground: rather a hollow than the open
+  if (s.way && s.way.length) { s.hop = s.way.shift(); s.hopT = 9; return true; } const [gx, gz] = ghGoal(s), dx = gx - s.pos.x, dz = gz - s.pos.z, d = Math.hypot(dx, dz); if (d < GH.close) return false; let best = null, bs = -9;
+  for (let k = 0; k < 6; k++) { const go = Math.min(rand(8, 15), d - GH.close + 1), side = rand(-6, 6), x = s.pos.x + dx / d * go - dz / d * side, z = s.pos.z + dz / d * go + dx / d * side; if (blocked(x, z)) continue; const v = deepAt(x, z) + rand(0, 0.5); if (v > bs) { bs = v; best = [x, z]; } } if (!best) best = [s.pos.x + dx / d * 6, s.pos.z + dz / d * 6]; s.hop = best; s.hopT = 5; return true;
+}
+function stormMan(s, dt) {
+  if ((s.thinkT -= dt) <= 0) { s.thinkT = 0.25; thinkEnemy(s); } s.moving = 0;
+  if (s.rest <= 0 && s.hop) { s.crouch = false; moveSoldier(s, s.hop[0], s.hop[1], GH.rush, dt, false); if ((s.hopT -= dt) <= 0 || Math.hypot(s.hop[0] - s.pos.x, s.hop[1] - s.pos.z) < 0.7) { s.hop = null; s.path = null; s.rest = s.way && s.way.length ? 0.2 : rand(...GH.stop); s.fireT = rand(0.5, 1.2); } return; }
+  s.crouch = true; s.rest -= dt; if (s.target && s.seen) { const t = tpos(s.target); faceTo(s, t.x, t.z); if ((s.fireT -= dt) <= 0) { s.fireT = rand(1.5, 2.8); soldierShot(s, s.target, false); if (s.gun0 === 'mp40') later(0.13, () => { if (s.alive && s.target) soldierShot(s, s.target, false); }); } }
+  if (s.rest <= 0 && !stormHop(s)) s.rest = rand(2, 4); s.nadeT -= dt; const d = s.pos.distanceTo(player.pos); if (s.nadeT <= 0 && d < 24 && d > 6 && s.seen && s.target === 'P') { s.nadeT = ghLevel().nade * rand(0.8, 1.5); stickNade(s, d); }
+}
+function stickNade(s, d) { // a stick grenade: you have a moment to get away from it
+  if (gh.bombs.length > 1) return; const m = new THREE.Mesh(IG.grenade, iwMats.soft), T = 0.8 + d * 0.03, a = rand(0, 6.28), r = rand(0.5, 2.6), tx = player.pos.x + Math.cos(a) * r, tz = player.pos.z + Math.sin(a) * r, y0 = baseY(s) + 1.7, y1 = iwH(tx, tz) + 0.08; m.scale.setScalar(1.3); scene.add(m); gh.bombs.push({ m, t: 0, T, x0: s.pos.x, z0: s.pos.z, y0, tx, tz, y1, fuse: T + GH.nadeFuse }); msg('Grenade!', 1.1); callout('Granate!', false, 'German soldier');
+}
+function ghBombs(dt) {
+  for (let i = gh.bombs.length - 1; i >= 0; i--) { const b = gh.bombs[i]; b.t += dt; const k = Math.min(1, b.t / b.T); b.m.position.set(iwMix(b.x0, b.tx, k), iwMix(b.y0, b.y1, k) + Math.sin(k * Math.PI) * 3, iwMix(b.z0, b.tz, k)); b.m.rotation.x += dt * (k < 1 ? 9 : 0); if (b.t < b.fuse) continue; scene.remove(b.m); gh.bombs.splice(i, 1); const p = V(b.tx, 0, b.tz), d = Math.hypot(b.tx - player.pos.x, b.tz - player.pos.z), R = GH.nadeReach; explosion(T5.set(b.tx, b.y1 + 0.4, b.tz), 3); if (d < R && phase === 'foot') { hitPlayerFoot((1 - d / R) * GH.nadeDamage, p); muffle(clamp(1 - d / R, 0.2, 1)); } for (const s of soldiers) if (s.alive && s.de && Math.hypot(s.pos.x - b.tx, s.pos.z - b.tz) < 2) killSoldier(s, false); }
+}
+function ghSpawn(kind) { // one more man, out of the dark
+  if (kind === 'lane') { addStorm(rand(77, 80), rand(-209, -207), { way: [[70, -201], [57, -191.5], [48.5, -180], [45, -172]] }); return; }
+  if (kind === 'cliff') { addStorm(rand(35, 66), rand(-76, -68)); return; } const x = rand(113, 125); addStorm(x, rand(-241, -232), { way: [[x - rand(2, 16), rand(-216, -208)]] });
+}
+function ghWave(n, max, every, kinds) { gh.left = n; gh.max = max; gh.every = every; gh.kinds = kinds; gh.spawnT = 0; gh.start = foot.kills; }
+function ghSpawning(dt) { if (gh.left > 0 && (gh.spawnT -= dt) <= 0 && stormers().length < gh.max) { gh.spawnT = gh.every * rand(0.5, 1.3); const n = Math.min(gh.left, Math.random() < 0.5 ? 2 : 1); for (let k = 0; k < n; k++) { gh.left--; ghSpawn(pick(gh.kinds)); } } }
+const ghOver = () => gh.left <= 0 && stormers().length <= 1;
+function ghRunAway() { for (const s of stormers()) { s.storm = false; s.role = 'gone'; s.out = false; s.target = null; s.seen = false; s.hid = true; s.alive = false; s.gone = true; s.g.visible = false; } }
+function clearGermans() { for (const s of soldiers) if (s.de) { s.hid = true; s.alive = false; s.gone = true; s.g.visible = false; s.loot = 0; } }
+
+/* ---------- Your own men ---------- */
+function ghMen(cp) { // in their holes along the road, or round the lamp at the cliff
+  const line = cp === 'line' || cp === 'second'; const at = line ? [GH_HOLES[1], GH_HOLES[2], GH_HOLES[3]] : [[37, -9.4], [50.5, -9.4], [44, -6]]; spawnSquad(player.pos.x, player.pos.z); for (const s of soldiers) if (s.name) { const [x, z] = at[s.slot]; Object.assign(s, { role: 'hold', stay: true, yaw: Math.PI, crouch: true }); s.pos.set(x, 0, z); s.home.set(x, 0, z); s.mm.x = x; s.mm.z = z; }
+  for (const [x, z] of line ? [GH_HOLES[4], [46, -149]] : [[52, -9], [33.5, -10]]) { const s = addSoldier(false, 'hold', x, z, { yaw: Math.PI, crouch: true }); s.stay = true; s.lucky = true; }
+}
+function friendWalk(s, dt) { s.crouch = false; s.moving = 0; if (s.wi < s.walk.length && !(s.wi === 1 && !gh.flag.visible)) { const w = s.walk[s.wi], d = Math.hypot(w[0] - s.pos.x, w[1] - s.pos.z); if (d < 0.8) s.wi++; else { const a = Math.atan2(w[0] - s.pos.x, w[1] - s.pos.z); s.yaw += Math.atan2(Math.sin(a - s.yaw), Math.cos(a - s.yaw)) * Math.min(1, dt * 5); s.pos.x += Math.sin(s.yaw) * 1.5 * dt; s.pos.z += Math.cos(s.yaw) * 1.5 * dt; s.moving = 1.5; } } else if (s.pos.distanceTo(player.pos) < 25) faceTo(s, player.pos.x, player.pos.z); }
+
+/* ---------- The signal lamp ---------- */
+const SOS = '...---...', atLamp = () => Math.hypot(player.pos.x - GH_LAMP[0], player.pos.z - GH_LAMP[1]) < 2.3;
+const shipYaw = () => Math.atan2(player.pos.x - GH_SHIP.x, player.pos.z - GH_SHIP.z);
+function lampOnTo() { foot.fixed = true; foot.crouch = false; foot.trigger = false; foot.aimTouch = false; gh.sos = { i: 0, held: 0, at: null, show: 0, on: false, off: 0 }; rifleView.visible = tommyView.visible = false; player.pos.set(GH_LAMP[0] + 0.42, 0, GH_LAMP[1] - 0.8); setHint(isTouch() ? 'Turn to the ship. Tap FIRE for a short flash, hold it for a long one' : 'Turn to the ship. Tap Space or the mouse for a short flash, hold for a long one', 14); }
+function lampOff() { setHint('', 0); foot.fixed = false; foot.crouch = false; gh.sos = null; gh.lampOn = 0; gh.glow.material.opacity = 0; setPrompt(null); foot.useKind = null; gunUp(true); }
+function lampKey(down, time) { // a flash begins or ends; timed by the clock, so quick taps count even when the picture stutters
+  const Q = gh.sos; if (!Q || phase !== 'foot') return; if (down) { if (Q.on && Q.at === null) { Q.at = time; Q.show = 0.12; noise(0.03, 'bandpass', 2600, 0.14); } return; } if (Q.at === null) return;
+  const dash = (time - Q.at) / 1000 > GH.dash, want = SOS[Q.i] === '-'; Q.at = null; noise(0.03, 'bandpass', 1900, 0.1); if (dash === want) { Q.i++; Q.off = 0; foot.score += 50; } else { Q.i -= Q.i % 3; Q.wrong = want ? 'HOLD IT LONGER' : 'SHORTER: JUST A TAP'; Q.off = 1.3; }
+}
+addEventListener('keydown', e => { if (!e.repeat && (e.code === 'Space' || e.code === 'KeyE')) lampKey(true, e.timeStamp); }); addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'KeyE') lampKey(false, e.timeStamp); });
+canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) lampKey(true, e.timeStamp); }); addEventListener('pointerup', e => { if (e.pointerType === 'mouse') lampKey(false, e.timeStamp); });
+$('fbFire').addEventListener('pointerdown', e => lampKey(true, e.timeStamp)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('fbFire').addEventListener(ev, e => lampKey(false, e.timeStamp));
+function lampWork(dt) {
+  const Q = gh.sos; if (!Q) return; const a = Math.atan2(Math.sin(shipYaw() - foot.yaw), Math.cos(shipYaw() - foot.yaw)), on = Q.on = Math.abs(a) < GH.lampAim && Math.abs(foot.pitch) < 0.4; Q.off -= dt; if (Q.i === 0 && !Q.turned) { foot.yaw += clamp(a, -2.4 * dt, 2.4 * dt); foot.pitch *= Math.exp(-dt * 4); if (Math.abs(a) < 0.03 && Math.abs(foot.pitch) < 0.03) Q.turned = true; }
+  Q.show -= dt; Q.held = Q.at === null ? 0 : (performance.now() - Q.at) / 1000; gh.lampOn = Q.at !== null || Q.show > 0 ? 1 : 0;
+  gh.glow.material.opacity = gh.lampOn; const sign = i => SOS[i] === '-' ? '▬' : '●', L = Math.min(2, Math.floor(Q.i / 3)); $('prompt').style.display = 'block'; $('cutBar').style.display = 'block'; $('cutFill').style.width = (gh.lampOn ? Math.min(1, Q.held / GH.dash) : 0) * 100 + '%'; $('cutFill').style.background = SOS[Q.i] === '-' ? '#8fce5a' : Q.held > GH.dash * 0.8 ? '#e5482f' : '#e8c05a';
+  $('promptText').textContent = Q.off > 0 ? Q.wrong : !on ? 'TURN TO THE SHIP' : 'S O S'.split(' ')[L] + '   ' + [0, 1, 2].map(k => L * 3 + k < Q.i ? '✓' : sign(L * 3 + k)).join(' '); $('promptSmall').textContent = on ? (SOS[Q.i] === '-' ? 'long: hold' : 'short: tap') : Math.abs(foot.pitch) >= 0.4 ? 'look at the horizon' : a > 0 ? '← it lies to your left' : 'it lies to your right →';
+  if (Q.i >= SOS.length) { lampOff(); foot.score += GH.scoring.lamp; const blink = [0.6, 0.85, 1.1, 1.6, 2.1]; blink.forEach((t, i) => { later(t, () => { gh.reply.material.opacity = 1; }); later(t + (i > 2 ? 0.35 : 0.12), () => { gh.reply.material.opacity = 0; }); }); nextStage('answer'); }
+}
+
+/* ---------- The destroyer's guns ---------- */
+function navalShell(x, z) { whistle(1.3); later(1.3, () => { const p = V(x, iwH(x, z) + 0.8, z), d = Math.hypot(x - player.pos.x, z - player.pos.z); explosion(p, 11); for (let i = 0; i < 12; i++) puff(smokePool, p, { life: rand(1, 2.2), s0: 0.7, s1: 3, color: '#5a4732', op: 0.95, vx: rand(-6, 6), vy: rand(8, 18), vz: rand(-6, 6), grav: 14 }); shake = Math.max(shake, clamp(1.6 - d / 40, 0, 1.4)); menShellNear(x, z, 20); if (d < 60) muffle(clamp(0.8 - d / 60, 0.05, 0.7)); for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - x, s.pos.z - z) < GH.shellReach) { killSoldier(s, false); foot.score += GH.scoring.shelled; } if (d < 8 && phase === 'foot') hitPlayerFoot((1 - d / 8) * 80, p); }); }
+function salvo(x, z, n = GH.salvo) { const [, sx, sz] = IW_FLEET[0]; for (let i = 0; i < n; i++) later(i * 0.5, () => { puff(glowPool, T1.set(sx + rand(-22, 22), 9, sz), { life: 0.4, s0: 26, s1: 8, color: '#ffcf80' }); noise(1.2, 'lowpass', 120, 0.22, 0.5); let a = x + rand(-9, 9), b = z + rand(-7, 6); b = Math.min(b, -25); navalShell(a, b); }); }
+function callShip() { const L = stormers().filter(s => s.pos.z < -24); let x = 50, z = -42; if (L.length) { const s = pick(L); x = s.pos.x; z = s.pos.z; } gh.call = GH.callWait; salvo(x, z); msg('The destroyer answers', 1.4); gh.lampOn = 1; gh.glow.material.opacity = 1; later(0.4, () => { gh.lampOn = 0; gh.glow.material.opacity = 0; }); }
+
+PARTS[3] = {
+  key: 'ww2-pdh-p3', id: 'pointe-3', title: 'Hold On', first: 'line', medals: GH.medals, build: ghBuild,
+  starts: { line: [57.6, -147.2, -0.35, 988], second: [57.6, -147.2, -0.35, 1078], back: [56, -146, 2.9, 1128], cliff: [45, -12, 2.9, 1150], hold: [37, -5, 0, 1172] },
+  uses: { take: ['TAKE HIS GUN', ''], ready: ['READY', 'back in your hole: let them come'], lamp: ['TAKE THE SIGNAL LAMP', 'call the destroyer'], call: ['CALL THE DESTROYER', 'shells on the attackers'], flag: ['SPREAD OUT THE FLAG', 'so our own tanks can see who we are'] },
+  retry: { line: 'Try again', second: 'Try again at the second attack', back: 'Try again: fall back', cliff: 'Try again at the cliff', hold: 'Try again with the last attack' },
+  dead: { line: 'You were killed in the first night attack.', second: 'You were killed on the coast road.', back: 'You were killed on the way back to the cliff.', cliff: 'You were killed at the edge of the cliff.', hold: 'You were killed in the last attack.' },
+  won: 'Two days and two nights on a scrap of cliff, and the Rangers held it.',
+  history: 'This is how it was. After finding the guns the Rangers cut the coast road and dug in beside it. In the night of 6 June the Germans attacked three times: around 11:30, 1:00 and 3:00. The last attack broke the line, and the men who were left ran back to the cliff. They had so little ammunition that they fought with German weapons, and because those have their own sound, Rangers sometimes shot at Rangers. Radios failed, so messages went to the ships by signal lamp. One asked for ammunition and men; the destroyers USS Satterlee, Barton and Thompson fired again and again to keep the Germans off. The flag was spread on the rocks so that friendly guns would know them. Help coming along the coast from Omaha Beach reached them on 8 June. Of about 225 Rangers who landed here, only about 90 could still fight. You, your squad and the exact fights are made up, SOS stands in for the longer real messages, and the second day is left out.',
+  keep: () => ({ slots: foot.slots.slice(), weapon: foot.weapon }),
+  idle(dt) { PARTS[1].idle(dt); },
+  start(cp, more) {
+    PARTS[1].scene(); CL.state = 'top'; Object.assign(GRID, ghGrid); for (const f of gh.flares) scene.remove(f.m); for (const b of gh.bombs) scene.remove(b.m); Object.assign(gh, { flares: [], bombs: [], left: 0, sos: null, lampOn: 0, call: 0, flareT: 3, dawn: 0, relief: [] }); gu.guns.forEach(g => { g.t = 0; g.glow.material.opacity = 0; }); GC.allyAccuracy = ALLY0 * GH.squadAim; ghShow(true); gh.flag.visible = false; foot.fixed = false;
+    if (more) { foot.slots = more.slots.slice(); foot.weapon = more.weapon; ({ ammo: foot.ammo, spare: foot.spare } = foot.mags[foot.weapon]); } else { foot.mags = { garand: { ammo: 8, spare: GH.garand }, tommy: { ammo: GH.tommy, spare: 0 } }; if (cp !== 'line') foot.mags.garand.spare += 40; foot.ammo = 8; foot.spare = foot.mags.garand.spare; foot.nades = 2; }
+    phNight(cp === 'line' ? 'dusk' : 'night'); ghMen(cp); addGroundFire(83, iwH(83, -134) + 0.3, -134, 1.9); addGroundFire(31, iwH(31, -92) + 0.3, -92, 1.6); addGroundFire(63, iwH(63, -30) + 0.3, -30, 1.7);
+    if (cp === 'line') { ghWave(ghLevel().first, ghLevel().max, 3.2, ['field', 'field', 'lane']); gh.spawnT = 7; msg('The coast road · night', 3); setHint('', 0); } else if (cp === 'second') this.second(); else if (cp === 'back') this.back(); else if (cp === 'cliff') this.cliff(); else this.hold();
+  },
+  second() { ghWave(ghLevel().second, ghLevel().max + 2, 2.3, ['field', 'lane']); gh.spawnT = 4; gh.mgOn = 6; msg('Here they come again', 2.4); },
+  back() { gh.left = 0; const n = ghLevel().chase; for (let i = 0; i < n; i++) addStorm(rand(40, 68), rand(-176, -170)); const at = [[44, -104], [78, -112], [40, -84], [76, -92], [36, -60], [68, -66]]; at.slice(0, ghLevel().flank).forEach(([x, z]) => { const s = addSoldier(true, 'defend', x, z, { yaw: rand(-1, 4), crouch: true, gun: Math.random() < 0.4 ? 'mp40' : 'kar98k' }); }); for (const s of soldiers) if (!s.de) { s.role = s.name ? 'follow' : 'hold'; if (!s.name) { s.home.set(52, 0, -9); s.speed = 5; } } msg('Fall back to the cliff!', 2.6); ghFlare(58, -110); },
+  cliff() { ghWave(99, Math.max(2, ghLevel().max - 4), 5, ['cliff']); gh.spawnT = 8; msg('The edge of the cliff', 2.2); },
+  hold() { ghWave(ghLevel().last, ghLevel().max + 1, 1.8, ['cliff']); gh.spawnT = 1; gh.call = 9; salvo(50, -46, 6); msg('Shells on the way!', 2); },
+  use(kind) { if (kind === 'take') { const s = lootNear(); if (s) takeGun(s); } else if (kind === 'ready') gh.lull = 0; else if (kind === 'lamp') lampOnTo(); else if (kind === 'call') callShip(); else if (kind === 'flag') { gh.flag.visible = true; gh.relT = foot.stageT; foot.score += GH.scoring.flag; noise(0.5, 'bandpass', 700, 0.2); msg('The flag is out', 1.6); } },
+  before(dt) { for (const s of soldiers) if (s.de && !s.gun0) s.gun0 = Object.keys(ph.gun).find(k => ph.gun[k] === s.shape.gun[0]); ghLights(phase === 'foot' || phase === 'footDead' ? dt : 0); ghDark(); if (phase === 'foot' && player.pos.z < GH.farthest) { player.pos.z = GH.farthest; if (!(foot.farT > mt)) { foot.farT = mt + 4; msg('Too far! Get back to the line', 1.6); } } },
+  update(dt) { ghBombs(dt); ghSpawning(dt); if (iwU.niteK.value > 0.5 && (gh.flareT -= dt) < 0) { gh.flareT = GH.flareEvery * rand(0.8, 1.2); const st = foot.stage; if (['line', 'second'].includes(st)) ghFlare(rand(62, 90), rand(-190, -172)); else if (st === 'back') ghFlare(player.pos.x + rand(-9, 9), player.pos.z + 14); else ghFlare(rand(38, 60), rand(-44, -30)); } },
+  stage(dt) {
+    const st = foot.stage, { x, z } = player.pos, point = (px, pz, up, label) => { mark.on = true; mark.p.set(px, groundY(px, pz) + up, pz); mark.label = label; }, near = lootNear(), body = near && LOOT[near.gun0], left = gh.left + stormers().length;
+    if (near && foot.slots.includes(body[0])) takeGun(near); const loot = near && near.loot !== 0; if (loot) this.uses.take[1] = body[1]; gh.call -= dt;
+    if (st === 'line') { phNight('dusk', 'night', clamp(foot.stageT / 45, 0, 1)); mark.on = false; setObjective(`Hold the coast road: ${left} coming · every round counts`); say('a', 1.5, "We've got the road, and nobody behind us but the sea. Count your rounds."); say('b', 5.5, 'Two clips for the Garand. That\'s all I have to give you.', 'Pvt. Tully'); say('c', 10, 'Whistles! Out there past the road! Here they come!', 'Cpl. Nowak'); say('d', 24, 'Out of rounds? Take what the Germans dropped!'); setUse(loot ? 'take' : null); if (foot.stageT > 9 && !foot.said.w) { foot.said.w = 1; whistleBlow(); }
+      if (foot.stageT > 12 && (ghOver() || foot.stageT > GH.firstTime)) { ghRunAway(); foot.score += GH.scoring.wave; nextStage('lull'); gh.lull = GH.lull; phNight('night'); msg('They are pulling back', 2.2); } }
+    else if (st === 'lull') { gh.lull -= dt; setObjective(`Search the fallen for guns and rounds: ${Math.max(0, Math.ceil(gh.lull))} s · go back to your hole when you are ready`); point(...GH_HOLES[0], 1.3, 'Your hole'); say('a', 0.8, "Quick, while it's quiet! Get their guns, their rounds, anything that shoots!"); say('b', 12, "They'll be back, and more of them.", 'Cpl. Nowak'); const home = Math.hypot(x - GH_HOLES[0][0], z - GH_HOLES[0][1]) < 2.6; setUse(loot ? 'take' : home && foot.stageT > 5 ? 'ready' : null); if (gh.lull <= 0) { setUse(null); checkpoint('second', '', false); this.second(); whistleBlow(); } }
+    else if (st === 'second') { mark.on = false; setObjective(`Hold the line: ${left} coming`); say('a', 1.5, 'Listen to that. There must be hundreds of them.', 'Pvt. Tully'); say('b', 9, "On the left too, out of the lane!", 'Cpl. Nowak'); setUse(loot ? 'take' : null); if (foot.stageT > 10 && (ghOver() || foot.stageT > GH.secondTime || (foot.stageT > GH.overrun[0] && stormers().filter(s => s.pos.distanceTo(player.pos) < GH.overrun[1]).length >= GH.overrun[2]))) { foot.score += GH.scoring.wave; setUse(null); checkpoint('back', '', false); ghRunAway(); this.back(); callout("They're round both sides! Fall back to the cliff! Go, go!", true, 'Sgt. Harlan'); calloutT = 3.6; } }
+    else if (st === 'back') { point(45, -12, 2, 'The cliff'); setObjective(`Run back to the cliff: ${Math.max(0, Math.round(Math.hypot(x - 45, z + 12)))} m`); say('a', 6, "Don't stop to shoot! Keep running!"); say('b', 15, 'Flare! They can see us!', 'Cpl. Nowak'); setUse(loot ? 'take' : null); if (z > -32 && !foot.said.pw) { foot.said.pw = 1; callout('Halt! Flash!', true, 'A Ranger in the dark'); calloutT = 1.8; later(1.9, () => { callout("Thunder! Thunder! Don't shoot, it's us!", true, 'Sgt. Harlan'); calloutT = 2.6; }); }
+      if (z > -16) { clearGermans(); setUse(null); checkpoint('cliff', '', false); for (const s of soldiers) if (s.name) { const [a, b] = [[37, -9.4], [50.5, -9.4], [44, -6]][s.slot]; s.role = 'hold'; s.stay = true; s.home.set(a, 0, b); s.speed = 4; } this.cliff(); } }
+    else if (st === 'cliff') { point(...GH_LAMP, 1.9, 'Signal lamp'); if (gh.sos) mark.on = false; setObjective(gh.sos ? 'Send S O S to the destroyer: three short, three long, three short' : 'The radio is dead. Get to the signal lamp at the edge and call the ships'); say('a', 1.2, 'Radio is finished. There is a signal lamp at the edge. Tell the navy we need help!'); say('b', 9, "We'll keep them off you! Just send it!", 'Cpl. Nowak'); if (!gh.sos) setUse(atLamp() ? 'lamp' : loot ? 'take' : null); lampWork(dt); }
+    else if (st === 'answer') { mark.on = false; setObjective('Watch the destroyer'); say('a', 0.5, 'She sees us! She is answering!', 'Pvt. Tully'); if (foot.stageT > 3) { checkpoint('hold', '', false); foot.nades = Math.max(foot.nades, 2); this.hold(); callout('Get your heads down! Here it comes!', true, 'Sgt. Harlan'); calloutT = 3; } }
+    else if (st === 'hold') { const can = gh.call <= 0; setObjective(`Hold on: ${left} left · ${can ? 'the lamp can call the destroyer again' : 'the destroyer is reloading'}`); if (can) point(...GH_LAMP, 1.9, 'Lamp'); else mark.on = false; say('a', 4, "That's the stuff! Come on, navy!", 'Cpl. Nowak'); say('b', 16, 'Use the lamp again! Bring it down on them!'); setUse(can && atLamp() ? 'call' : loot ? 'take' : null);
+      if (foot.stageT > 8 && ghOver()) { ghRunAway(); foot.score += GH.scoring.wave; setUse(null); mark.on = false; nextStage('dawn'); foot.still = true; $('fade').style.transition = 'opacity 1.6s'; $('fade').style.opacity = 1; for (const s of soldiers) if (s.de) s.loot = 0; } }
+    else if (st === 'dawn') {
+      if (!gh.dawn && foot.stageT > 1.8) { gh.dawn = 1; clearGermans(); phNight('dawn'); for (const f of gh.flares) f.t = 99; clockAdd = 1335; player.pos.set(46, 0, -6.5); foot.yaw = 0.05; foot.pitch = 0; foot.crouch = false; $('fbCrouch').classList.remove('on'); player.hp = 100; clearPools(); gh.relief = []; for (let i = 0; i < 9; i++) { const a = 47 + (i % 3) * 2.2, b = -62 - Math.floor(i / 3) * 3.4 - (i % 3) * 0.7; const s = addSoldier(false, 'hold', a, b, { friend: true, out: true, wi: 0, yaw: 0, walk: [[a - 9, -38], [42 + (i % 3) * 2.6, -15.4 - Math.floor(i / 3) * 2.2]] }); gh.relief.push(s); } msg('8 June 1944 · two nights later', 3.4); $('fade').style.opacity = 0; }
+      if (!gh.dawn) return; const out = gh.flag.visible, at = Math.hypot(x - GH_FLAG[0], z - GH_FLAG[1]) < 3; if (!out) say('a', 3.4, "Engines, on the road. Ours, or theirs?", 'Pvt. Tully'); if (!out) say('b', 7, "Ours, I think. Get the flag out, before they take us for Germans!"); setUse(!out && at ? 'flag' : null); if (!out) { setObjective('Spread the flag out on the ground'); point(...GH_FLAG, 0.9, 'Flag'); } else { setObjective('Help has come'); mark.on = false; if (foot.stageT - gh.relT > 1.2) say('c', 0, 'Rangers! Hold your fire! They are Rangers!', 'Voice from the road'); if (gh.relief[0].wi > 1 || foot.stageT - gh.relT > 24) { nextStage('won'); foot.score += GH.scoring.relief; } } }
+    else if (st === 'won') { setObjective('The Pointe is held'); say('a', 0.6, 'Is this all of you? Where are the rest?', 'Sergeant, 29th Division'); say('b', 4.2, 'You\'re looking at them. Two hundred and twenty-five came up here. About ninety can still stand.'); say('c', 9.2, 'And the guns?', 'Sergeant, 29th Division'); say('d', 11.6, "Never fired a shot."); if (foot.stageT > 15.5) endPart(true); }
+  },
+};
+function whistleBlow() { if (!ac) return; const t = ac.currentTime; for (const [w, d] of [[0, 0.5], [0.7, 0.9]]) { const o = ac.createOscillator(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(); o.frequency.value = 2350; l.frequency.value = 28; lg.gain.value = 120; l.connect(lg); lg.connect(o.frequency); g.gain.setValueAtTime(0.0001, t + w); g.gain.linearRampToValueAtTime(0.045, t + w + 0.04); g.gain.setValueAtTime(0.045, t + w + d); g.gain.linearRampToValueAtTime(0.0001, t + w + d + 0.08); o.connect(g); g.connect(master); o.start(t + w); l.start(t + w); o.stop(t + w + d + 0.1); l.stop(t + w + d + 0.1); } }
 setTimeout(() => iwLoadShapes(['pointe.glb', 'ww2weapons.glb']).then(() => {
   iwBuild(world); phSiteBuild(world); clBuild(world); phGuns(world); hands = { L: IG.hand_l, R: IG.hand_r }; inHands(rifleView, rifleFlash, IG.garand, [0, -0.1, -0.3], [0, -0.125, 0.1]); inHands(tommyView, tommyFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]);
-  for (const n in PARTS) PARTS[n].build(world); ready = true; last = performance.now(); toMenu(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: The Cliff'; $('part2Btn').disabled = false;
+  for (const n in PARTS) PARTS[n].build(world); ready = true; last = performance.now(); toMenu(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: The Cliff'; $('part2Btn').disabled = $('part3Btn').disabled = false;
 }).catch(e => { $('startBtn').textContent = 'Could not load'; $('modelLine').textContent = 'The cliff could not be loaded: ' + e.message + '. Check your connection and reload the page.'; $('modelLine').classList.remove('hide'); console.error(e); }), 60);
 requestAnimationFrame(loop);
 let hands = null; const handGuns = []; // your own gun and hands

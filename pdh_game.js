@@ -1,6 +1,6 @@
 /* =====================================================================
    THE GAME AT POINTE DU HOC, shared by all its parts: the men, the German machine guns, checkpoints, medals, saving, menus, and what happens every frame.
-   A part is one entry in PARTS (see pdh_cliff.js and pdh_guns.js): first (its first checkpoint), start(checkpoint), stage(dt), and what its end screen says.
+   A part is one entry in PARTS (see pdh_cliff.js, pdh_guns.js and pdh_hold.js): first (its first checkpoint), start(checkpoint), stage(dt), and what its end screen says.
    ===================================================================== */
 const soldiersIn = () => soldiers.filter(s => s.alive);
 const mark = { on: false, p: V(), label: '' };   // the orange marker showing where to go
@@ -80,15 +80,19 @@ function rideSoldier(s, dt) { // standing in a landing craft, then down its ramp
   const L = s.on, go = L.outT > s.outAt; s.moving = 0; if (go) { s.at[1] += 2.7 * dt; s.at[0] += (clamp(s.at[0], -0.4, 0.4) - s.at[0]) * Math.min(1, dt * 3); s.moving = 2.7; s.crouch = false; s.yaw = L.yaw; } else s.yaw = L.yaw + s.yaw0;
   craftSpot(L, s.at[0], s.at[1], phA); s.pos.set(phA.x, 0, phA.z); if (!go) { s.mm.x = s.pos.x; s.mm.z = s.pos.z; } if (s.at[1] > 8.5) { s.on = null; if (s.name) s.role = 'follow'; else { s.role = 'hold'; s.home.set(s.then[0], 0, s.then[1]); s.speed = rand(3.4, 4.4); s.stay = true; } }
 }
-function mouthRun(s, dt) { if (s.quiet) quietMan(s, dt); else if (s.rope !== undefined) climbMan(s, dt); else edgeMan(s, dt); } // men with s.out set are moved by the part itself
+function mouthRun(s, dt) { if (s.quiet) quietMan(s, dt); else if (s.storm) stormMan(s, dt); else if (s.friend) friendWalk(s, dt); else if (s.rope !== undefined) climbMan(s, dt); else edgeMan(s, dt); } // men with s.out set are moved by the part itself
 const spawnSquad = (x, z, yaw = 0) => { for (const [name, slot] of SQUAD) addSoldier(false, 'follow', x + (slot - 1) * 1.7, z + 2 + slot * 0.5, { name, slot, b: slot, yaw: yaw + Math.PI, gun: ['thompson', 'bar', 'garand'][slot] }); };
+function dressGun(w) { // your own view of the gun: the bolt rifle shares the Garand's place, the other automatics the Thompson's
+  const v = isAuto(w) ? tommyView : rifleView, [name, L, R] = GUN_LOOK[w], M = v.children.filter(m => m.isMesh); if (!M.length || v.userData.now === w) return; v.userData.now = w; M[0].geometry = IG[name]; M[1].position.set(...L); M[2].position.set(...R); IG[name].computeBoundingBox(); (isAuto(w) ? tommyFlash : rifleFlash).position.z = IG[name].boundingBox.min.z - 0.07;
+}
+const GUN_LOOK = { garand: ['garand', [0, -0.1, -0.3], [0, -0.125, 0.1]], tommy: ['thompson', [0, -0.07, -0.25], [0, -0.115, 0.06]], kar: ['kar98k', [0, -0.09, -0.27], [0, -0.115, 0.12]], mp40: ['mp40', [0, -0.12, -0.17], [0, -0.12, 0.05]], mg42: ['mg42', [0, -0.12, -0.26], [0, -0.13, 0.12]] };
 const postHit = () => {}, postBlast = () => {};
 
 /* ---------- Starting, or starting again from a checkpoint ---------- */
 function snapshot() { return { score: foot.score, kills: foot.kills, shots: foot.shots, hits: foot.hits, taken: player.hits, runT: foot.runT, nades: foot.nades, mags: JSON.parse(JSON.stringify(foot.mags)), more: PARTS[part].keep ? PARTS[part].keep() : null }; }
 function startPart(cp, keepMouse) {
   if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
-  part = +Object.keys(PARTS).find(n => PARTS[n].starts[cp]); const P = PARTS[part]; Object.assign(GRID, gridOne); clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0; clearPools(); impacts.length = timers.length = groundFires.length = 0; mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
+  part = +Object.keys(PARTS).find(n => PARTS[n].starts[cp]); const P = PARTS[part]; Object.assign(GRID, gridOne); phNight('day'); ghShow(false); GC.enemySight = SIGHT0; GC.allyAccuracy = ALLY0; foot.slots = ['garand', 'tommy']; clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0; clearPools(); impacts.length = timers.length = groundFires.length = 0; mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
   const first = cp === P.first; if (first) run.deaths = 0; const s0 = first ? null : saved[cp], W0 = CONFIG.weapons;
   Object.assign(foot, { score: s0 ? s0.score : 0, kills: s0 ? s0.kills : 0, shots: s0 ? s0.shots : 0, hits: s0 ? s0.hits : 0, runT: s0 ? s0.runT : 0, mags: s0 ? JSON.parse(JSON.stringify(s0.mags)) : { garand: { ammo: W0.garand.clip, spare: W0.garand.spare }, tommy: { ammo: W0.tommy.clip, spare: W0.tommy.spare } }, weapon: 'garand', trigger: false, swapT: 0, burst: 0, lastShot2: 0 });
   ({ ammo: foot.ammo, spare: foot.spare } = foot.mags.garand); if (foot.ammo + foot.spare < 24) foot.spare += 24; Object.assign(player, { hp: GC.health, dead: false, hits: s0 ? s0.taken : 0, invuln: 0 });
@@ -96,7 +100,7 @@ function startPart(cp, keepMouse) {
   phase = 'foot'; show(null); calloutT = 0; $('callout').style.opacity = 0; $('water').style.opacity = 0; $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 250);
   document.body.classList.add('foot'); objective.style.display = 'block'; setPrompt(null); setUse(null); camera.fov = 70; camera.updateProjectionMatrix(); const [x, z] = P.starts[cp]; player.pos.set(x, 0, z); clockAdd = P.starts[cp][3] || 0; P.start(cp, s0 && s0.more); if (!foot.seated) camera.position.set(x, iwH(x, z) + 1.65, z); gunUp(!foot.seated); saved[cp] = snapshot();
 }
-function gunUp(on) { rifleView.visible = on && foot.weapon === 'garand'; tommyView.visible = on && foot.weapon === 'tommy'; $('ammo').style.display = on ? 'block' : 'none'; $('fbSwap').classList.toggle('show', on); $('footBtns').style.visibility = on ? '' : 'hidden'; $('fbUse').style.visibility = on ? '' : 'visible'; }
+function gunUp(on) { rifleView.visible = on && !isAuto(foot.weapon); tommyView.visible = on && isAuto(foot.weapon); dressGun(foot.weapon); $('ammo').style.display = on ? 'block' : 'none'; $('fbSwap').classList.toggle('show', on); $('footBtns').style.visibility = on ? '' : 'hidden'; $('fbUse').style.visibility = on ? '' : 'visible'; }
 function hideFootUI() { document.body.classList.remove('foot', 'rope'); $('obj').style.display = 'none'; $('ammo').style.display = 'none'; rifleView.visible = false; tommyView.visible = false; $('fbSwap').classList.remove('show'); foot.aimTouch = false; foot.crouch = false; foot.trigger = false; $('fbAim').classList.remove('on'); $('fbCrouch').classList.remove('on'); setUse(null); mark.on = false; $('hint').textContent = ''; }
 function setHint(text, secs) { $('hint').textContent = text; foot.hintT = secs; }
 function say(key, t, text, who = 'Sgt. Harlan') { key = foot.stage + ':' + key; if (!foot.said[key] && foot.stageT >= t) { foot.said[key] = 1; callout(text, true, who); calloutT = 3.4; } } // (each stage has its own lines)
@@ -135,8 +139,8 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
-$('startBtn').onclick = () => startPart(PARTS[1].first); $('part2Btn').onclick = () => startPart(PARTS[2].first); $('nextBtn').onclick = () => startPart(PARTS[part + 1].first); $('againBtn').onclick = () => startPart(PARTS[part].first);
+function toMenu() { camera.fov = 70; camera.updateProjectionMatrix(); if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); clearPools(); phNight('day'); ghShow(false); for (const f of gh.flares) scene.remove(f.m); gh.flares.length = 0; for (const b of gh.bombs) scene.remove(b.m); gh.bombs.length = 0; timers.length = groundFires.length = impacts.length = 0; for (const mg of mgs) mg.flash.material.opacity = 0; phase = 'menu'; mt = 0; part = 1; jumped = true; foot.stage = ''; foot.seated = false; PARTS[1].scene(); $('hud').classList.add('hide'); $('water').style.opacity = 0; setSound(0, 0); $('fade').style.opacity = 0; showBest(); show('menu'); }
+$('startBtn').onclick = () => startPart(PARTS[1].first); $('part2Btn').onclick = () => startPart(PARTS[2].first); $('part3Btn').onclick = () => startPart(PARTS[3].first); $('nextBtn').onclick = () => startPart(PARTS[part + 1].first); $('againBtn').onclick = () => startPart(PARTS[part].first);
 $('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); }; $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-pdh-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 function showQuality() { const t = 'Picture: ' + QUALITY_NAMES[quality.picked] + (quality.picked === 'auto' ? ' (' + quality.level + ')' : ''); $('qualityBtn').textContent = t; $('qualityBtn2').textContent = t; }
@@ -163,6 +167,6 @@ function loop(now) { requestAnimationFrame(loop); if (!ready) return; const dt =
 //BOOT
 setTimeout(() => iwLoadShapes(['pointe.glb', 'ww2weapons.glb']).then(() => {
   iwBuild(world); phSiteBuild(world); clBuild(world); phGuns(world); hands = { L: IG.hand_l, R: IG.hand_r }; inHands(rifleView, rifleFlash, IG.garand, [0, -0.1, -0.3], [0, -0.125, 0.1]); inHands(tommyView, tommyFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]);
-  for (const n in PARTS) PARTS[n].build(world); ready = true; last = performance.now(); toMenu(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: The Cliff'; $('part2Btn').disabled = false;
+  for (const n in PARTS) PARTS[n].build(world); ready = true; last = performance.now(); toMenu(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: The Cliff'; $('part2Btn').disabled = $('part3Btn').disabled = false;
 }).catch(e => { $('startBtn').textContent = 'Could not load'; $('modelLine').textContent = 'The cliff could not be loaded: ' + e.message + '. Check your connection and reload the page.'; $('modelLine').classList.remove('hide'); console.error(e); }), 60);
 requestAnimationFrame(loop);

@@ -19,7 +19,10 @@ Object.assign(CONFIG, {
   },
   weapons: {                 // Q or SWAP switches between them
     garand: { clip: 8,  spare: 56,  reload: 2.2, fireDelay: 0.28 },
-    tommy:  { clip: 30, spare: 120, reload: 3.0, fireDelay: 0.085, longRangeKill: 0.4 }, // longRangeKill: chance a hit beyond 45 m stops a man
+    tommy:  { auto: true, clip: 30, spare: 120, reload: 3.0, fireDelay: 0.085, longRangeKill: 0.4 }, // longRangeKill: chance a hit beyond 45 m stops a man
+    kar:    { clip: 5,  spare: 10,  reload: 2.6, fireDelay: 1.25 },  // the three German guns you can pick up in Part 3
+    mp40:   { auto: true, clip: 32, spare: 32, reload: 2.8, fireDelay: 0.115, longRangeKill: 0.4 },
+    mg42:   { auto: true, clip: 50, spare: 50, reload: 4.5, fireDelay: 0.055, longRangeKill: 0.9 },
   },
   mg: {                      // the German machine gun
     aimChance: 0.5,          // chance a burst is aimed at you when the gun can see you
@@ -60,6 +63,26 @@ Object.assign(CONFIG, {
     hard:   { men: 1,   mortar: 3.6, eyes: 1.4, patrol: 10, lane: 2, guards: 4, group: 7 },
     scoring: { nest: 1000, gun: 1500, sight: 200, quiet: 300, unseen: 2500 }, // unseen: bonus if nobody ever raised the alarm
     medals: { gold: 5 * 60, silver: 7 * 60, deathPenalty: 20 } // sneaking takes longer than fighting, so gold leaves time for it,
+  },
+  // Part 3: Hold On
+  hold: {
+    garand: 16, tommy: 20,   // rounds you start with, besides the clip in the Garand
+    moon: [0.4, 0.5, 0.7], dark: [0.2, 0.255, 0.37], // how bright the moon and the night sky are (red, green, blue): higher = easier to see
+    flareEvery: 22, flareTime: 19, flareHigh: 58, flareLight: 0.85, // German flares: seconds between them, seconds they burn, metres up, how bright
+    sight: 42, sightFlare: 70, // how far they can see you in the dark, and under a flare (metres)
+    squadAim: 0.6,           // how well your own men shoot in the dark (1 = as by day)
+    rush: 4.6, stop: [2.4, 5], close: 11, // attackers: metres per second, seconds they stay down between rushes, how near they come
+    nadeFuse: 2.3, nadeReach: 5, nadeDamage: 80, // their stick grenades: seconds on the ground, metres, damage right next to it
+    lull: 45, firstTime: 110, secondTime: 80, overrun: [32, 24, 4], // seconds to search the dead; longest the first attack lasts; longest the second attack lasts before you must fall back; or after 32 s, as soon as 4 men are within 24 m of you
+    farthest: -204,          // how far out you may go to search (metres inland)
+    dash: 0.32, lampAim: 0.09, // the signal lamp: seconds that make a long flash; how exactly you must aim at the ship
+    salvo: 5, shellReach: 7, callWait: 20, // the destroyer: shells each time, how far each one reaches, seconds between calls
+    // how the three levels differ. first, second, last: men in each attack · max: at one time · nade: seconds between a man's grenades · chase, flank: men behind you and beside you on the way back
+    easy:   { first: 8,  second: 12, last: 10, max: 5, nade: 16, chase: 2, flank: 2 },
+    normal: { first: 11, second: 18, last: 15, max: 7, nade: 12, chase: 4, flank: 4 },
+    hard:   { first: 14, second: 22, last: 18, max: 8, nade: 10,  chase: 6, flank: 6 },
+    scoring: { wave: 1500, lamp: 1500, shelled: 50, flag: 500, relief: 1000 },
+    medals: { gold: 5 * 60, silver: 7 * 60, deathPenalty: 20 },
   },
   brains: {                  // smarter enemies on the clifftop
     on: true, runs: 14, leash: 18, keen: 8, // false = they hold one spot; metres they run and stray; seconds a man shoots quicker from new cover
