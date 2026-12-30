@@ -896,6 +896,7 @@ const CONFIG = {
     scoring: { hit: 3000, middle: 1500, zero: 600, health: 15 },
     medals: { gold: 4 * 60 + 30, silver: 6 * 60 + 30, deathPenalty: 20 },
   },
+  air: { sea: 0.3, zero: 0.2, radio: 1 }, // how loud: the sea when you are low, a Zero roaring past, the click of the radio
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
   sound: 0.8,                // 0 = silent, 1 = loud
 };
@@ -925,8 +926,11 @@ const mdShader = (vertex, fragment, o = {}) => new THREE.ShaderMaterial(Object.a
 
 /* ---------- The sea ---------- */
 let mdSea;
+function mdSeaRings() { // the sea is flat, but made of rings, small near you and big far away: a few giant triangles flicker when you are close to the water
+  const P = [0, 0, 0], I = [], n = 32, R = [30, 120, 500, 2000, 8000, 32000, 140000]; R.forEach((r, k) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, o = 1 + k * n, j = (i + 1) % n; P.push(Math.sin(a) * r, 0, Math.cos(a) * r); if (!k) I.push(0, o + i, o + j); else I.push(o - n + i, o + i, o + j, o - n + i, o + j, o - n + j); } }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
+}
 function mdSeaMake() {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), mdShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+  const m = new THREE.Mesh(mdSeaRings(), mdShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
     vec2 p = vW.xz; vec3 E = cameraPosition - vW; float d = length(E); E /= d; float fw = d * d / max(cameraPosition.y, 1.) * .0016;                 // how much sea one dot on the screen covers
     #define SEE(s) (1. / (1. + pow(fw / (s), 2.)))
     vec2 a = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8), b = vec2(p.x * .31 + p.y * .95, p.x * -.95 + p.y * .31); float t = time;
@@ -943,7 +947,7 @@ function mdSeaMake() {
     // white horses: flecks blown off the wave tops, more in the gusts
     float gust = smoothstep(.36, .66, w4.b * .6 + w5.g * .45), cr = texture2D(grain, vec2(a.x / 23. + t * .02, a.y / 71.)).g * .5 + texture2D(grain, vec2(a.x / 9. + t * .03, a.y / 24.)).b * .32 + w3.g * .25, cap = smoothstep(.635, .715, cr + gust * .05) * smoothstep(.3, .62, w2.g * .5 + texture2D(grain, a / 4.7).g * .55), see = SEE(1.1); cap = mix(.018 * gust, cap * (.35 + .65 * gust), see); c = mix(c, vec3(.92, .95, .96) * (skyC * .75 + sunC * .6 * sh), clamp(cap, 0., .85));
     float streak = texture2D(grain, vec2(a.x / 900., a.y / 95.) + t * .002).r; c *= 1. + (streak - .5) * .16 * SEE(14.);
-    gl_FragColor = vec4(hazed(c, d), 1.);`)); m.scale.set(140000, 1, 140000); m.frustumCulled = false; m.renderOrder = -1; return m;
+    gl_FragColor = vec4(hazed(c, d), 1.);`)); m.frustumCulled = false; m.renderOrder = -1; return m;
 }
 
 /* ---------- The sky ---------- */
@@ -1114,7 +1118,7 @@ function flyCamera(dt, go) {
   const N = fly.needles, ft = fly.p.y * 3.281, set = (i, v) => { const to = 2.356 - clamp(v, 0, 1) * 4.712; N[i].rotation.z += (to - N[i].rotation.z) * k; }; set(0, 0.55); set(1, fly.speed * 2.237 / 400); N[2].rotation.z = clamp(fly.roll * 0.35, -0.5, 0.5); N[3].rotation.z = -fly.roll; N[3].position.y = DIAL[3][1] + clamp(-fly.pitch * 0.03, -0.03, 0.03); N[4].rotation.z = -(ft % 1000) / 1000 * 6.2832; fly.small.rotation.z = -ft / 10000 * 6.2832; set(5, fly.fuel === undefined ? 0.72 : fly.fuel); set(6, 0.15 + fly.thr * 0.7); set(7, 0.45 + fly.thr * 0.35); set(8, 0.5 + fly.vel.y * 197 / 12000); set(9, 0.55 + fly.thr * 0.15);
 }
 function flyDraw() { // the world first, then your own plane on top of it
-  renderer.autoClear = false; own.updateMatrixWorld(true); const u = fly.g3.userData; if (fly.g3.visible && !fly.dead) mdShadow(own, fA.set(0, 0.55, fly.rear ? 2 : fly.outside ? 0.6 : -0.5).applyQuaternion(fly.q), [u.glass, u.prop, fly.g3.userData.crew]); renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); if (!fly.dead) renderer.render(own, ownCam);
+  if (fly.film) { renderer.autoClear = true; renderer.render(scene, camera); return; } renderer.autoClear = false; own.updateMatrixWorld(true); const u = fly.g3.userData; if (fly.g3.visible && !fly.dead) mdShadow(own, fA.set(0, 0.55, fly.rear ? 2 : fly.outside ? 0.6 : -0.5).applyQuaternion(fly.q), [u.glass, u.prop, fly.g3.userData.crew]); renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); if (!fly.dead) renderer.render(own, ownCam);
 }
 
 /* ---------- Sound: a big radial engine, the wind, the howl of the dive brakes ---------- */
@@ -1122,11 +1126,11 @@ const snd = { ac: null, out: null, rec: {}, on: true };
 function sndStart() { // browsers only allow sound after a tap or a key
   if (snd.ac) { if (snd.ac.state !== 'running') snd.ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ac = snd.ac = new A(), lim = ac.createDynamicsCompressor(); lim.threshold.value = -10; lim.ratio.value = 8; snd.out = ac.createGain(); snd.out.gain.value = CONFIG.sound; snd.out.connect(lim); lim.connect(ac.destination);
   for (const f of ['tank_boom', 'gun_bolt', 'gun_rifle']) fetch(f + '.wav').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => ac.decodeAudioData(b, d => { snd.rec[f] = d; }, () => {})).catch(() => {});
-  const n = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); let p = 0; for (let i = 0; i < d.length; i++) { p = p * 0.7 + (Math.random() * 2 - 1) * 0.5; d[i] = p; }
+  const n = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); let p = 0; for (let i = 0; i < d.length; i++) { p = p * 0.7 + (Math.random() * 2 - 1) * 0.5; d[i] = p; } snd.noise = n;
   const gain = v => { const g = ac.createGain(); g.gain.value = v; return g; }, filt = (t, f, q = 0.7) => { const x = ac.createBiquadFilter(); x.type = t; x.frequency.value = f; x.Q.value = q; return x; }, loop = () => { const s = ac.createBufferSource(); s.buffer = n; s.loop = true; s.start(); return s; }, osc = (t, f) => { const o = ac.createOscillator(); o.type = t; o.frequency.value = f; o.start(); return o; };
   const E = snd.eng = { a: osc('sawtooth', 60), b: osc('sawtooth', 90), c: osc('square', 30), tone: filt('lowpass', 420, 0.9), all: gain(0), rough: filt('bandpass', 240, 0.5), roughV: gain(0.55), beat: osc('sine', 15), beatV: gain(0.3), chug: gain(0.7), wind: filt('bandpass', 700, 0.5), windV: gain(0), howl: filt('bandpass', 520, 9), howlV: gain(0) }; const mix = gain(0.32); for (const o of [E.a, E.b, E.c]) o.connect(mix); mix.connect(E.tone); E.tone.connect(E.chug); loop().connect(E.rough); E.rough.connect(E.roughV); E.roughV.connect(E.chug); E.beat.connect(E.beatV); E.beatV.connect(E.chug.gain); E.chug.connect(E.all); E.all.connect(snd.out); loop().connect(E.wind); E.wind.connect(E.windV); E.windV.connect(snd.out); loop().connect(E.howl); E.howl.connect(E.howlV); E.howlV.connect(snd.out);
 }
-function sndEngine() { const E = snd.eng; if (!E) return; const t = snd.ac.currentTime, s = (p, v) => p.setTargetAtTime(v, t, 0.1), on = snd.on && !fly.dead ? 1 : 0, r = clamp(fly.thr * fly.power * 0.75 + fly.speed / 420, 0, 1.2) * (fly.power < 0.5 ? 0.45 : 1) * (fly.brake > 0.5 ? 0.8 : 1), f = 46 + r * 44, w = smooth(40, 170, fly.speed); s(E.a.frequency, f); s(E.b.frequency, f * 1.498); s(E.c.frequency, f * 0.5); s(E.beat.frequency, f / 4.5); s(E.tone.frequency, 260 + r * 420); s(E.rough.frequency, 170 + r * 190); s(E.all.gain, (0.1 + r * 0.12) * on); s(E.wind.frequency, 420 + w * 1100); s(E.windV.gain, (0.03 + w * 0.3) * on); s(E.howl.frequency, 300 + fly.speed * 2.6); s(E.howlV.gain, fly.brake * w * 0.75 * on); }
+function sndEngine() { const E = snd.eng; if (!E) return; const t = snd.ac.currentTime, s = (p, v) => p.setTargetAtTime(v, t, 0.1), on = snd.on && !fly.dead ? (fly.quiet ? 0.25 : 1) : 0, r = clamp(fly.thr * fly.power * 0.75 + fly.speed / 420, 0, 1.2) * (fly.power < 0.5 ? 0.45 : 1) * (fly.brake > 0.5 ? 0.8 : 1), f = 46 + r * 44, w = smooth(40, 170, fly.speed); s(E.a.frequency, f); s(E.b.frequency, f * 1.498); s(E.c.frequency, f * 0.5); s(E.beat.frequency, f / 4.5); s(E.tone.frequency, 260 + r * 420); s(E.rough.frequency, 170 + r * 190); s(E.all.gain, (0.1 + r * 0.12) * on); s(E.wind.frequency, 420 + w * 1100); s(E.windV.gain, (0.03 + w * 0.3) * on); s(E.howl.frequency, 300 + fly.speed * 2.6); s(E.howlV.gain, fly.brake * w * 0.75 * on); }
 function sndPlay(name, vol, rate = 1, low = 0) { const b = snd.rec[name]; if (!b || !snd.on) return; const s = snd.ac.createBufferSource(), g = snd.ac.createGain(); s.buffer = b; s.playbackRate.value = rate * rand(0.96, 1.04); g.gain.value = vol; let e = s; if (low) { const f = snd.ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; s.connect(f); e = f; } e.connect(g); g.connect(snd.out); s.start(); }
 const sndFlap = () => sndPlay('gun_bolt', 0.7, 0.45), sndClunk = () => sndPlay('gun_bolt', 0.9, 0.35), sndBoom = (p, v) => { const d = p.distanceTo(camera.position); setTimeout(() => sndPlay('tank_boom', clamp(v * 1.2 - d / 3000, 0.12, 1), 0.7, 500 + 6000 / (1 + d / 250)), Math.min(2500, d / 0.34)); };
 function sndWhistle(t) { if (!snd.ac || !snd.on) return; const ac = snd.ac, o = ac.createOscillator(), g = ac.createGain(), T = ac.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(1500, T); o.frequency.exponentialRampToValueAtTime(420, T + t); g.gain.setValueAtTime(0.0001, T); g.gain.linearRampToValueAtTime(0.05, T + 0.4); g.gain.linearRampToValueAtTime(0.0001, T + t); o.connect(g); g.connect(snd.out); o.start(); o.stop(T + t + 0.1); }

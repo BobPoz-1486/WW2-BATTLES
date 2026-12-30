@@ -5,6 +5,7 @@ A first-person World War II game you play in the browser, one battle per page. E
 | File | Battle |
 |---|---|
 | `index.html` | Pearl Harbor, 7 Dec 1941: anti-aircraft gunner on USS Nevada, then P-40 fighter pilot |
+| `midway.html` | Midway, 4 June 1942: the search, the dive, the last carrier |
 | `dday.html` | D-Day, 6 June 1944: paratrooper drop at night, then Omaha Beach |
 | `carentan.html` | Carentan, June 1944: the causeway, the town, the counterattack |
 | `stalingrad.html` | Stalingrad, 1942–43: across the Volga, the house on the square, the last push |

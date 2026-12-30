@@ -75,5 +75,5 @@ function mateFalls(dt) { // one of the squadron doesn't make it; both men get ou
 /* ---------- Out of the cloud ---------- */
 function foundStart() {
   G.mistUp = false; zerosClear(); rearOff(); sr.away = 0; sr.hurt = null; sr.chutes.forEach(c => { c.visible = false; }); stage('found'); G.clock = false; G.still = true; G.mist = 1; fleetShow('foe', 2300, -3100); flyPlace(0, 2300, 0, 0, 88); fly.mates[1].visible = true; flock.mode = 'mine'; flock.k = 1; flock.out = 1; G.look = [-0.62, -0.3];
-  later(2.2, () => talk('Walt', 'Sir. Down there, on the right. Look at all those wakes.', 4)); later(6.2, () => { msg('Four carriers', 3.4); glance(fleet.foe.find(s => s.cv).pos, 4.2, 3.2); talk('Skipper', 'That\'s them. That\'s all of them. And we\'ve lost the Zeros.', 4.2); }); later(10.6, () => endPart(true));
+  later(2.2, () => talk('Walt', 'Sir. Down there, on the right. Look at all those wakes.', 4)); later(6.2, () => { msg('Four carriers', 3.4); glance(fleet.foe.find(s => s.cv).pos, 4.2, 3.2); talk('Skipper', 'That\'s them. That\'s all of them. And we\'ve lost the Zeros.', 4.2); }); later(10.6, () => winPart());
 }

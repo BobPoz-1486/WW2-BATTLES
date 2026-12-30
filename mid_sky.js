@@ -20,8 +20,11 @@ const mdShader = (vertex, fragment, o = {}) => new THREE.ShaderMaterial(Object.a
 
 /* ---------- The sea ---------- */
 let mdSea;
+function mdSeaRings() { // the sea is flat, but made of rings, small near you and big far away: a few giant triangles flicker when you are close to the water
+  const P = [0, 0, 0], I = [], n = 32, R = [30, 120, 500, 2000, 8000, 32000, 140000]; R.forEach((r, k) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, o = 1 + k * n, j = (i + 1) % n; P.push(Math.sin(a) * r, 0, Math.cos(a) * r); if (!k) I.push(0, o + i, o + j); else I.push(o - n + i, o + i, o + j, o - n + i, o + j, o - n + j); } }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
+}
 function mdSeaMake() {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), mdShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+  const m = new THREE.Mesh(mdSeaRings(), mdShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
     vec2 p = vW.xz; vec3 E = cameraPosition - vW; float d = length(E); E /= d; float fw = d * d / max(cameraPosition.y, 1.) * .0016;                 // how much sea one dot on the screen covers
     #define SEE(s) (1. / (1. + pow(fw / (s), 2.)))
     vec2 a = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8), b = vec2(p.x * .31 + p.y * .95, p.x * -.95 + p.y * .31); float t = time;
@@ -38,7 +41,7 @@ function mdSeaMake() {
     // white horses: flecks blown off the wave tops, more in the gusts
     float gust = smoothstep(.36, .66, w4.b * .6 + w5.g * .45), cr = texture2D(grain, vec2(a.x / 23. + t * .02, a.y / 71.)).g * .5 + texture2D(grain, vec2(a.x / 9. + t * .03, a.y / 24.)).b * .32 + w3.g * .25, cap = smoothstep(.635, .715, cr + gust * .05) * smoothstep(.3, .62, w2.g * .5 + texture2D(grain, a / 4.7).g * .55), see = SEE(1.1); cap = mix(.018 * gust, cap * (.35 + .65 * gust), see); c = mix(c, vec3(.92, .95, .96) * (skyC * .75 + sunC * .6 * sh), clamp(cap, 0., .85));
     float streak = texture2D(grain, vec2(a.x / 900., a.y / 95.) + t * .002).r; c *= 1. + (streak - .5) * .16 * SEE(14.);
-    gl_FragColor = vec4(hazed(c, d), 1.);`)); m.scale.set(140000, 1, 140000); m.frustumCulled = false; m.renderOrder = -1; return m;
+    gl_FragColor = vec4(hazed(c, d), 1.);`)); m.frustumCulled = false; m.renderOrder = -1; return m;
 }
 
 /* ---------- The sky ---------- */

@@ -106,6 +106,23 @@ body.landing #thr{display:none!important}body.touch.play.landing #bomb{display:f
 @media (max-height:480px){body.touch #crew{left:calc(160px + env(safe-area-inset-left));right:calc(250px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;font-size:15px;line-height:1.25;bottom:calc(64px + env(safe-area-inset-bottom))}#msg{top:17%;font-size:20px}#panel b{font-size:16px}#panel .bar{width:56px}#fire{width:92px;height:92px}.tag{font-size:14px;padding:4px 9px}.tag b{font-size:18px}#obj{top:calc(64px + env(safe-area-inset-top));font-size:13px;max-width:40vw}#thr{right:calc(30px + env(safe-area-inset-right))!important;bottom:calc(56px + env(safe-area-inset-bottom))!important}}
 #thr{right:calc(40px + env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom))}
 @media (orientation:portrait) and (max-width:760px){.touch #panel{bottom:calc(210px + env(safe-area-inset-bottom))}body.touch #crew{bottom:calc(272px + env(safe-area-inset-bottom));max-width:92vw}#thr{right:calc(26px + env(safe-area-inset-right))!important;bottom:calc(30px + env(safe-area-inset-bottom))!important;height:150px!important}#panel{gap:9px}#panel .bar{width:50px}}
+#film{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;cursor:pointer;touch-action:none}
+body.film #film{display:block;pointer-events:auto}
+#film.dark{background:#000}
+#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:0;background:#000}
+#film::before{top:0}#film::after{bottom:0}
+#film.bars::before,#film.bars::after{height:11vh}
+#filmSkip{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;font:500 14px Oswald,sans-serif;color:#d9d4c2;opacity:.85}
+#filmTitle{position:absolute;left:0;right:0;bottom:17vh;padding:0 20px;text-align:center;font:700 clamp(26px,5vw,46px) Oswald,sans-serif;color:#fff;text-shadow:0 3px 14px #000;opacity:0;transition:opacity .9s}
+#filmTitle.on{opacity:1}
+#orders{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);box-sizing:border-box;width:min(560px,88vw);padding:clamp(16px,4vh,30px) clamp(18px,4vw,36px);background:#dccfa9;background-image:linear-gradient(rgba(90,70,30,.10),rgba(255,250,225,.18) 40%,rgba(90,70,30,.16));color:#2b2417;box-shadow:0 14px 50px rgba(0,0,0,.8);font-family:"Courier New",Courier,monospace}
+#orders b{display:block;font-size:clamp(13px,2.2vw,16px);letter-spacing:.14em;border-bottom:2px solid #2b2417;padding-bottom:7px;margin-bottom:12px}
+#orderText{white-space:pre-wrap;font-weight:700;font-size:clamp(14px,2.5vw,19px);line-height:1.45;min-height:8.7em}
+#stamp{position:absolute;right:4%;top:7%;padding:3px 10px;border:4px solid #a3261c;color:#a3261c;font:700 clamp(18px,3.4vw,28px) Oswald,sans-serif;letter-spacing:.08em;transform:rotate(-11deg);opacity:0}
+#stamp.on{opacity:.78;animation:stampIn .16s ease-in}
+@keyframes stampIn{from{transform:rotate(-11deg) scale(2.1);opacity:0}to{transform:rotate(-11deg) scale(1);opacity:.78}}
+@media (prefers-reduced-motion:reduce){#stamp.on{animation:none}#filmTitle{transition:none}}
+body.film :is(#hud,#hurt,#panel,#nose,#aim,#mark,#lead,#from,#oil,#paddles,#sight,#glasses,#title,#grey,.foe,.pad){visibility:hidden!important}
 </style>
 </head>
 <body>
@@ -119,6 +136,7 @@ body.landing #thr{display:none!important}body.touch.play.landing #bomb{display:f
 <div id="panel"><span class="fly"><b id="mph">0</b><small>mph</small></span><span class="fly"><b id="feet">0</b><small>feet</small></span><span class="fly"><small>Fuel</small><div class="bar" id="fuelBar"><i></i></div></span><span class="gun"><b id="kills">0</b><small>Zeros down</small></span><span class="gun"><small id="heatS">Guns ready</small><div class="bar" id="heatBar"><i></i></div></span><span><small>Plane</small><div class="bar" id="hull"><i></i></div></span></div>
 <canvas id="paddles"></canvas><div id="stick" class="pad"><i></i></div><div id="thr" class="pad"><span>POWER</span><i></i></div><button id="fire" class="pad">FIRE</button><button id="eye" class="pad">SIGHT</button><button id="dive" class="pad">DIVE</button><button id="bomb" class="pad">BOMB</button>
 <div id="fade"></div><div id="title"></div>
+<div id="film"><div id="filmTitle"></div><div id="orders" class="hide"><b>FLIGHT ORDERS</b><div id="orderText"></div><div id="stamp">SECRET</div></div><div id="filmSkip">Tap or press any key to skip</div></div>
 
 <div id="menu" class="screen">
   <div class="card">
@@ -138,7 +156,7 @@ body.landing #thr{display:none!important}body.touch.play.landing #bomb{display:f
     </div>
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
     <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><button class="btn" id="part2Btn" disabled>Part 2: The Dive</button><button class="btn" id="part3Btn" disabled>Part 3: The Last Carrier</button><a class="btn alt" href="midway_look.html" style="text-decoration:none">Flying tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
-    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
+    <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button> <button class="btn alt" id="filmBtn" style="margin-top:10px">Film moments: On</button>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
 </div>
@@ -1017,6 +1035,7 @@ const CONFIG = {
     scoring: { hit: 3000, middle: 1500, zero: 600, health: 15 },
     medals: { gold: 4 * 60 + 30, silver: 6 * 60 + 30, deathPenalty: 20 },
   },
+  air: { sea: 0.3, zero: 0.2, radio: 1 }, // how loud: the sea when you are low, a Zero roaring past, the click of the radio
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
   sound: 0.8,                // 0 = silent, 1 = loud
 };
@@ -1075,8 +1094,11 @@ const mdShader = (vertex, fragment, o = {}) => new THREE.ShaderMaterial(Object.a
 
 /* ---------- The sea ---------- */
 let mdSea;
+function mdSeaRings() { // the sea is flat, but made of rings, small near you and big far away: a few giant triangles flicker when you are close to the water
+  const P = [0, 0, 0], I = [], n = 32, R = [30, 120, 500, 2000, 8000, 32000, 140000]; R.forEach((r, k) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, o = 1 + k * n, j = (i + 1) % n; P.push(Math.sin(a) * r, 0, Math.cos(a) * r); if (!k) I.push(0, o + i, o + j); else I.push(o - n + i, o + i, o + j, o - n + i, o + j, o - n + j); } }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
+}
 function mdSeaMake() {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), mdShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+  const m = new THREE.Mesh(mdSeaRings(), mdShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
     vec2 p = vW.xz; vec3 E = cameraPosition - vW; float d = length(E); E /= d; float fw = d * d / max(cameraPosition.y, 1.) * .0016;                 // how much sea one dot on the screen covers
     #define SEE(s) (1. / (1. + pow(fw / (s), 2.)))
     vec2 a = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8), b = vec2(p.x * .31 + p.y * .95, p.x * -.95 + p.y * .31); float t = time;
@@ -1093,7 +1115,7 @@ function mdSeaMake() {
     // white horses: flecks blown off the wave tops, more in the gusts
     float gust = smoothstep(.36, .66, w4.b * .6 + w5.g * .45), cr = texture2D(grain, vec2(a.x / 23. + t * .02, a.y / 71.)).g * .5 + texture2D(grain, vec2(a.x / 9. + t * .03, a.y / 24.)).b * .32 + w3.g * .25, cap = smoothstep(.635, .715, cr + gust * .05) * smoothstep(.3, .62, w2.g * .5 + texture2D(grain, a / 4.7).g * .55), see = SEE(1.1); cap = mix(.018 * gust, cap * (.35 + .65 * gust), see); c = mix(c, vec3(.92, .95, .96) * (skyC * .75 + sunC * .6 * sh), clamp(cap, 0., .85));
     float streak = texture2D(grain, vec2(a.x / 900., a.y / 95.) + t * .002).r; c *= 1. + (streak - .5) * .16 * SEE(14.);
-    gl_FragColor = vec4(hazed(c, d), 1.);`)); m.scale.set(140000, 1, 140000); m.frustumCulled = false; m.renderOrder = -1; return m;
+    gl_FragColor = vec4(hazed(c, d), 1.);`)); m.frustumCulled = false; m.renderOrder = -1; return m;
 }
 
 /* ---------- The sky ---------- */
@@ -1264,7 +1286,7 @@ function flyCamera(dt, go) {
   const N = fly.needles, ft = fly.p.y * 3.281, set = (i, v) => { const to = 2.356 - clamp(v, 0, 1) * 4.712; N[i].rotation.z += (to - N[i].rotation.z) * k; }; set(0, 0.55); set(1, fly.speed * 2.237 / 400); N[2].rotation.z = clamp(fly.roll * 0.35, -0.5, 0.5); N[3].rotation.z = -fly.roll; N[3].position.y = DIAL[3][1] + clamp(-fly.pitch * 0.03, -0.03, 0.03); N[4].rotation.z = -(ft % 1000) / 1000 * 6.2832; fly.small.rotation.z = -ft / 10000 * 6.2832; set(5, fly.fuel === undefined ? 0.72 : fly.fuel); set(6, 0.15 + fly.thr * 0.7); set(7, 0.45 + fly.thr * 0.35); set(8, 0.5 + fly.vel.y * 197 / 12000); set(9, 0.55 + fly.thr * 0.15);
 }
 function flyDraw() { // the world first, then your own plane on top of it
-  renderer.autoClear = false; own.updateMatrixWorld(true); const u = fly.g3.userData; if (fly.g3.visible && !fly.dead) mdShadow(own, fA.set(0, 0.55, fly.rear ? 2 : fly.outside ? 0.6 : -0.5).applyQuaternion(fly.q), [u.glass, u.prop, fly.g3.userData.crew]); renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); if (!fly.dead) renderer.render(own, ownCam);
+  if (fly.film) { renderer.autoClear = true; renderer.render(scene, camera); return; } renderer.autoClear = false; own.updateMatrixWorld(true); const u = fly.g3.userData; if (fly.g3.visible && !fly.dead) mdShadow(own, fA.set(0, 0.55, fly.rear ? 2 : fly.outside ? 0.6 : -0.5).applyQuaternion(fly.q), [u.glass, u.prop, fly.g3.userData.crew]); renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); if (!fly.dead) renderer.render(own, ownCam);
 }
 
 /* ---------- Sound: a big radial engine, the wind, the howl of the dive brakes ---------- */
@@ -1272,11 +1294,11 @@ const snd = { ac: null, out: null, rec: {}, on: true };
 function sndStart() { // browsers only allow sound after a tap or a key
   if (snd.ac) { if (snd.ac.state !== 'running') snd.ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ac = snd.ac = new A(), lim = ac.createDynamicsCompressor(); lim.threshold.value = -10; lim.ratio.value = 8; snd.out = ac.createGain(); snd.out.gain.value = CONFIG.sound; snd.out.connect(lim); lim.connect(ac.destination);
   for (const f of ['tank_boom', 'gun_bolt', 'gun_rifle']) fetch(f + '.wav').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => ac.decodeAudioData(b, d => { snd.rec[f] = d; }, () => {})).catch(() => {});
-  const n = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); let p = 0; for (let i = 0; i < d.length; i++) { p = p * 0.7 + (Math.random() * 2 - 1) * 0.5; d[i] = p; }
+  const n = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); let p = 0; for (let i = 0; i < d.length; i++) { p = p * 0.7 + (Math.random() * 2 - 1) * 0.5; d[i] = p; } snd.noise = n;
   const gain = v => { const g = ac.createGain(); g.gain.value = v; return g; }, filt = (t, f, q = 0.7) => { const x = ac.createBiquadFilter(); x.type = t; x.frequency.value = f; x.Q.value = q; return x; }, loop = () => { const s = ac.createBufferSource(); s.buffer = n; s.loop = true; s.start(); return s; }, osc = (t, f) => { const o = ac.createOscillator(); o.type = t; o.frequency.value = f; o.start(); return o; };
   const E = snd.eng = { a: osc('sawtooth', 60), b: osc('sawtooth', 90), c: osc('square', 30), tone: filt('lowpass', 420, 0.9), all: gain(0), rough: filt('bandpass', 240, 0.5), roughV: gain(0.55), beat: osc('sine', 15), beatV: gain(0.3), chug: gain(0.7), wind: filt('bandpass', 700, 0.5), windV: gain(0), howl: filt('bandpass', 520, 9), howlV: gain(0) }; const mix = gain(0.32); for (const o of [E.a, E.b, E.c]) o.connect(mix); mix.connect(E.tone); E.tone.connect(E.chug); loop().connect(E.rough); E.rough.connect(E.roughV); E.roughV.connect(E.chug); E.beat.connect(E.beatV); E.beatV.connect(E.chug.gain); E.chug.connect(E.all); E.all.connect(snd.out); loop().connect(E.wind); E.wind.connect(E.windV); E.windV.connect(snd.out); loop().connect(E.howl); E.howl.connect(E.howlV); E.howlV.connect(snd.out);
 }
-function sndEngine() { const E = snd.eng; if (!E) return; const t = snd.ac.currentTime, s = (p, v) => p.setTargetAtTime(v, t, 0.1), on = snd.on && !fly.dead ? 1 : 0, r = clamp(fly.thr * fly.power * 0.75 + fly.speed / 420, 0, 1.2) * (fly.power < 0.5 ? 0.45 : 1) * (fly.brake > 0.5 ? 0.8 : 1), f = 46 + r * 44, w = smooth(40, 170, fly.speed); s(E.a.frequency, f); s(E.b.frequency, f * 1.498); s(E.c.frequency, f * 0.5); s(E.beat.frequency, f / 4.5); s(E.tone.frequency, 260 + r * 420); s(E.rough.frequency, 170 + r * 190); s(E.all.gain, (0.1 + r * 0.12) * on); s(E.wind.frequency, 420 + w * 1100); s(E.windV.gain, (0.03 + w * 0.3) * on); s(E.howl.frequency, 300 + fly.speed * 2.6); s(E.howlV.gain, fly.brake * w * 0.75 * on); }
+function sndEngine() { const E = snd.eng; if (!E) return; const t = snd.ac.currentTime, s = (p, v) => p.setTargetAtTime(v, t, 0.1), on = snd.on && !fly.dead ? (fly.quiet ? 0.25 : 1) : 0, r = clamp(fly.thr * fly.power * 0.75 + fly.speed / 420, 0, 1.2) * (fly.power < 0.5 ? 0.45 : 1) * (fly.brake > 0.5 ? 0.8 : 1), f = 46 + r * 44, w = smooth(40, 170, fly.speed); s(E.a.frequency, f); s(E.b.frequency, f * 1.498); s(E.c.frequency, f * 0.5); s(E.beat.frequency, f / 4.5); s(E.tone.frequency, 260 + r * 420); s(E.rough.frequency, 170 + r * 190); s(E.all.gain, (0.1 + r * 0.12) * on); s(E.wind.frequency, 420 + w * 1100); s(E.windV.gain, (0.03 + w * 0.3) * on); s(E.howl.frequency, 300 + fly.speed * 2.6); s(E.howlV.gain, fly.brake * w * 0.75 * on); }
 function sndPlay(name, vol, rate = 1, low = 0) { const b = snd.rec[name]; if (!b || !snd.on) return; const s = snd.ac.createBufferSource(), g = snd.ac.createGain(); s.buffer = b; s.playbackRate.value = rate * rand(0.96, 1.04); g.gain.value = vol; let e = s; if (low) { const f = snd.ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; s.connect(f); e = f; } e.connect(g); g.connect(snd.out); s.start(); }
 const sndFlap = () => sndPlay('gun_bolt', 0.7, 0.45), sndClunk = () => sndPlay('gun_bolt', 0.9, 0.35), sndBoom = (p, v) => { const d = p.distanceTo(camera.position); setTimeout(() => sndPlay('tank_boom', clamp(v * 1.2 - d / 3000, 0.12, 1), 0.7, 500 + 6000 / (1 + d / 250)), Math.min(2500, d / 0.34)); };
 function sndWhistle(t) { if (!snd.ac || !snd.on) return; const ac = snd.ac, o = ac.createOscillator(), g = ac.createGain(), T = ac.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(1500, T); o.frequency.exponentialRampToValueAtTime(420, T + t); g.gain.setValueAtTime(0.0001, T); g.gain.linearRampToValueAtTime(0.05, T + 0.4); g.gain.linearRampToValueAtTime(0.0001, T + t); o.connect(g); g.connect(snd.out); o.start(); o.stop(T + t + 0.1); }
@@ -1462,7 +1484,7 @@ const PARTS = {}, timers = [], later = (t, fn) => timers.push({ t, fn }), once =
 /* ---------- Words on the screen ---------- */
 const CREW = { Walt: 'Kowalski, gunner', Pilot: 'Your pilot', Skipper: 'Skipper, on the radio', Ship: 'Loudspeaker' };
 let msgT = 0, hintT = 0, talkT = 0, titleT = 0; const msg = (t, s = 2) => { $('msg').textContent = t; $('msg').style.opacity = t ? 1 : 0; msgT = s; }, say = msg, hint = (t, s = 9) => { $('hint').textContent = t; hintT = s; };
-function talk(who, text, s = 3.6) { const el = $('crew'); el.innerHTML = ''; if (!text) return; const b = document.createElement('b'); b.textContent = (CREW[who] || who) + ': '; el.append(b, text); el.style.opacity = 1; talkT = s; }
+function talk(who, text, s = 3.6) { const el = $('crew'); el.innerHTML = ''; if (!text) return; const b = document.createElement('b'); b.textContent = (CREW[who] || who) + ': '; el.append(b, text); if (who === 'Skipper' && !film.mode) radioClick(); el.style.opacity = 1; talkT = s; }
 function goal(text, at) { $('obj').textContent = text; $('obj').style.display = text ? 'block' : 'none'; G.mark = at || null; }
 function cut(title, fn, dark = 0.45, stay = 0) { // the screen goes dark, something changes, the picture comes back
   $('fade').style.transition = `opacity ${dark}s`; $('fade').style.opacity = 1; if (title) later(dark, () => { $('title').textContent = title; $('title').style.opacity = 1; titleT = stay; }); later(dark + 0.05 + stay, () => { $('title').style.opacity = 0; fn(); $('fade').style.opacity = 0; });
@@ -1471,7 +1493,7 @@ const glance = (p, t, zoom = 0.6) => { G.glance = { p, t, long: t, zoom }; }; //
 const seeGlasses = on => { fly.glasses = on; $('glasses').classList.toggle('on', on); document.body.classList.toggle('glass', on); }; // the pilot's binoculars
 function flyLost() { fail('You hit the sea'); }
 const tell = (n, ...a) => { const f = PARTS[G.part][n]; if (f && playing()) f.apply(PARTS[G.part], a); }; function bombSay() { tell('dropped'); } function bombLanded(miss, ship) { tell('landed', miss, ship); }
-function fail(why) { if (G.phase === 'end') return; G.why = why; endPart(false); }
+function fail(why) { if (G.phase === 'end' || film.mode || endStay) return; G.why = why; endPart(false); }
 
 /* ---------- Bright streaks of bullets ---------- */
 const shots = { list: [], m: null, n: 170 };
@@ -1597,7 +1619,7 @@ function hud(dt) {
 /* ---------- Playing a part, checkpoints, the end ---------- */
 const show = id => { for (const k of ['menu', 'pause', 'end']) $(k).classList.toggle('hide', k !== id); };
 function startPart(n, cp) {
-  G.part = n; const P = PARTS[n]; cp = cp || P.first; if (cp === P.first && G.fresh) Object.assign(G, { time: 0, deaths: 0, score: 0, kills: 0, shots: 0, hits: 0, fresh: false }); if (cp === P.first) G.bank = [0, 0]; else if (G.bank) [G.score, G.kills] = G.bank; G.said = {}; timers.length = shots.list.length = 0; zerosClear(); rearOff(); for (const q of mdP.list) q.on = false; Object.assign(G, { phase: 'play', stage: cp, stageT: 0, cp, hp: 100, heat: 0, hot: 0, look: null, glance: null, safe: false, still: false, clock: true }); goal(''); hint('', 0.1); msg('', 0.1); talk('', ''); $('hurt').style.opacity = 0; $('title').style.opacity = 0; $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1s'; $('fade').style.opacity = 0; show(null); document.body.classList.add('play'); fly.lookX = fly.lookY = 0; fly.outside = false; for (const b of fly.drop) scene.remove(b.m); fly.drop.length = 0; go.target = null; fly.noDive = !P.dive; fly.fuel = 1; seeGlasses(false); P.place(cp);
+  endStay = fly.quiet = false; if (film.mode !== 'intro') handsOff(false); G.part = n; const P = PARTS[n]; cp = cp || P.first; if (cp === P.first && G.fresh) Object.assign(G, { time: 0, deaths: 0, score: 0, kills: 0, shots: 0, hits: 0, fresh: false }); if (cp === P.first) G.bank = [0, 0]; else if (G.bank) [G.score, G.kills] = G.bank; G.said = {}; timers.length = shots.list.length = 0; zerosClear(); rearOff(); for (const q of mdP.list) q.on = false; Object.assign(G, { phase: 'play', stage: cp, stageT: 0, cp, hp: 100, heat: 0, hot: 0, look: null, glance: null, safe: false, still: false, clock: true }); goal(''); hint('', 0.1); msg('', 0.1); talk('', ''); $('hurt').style.opacity = 0; $('title').style.opacity = 0; $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1s'; $('fade').style.opacity = 0; show(null); document.body.classList.add('play'); fly.lookX = fly.lookY = 0; fly.outside = false; for (const b of fly.drop) scene.remove(b.m); fly.drop.length = 0; go.target = null; fly.noDive = !P.dive; fly.fuel = 1; seeGlasses(false); P.place(cp);
 }
 function stage(s) { G.stage = s; G.stageT = 0; } function checkpoint(cp, text) { stage(cp); G.cp = cp; G.bank = [G.score, G.kills]; G.hp = Math.min(100, G.hp + 40); if (text) msg(text, 2); }
 function calm() { rearOff(); seeGlasses(false); G.glance = null; document.body.classList.remove('play', 'bombing', 'landing', 'power'); $('hud').classList.add('hide'); held.fire = false; if (snd.eng) for (const k of ['all', 'windV', 'howlV']) snd.eng[k].gain.setTargetAtTime(0, snd.ac.currentTime, 0.2); }
@@ -1611,10 +1633,10 @@ function endPart(won) {
 }
 function pauseGame() { G.phase = 'paused'; show('pause'); if (document.pointerLockElement) document.exitPointerLock(); held.fire = false; if (snd.ac) snd.ac.suspend(); }
 function resumeGame() { G.phase = 'play'; show(null); if (snd.ac) snd.ac.resume(); if (!touch && fly.rear) grab(); }
-function toMenu() { if (snd.ac) snd.ac.resume(); calm(); G.phase = 'menu'; G.part = 1; G.stage = ''; timers.length = 0; zerosClear(); $('fade').style.opacity = 0; $('hurt').style.opacity = 0; show('menu'); showBest(); PARTS[1].menu(); }
+function toMenu() { endStay = fly.quiet = false; handsOff(false); if (snd.ac) snd.ac.resume(); calm(); G.phase = 'menu'; G.part = 1; G.stage = ''; timers.length = 0; zerosClear(); $('fade').style.opacity = 0; $('hurt').style.opacity = 0; show('menu'); showBest(); PARTS[1].menu(); }
 function showBest() { $('bestLine').innerHTML = Object.keys(PARTS).map(n => { const P = PARTS[n], b = loadBest(P.key), M = P.settings.medals; return `<b>Part ${n}</b>: ` + (b.medal ? `best ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${(+b.score || 0).toLocaleString()} pts` : `Gold under ${fmtTime(M.gold)} with no lost planes · Silver under ${fmtTime(M.silver)}`); }).join('<br>'); }
 const freshPart = n => { sndStart(); G.fresh = true; G.deaths = 0; G.bank = null; campFresh(); startPart(n); };
-$('startBtn').onclick = () => freshPart(1); $('part2Btn').onclick = () => freshPart(2); $('part3Btn').onclick = () => freshPart(3); $('nextBtn').onclick = () => freshPart(G.part + 1); $('againBtn').onclick = () => freshPart(G.part); $('retryBtn').onclick = () => startPart(G.part, G.cp); $('resumeBtn').onclick = resumeGame; $('restartBtn').onclick = () => { if (snd.ac) snd.ac.resume(); if (G.cp !== PARTS[G.part].first) G.deaths++; else G.fresh = true; startPart(G.part, G.cp); }; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (playing()) pauseGame(); }; document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', showBest));
+[['startBtn', () => 1], ['part2Btn', () => 2], ['part3Btn', () => 3], ['nextBtn', () => G.part + 1], ['againBtn', () => G.part]].forEach(([b, n]) => { $(b).onclick = () => { sndStart(); startWithFilm(n()); }; }); $('retryBtn').onclick = () => startPart(G.part, G.cp); $('resumeBtn').onclick = resumeGame; $('restartBtn').onclick = () => { if (snd.ac) snd.ac.resume(); if (G.cp !== PARTS[G.part].first) G.deaths++; else G.fresh = true; startPart(G.part, G.cp); }; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (playing()) pauseGame(); }; document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', showBest));
 
 /* ---------- Every frame ---------- */
 const sightC = $('sight'), sg = sightC.getContext('2d');
@@ -1630,10 +1652,10 @@ function step(dt) { // one moment of the game
   if (playing()) { G.stageT += dt; if (G.clock) G.time += dt; } else if (G.phase === 'dead') G.deadT += dt; for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); } if (G.phase === 'end') return;
   const L = G.glance; if (L) { L.t -= dt; rA.copy(L.p).sub(fly.p).applyQuaternion(rQ.copy(fly.q).conjugate()); G.look = [clamp(Math.atan2(-rA.x, -rA.z), -2.2, 2.2), clamp(Math.atan2(rA.y, Math.hypot(rA.x, rA.z)) + 0.085, -0.9, 0.6)]; if (L.zoom > 2) { seeGlasses(L.t > 0.25 && L.long - L.t > 0.25); if (fly.glasses) { fly.lookX = G.look[0]; fly.lookY = G.look[1]; } } if (L.t <= 0) { G.glance = G.look = null; } } fly.closer = (fly.closer || 0) + ((L ? L.zoom * smooth(0, 0.8, L.long - L.t) : fly.flaps * 0.5) - (fly.closer || 0)) * (1 - Math.exp(-dt * (L && L.zoom > 2 ? 12 : 3)));
   if (G.look) { fly.lookHeld = true; const k = 1 - Math.exp(-dt * (L ? 4 : 1.6)); go.lookX = go.lookY = 0; fly.lookX += (G.look[0] - fly.lookX) * k; fly.lookY += (G.look[1] - fly.lookY) * k; }
-  shipsUpdate(dt); flyUpdate(dt, go); if (G.phase === 'end') return; matesUpdate(); flockUpdate(dt); if (P.dive) dropsUpdate(dt, go.target); if (playing()) P.update(dt); if (G.phase === 'end') return; zerosAttack(dt); backUpdate(dt); rearUpdate(dt); shotsUpdate(dt); smokeTrail(dt); flyCamera(dt, go); crewUpdate(dt); mdUpdate(dt); if (G.mistUp) G.mist = Math.min(1, (G.mist || 0) + dt * 0.6); if (G.mist !== undefined) mdU.mist.value = Math.max(mdU.mist.value, G.mist); sndEngine(); if (G.phase === 'play' || G.phase === 'dead') hud(dt); if (G.phase === 'dead') { fly.climb = -0.35; if (G.deadT > 2.4) { fly.climb = 0; endPart(false); } }
+  shipsUpdate(dt); flyUpdate(dt, go); if (G.phase === 'end') return; matesUpdate(); flockUpdate(dt); if (P.dive) dropsUpdate(dt, go.target); if (playing()) P.update(dt); if (G.phase === 'end') return; zerosAttack(dt); backUpdate(dt); rearUpdate(dt); shotsUpdate(dt); smokeTrail(dt); flyCamera(dt, go); if (fly.film) filmEyes(); crewUpdate(dt); mdUpdate(dt); if (G.mistUp) G.mist = Math.min(1, (G.mist || 0) + dt * 0.6); if (G.mist !== undefined) mdU.mist.value = Math.max(mdU.mist.value, G.mist); sndEngine(); if (G.phase === 'play' || G.phase === 'dead') hud(dt); if (G.phase === 'dead') { fly.climb = -0.35; if (G.deadT > 2.4) { fly.climb = 0; endPart(false); } }
 }
 let last = 0, ready = false;
-function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000, dt = clamp(real, 0.001, 0.05); last = now; if (G.phase === 'menu') { G.menuT += dt; PARTS[1].idle(dt); renderer.autoClear = true; renderer.render(scene, camera); return; } if (G.phase === 'paused') { flyDraw(); return; } if (G.phase === 'end') { mdUpdate(dt); flyDraw(); return; } quality.update(real); step(dt); if (G.phase !== 'menu') flyDraw(); }
+function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000, dt0 = clamp(real, 0.001, 0.05); last = now; if (G.phase === 'paused') { flyDraw(); return; } const opening = updateFilm(dt0), dt = filmTime(dt0); airSound(); if (G.phase === 'menu') { G.menuT += dt; PARTS[1].idle(dt); renderer.autoClear = true; renderer.render(scene, camera); return; } if (opening) { flyDraw(); return; } if (film.mode === 'outro') { filmGame.live(dt); updateOutro(dt0); flyDraw(); return; } if (G.phase === 'end' && endStay) { fly.quiet = true; G.phase = 'film'; step(dt); G.phase = 'end'; flyDraw(); return; } if (G.phase === 'end') { mdUpdate(dt); flyDraw(); return; } quality.update(real); step(dt); if (G.phase !== 'menu') flyDraw(); }
 /* =====================================================================
    PART 1: THE SEARCH, 4 June 1942, 7:06 to 10:05 in the morning.
    Stages: deck (take off) -> join (the squadron) -> search (nothing there; a cloud's shadow; a white streak) -> follow (the lone destroyer)
@@ -1711,7 +1733,7 @@ function mateFalls(dt) { // one of the squadron doesn't make it; both men get ou
 /* ---------- Out of the cloud ---------- */
 function foundStart() {
   G.mistUp = false; zerosClear(); rearOff(); sr.away = 0; sr.hurt = null; sr.chutes.forEach(c => { c.visible = false; }); stage('found'); G.clock = false; G.still = true; G.mist = 1; fleetShow('foe', 2300, -3100); flyPlace(0, 2300, 0, 0, 88); fly.mates[1].visible = true; flock.mode = 'mine'; flock.k = 1; flock.out = 1; G.look = [-0.62, -0.3];
-  later(2.2, () => talk('Walt', 'Sir. Down there, on the right. Look at all those wakes.', 4)); later(6.2, () => { msg('Four carriers', 3.4); glance(fleet.foe.find(s => s.cv).pos, 4.2, 3.2); talk('Skipper', 'That\'s them. That\'s all of them. And we\'ve lost the Zeros.', 4.2); }); later(10.6, () => endPart(true));
+  later(2.2, () => talk('Walt', 'Sir. Down there, on the right. Look at all those wakes.', 4)); later(6.2, () => { msg('Four carriers', 3.4); glance(fleet.foe.find(s => s.cv).pos, 4.2, 3.2); talk('Skipper', 'That\'s them. That\'s all of them. And we\'ve lost the Zeros.', 4.2); }); later(10.6, () => winPart());
 }
 /* =====================================================================
    PART 2: THE DIVE, 4 June 1942, 10:22 to 10:28 in the morning.
@@ -1742,7 +1764,7 @@ PARTS[2] = {
 function hitTold(miss, ship, S, z3, next) { // the bomb is down: what Walt sees and says. z3 = where on the deck the last bomb falls
     const K = sk.ship, p = kA.copy(K.pos); if (G.fell) return; G.fell = true; const near = !ship && miss <= LV(S.closeEnough); if (ship && !ship.cv) ship = null; if (!ship && !near) { back.t = Math.min(back.t || 0, 2.6) || 0; talk('Walt', miss < 90 ? `Missed her by ${Math.max(10, Math.round(miss * 3.28 / 10) * 10)} feet!` : 'Nowhere near her, sir.', 3); later(2.4, () => fail('You missed')); return; }
     const T = ship || K, z = ship && T.fires.length ? T.fires[0].z : 0; G.score += S.scoring.hit + (ship ? Math.round(S.scoring.middle * clamp(1 - Math.abs(z) / 100, 0, 1)) : 0); if (near) { shipLocal(T, kB.set(T.pos.x, 0, T.pos.z), kC); shipBombed(T, p.setY(T.y)); }
-    msg(near ? 'Close enough! She\'s on fire!' : `Direct hit on the ${T.name}!`, 3); talk('Walt', 'You got her! Right on the deck! Look at that!', 3.4);
+    slowMoment(); msg(near ? 'Close enough! She\'s on fire!' : `Direct hit on the ${T.name}!`, 3); talk('Walt', 'You got her! Right on the deck! Look at that!', 3.4);
     const more = (t, z, x = 0) => later(t, () => { kA.set(x, T.y, z).applyAxisAngle(Y1, T.turn).add(T.pos); kA.y = T.y; shipBombed(T, kA); if (back.t) fly.shake = Math.max(fly.shake, 0.5); }); more(1.3, -52, 4); more(2.5, z3, -5); later(4.6, () => { if (back.t) rearOff(); next(); });
 }
 const seaDist = p => Math.hypot(p.x - fly.p.x, p.z - fly.p.z);
@@ -1797,7 +1819,7 @@ function zeroPast(dt) { // Walt hit him: he roars past you, burning, and goes in
 function pillar(S) { S.big = 1.9; for (let i = 0; i < 62 * clamp(DETAIL, 0.7, 1); i++) { const k = i / 62, w = 24 + k * 95; kA.copy(S.pos).add(kB.set(k * k * 330 + rand(-w, w) * 0.4, S.y + 25 + k * 780, rand(-w, w) * 0.4)); mdPuff(kA, { life: 60, s0: 45 + k * 170, s1: 60 + k * 260, c: Math.random() < 0.25 ? [0.17, 0.155, 0.14] : [0.075, 0.07, 0.068], a: 0.95, v: [2, 5, 0], wait: -2 }); } } // smoke that has been rising for minutes
 function seenStart() {
   const K = sk.ship; stage('seen'); G.clock = false; G.still = true; G.safe = true; sk.walls.length = 0; shots.list.length = 0; const c = kA.set(K.pos.x * 0.35, 0, K.pos.z * 0.35); flyPlace(c.x + 100, 300, c.z + 4000, 0, 85); go.target = null; goal(''); for (const S of fleet.foe) if (S.fires.length) pillar(S); fly.bomb = false; flock.mode = 'mine'; flock.k = 1; flock.out = 3; talk('Walt', 'Three of them burning. Five minutes ago they were winning.', 4.2);
-  const H = fleet.foe.find(s => s.name === 'Hiryu'); later(5, () => { talk('Skipper', 'Hold it. There\'s a fourth one, under the clouds. She\'s getting away.', 4.4); glance(H.pos, 4.2, 4); }); later(9.8, () => endPart(true));
+  const H = fleet.foe.find(s => s.name === 'Hiryu'); later(5, () => { talk('Skipper', 'Hold it. There\'s a fourth one, under the clouds. She\'s getting away.', 4.4); glance(H.pos, 4.2, 4); }); later(9.8, () => winPart());
 }
 /* =====================================================================
    PART 3: THE LAST CARRIER, 4 June 1942, 4:55 to 6:20 in the evening.
@@ -1904,7 +1926,7 @@ function cutEngine() { // the engine stops, and she drops onto the deck
 function dropDown(dt) { const E = fleet.mine; fly.clock += dt; la.vy -= 7.5 * dt; fly.p.x += clamp(fly.vel.x, -2, 2) * dt; fly.p.z -= 41 * dt; fly.p.y += la.vy * dt; rQ.setFromEuler(rE.set(0.09, 0, 0)); fly.q.slerp(rQ, 1 - Math.exp(-dt * 4)); flyAxes(); fly.speed += (39 - fly.speed) * dt; fly.shake *= Math.exp(-dt * 3); fly.hist.length = 0; const q = shipLocal(E, fly.p, lA); if (fly.p.y <= E.y + 2) { fly.auto = null; fly.deck = { s: E, x: clamp(q.x, -8, 8), z: q.z, v: 32, land: true, t: 0, go: false }; stage('deck'); touchdown(); } }
 function touchdown() { document.body.classList.remove('landing', 'power'); G.clock = false; G.safe = true; fly.shake = 1; sndPlay('tank_boom', 0.6, 1.8, 3000); sndClunk(); goal(''); la.jerk = 1; msg('Caught the wire!', 2.2); const D = fly.deck; for (let i = 0; i < 12; i++) mdPuff(lA.copy(fly.p).add(lB.set(rand(-3, 3), -1.7, rand(0, 5))), { life: rand(0.5, 1.2), s0: 0.6, s1: 3.4, c: [0.62, 0.6, 0.56], a: 0.4, v: [rand(-3, 3), rand(0.5, 2), 6], drag: 1.2 });
   later(3.4, () => { talk('Walt', 'We\'re down. We\'re home, sir. We\'re home!', 3.4); const c = fleet.crew.filter(m => m.z0 < 100).sort((a, b) => Math.abs(a.z - D.z) - Math.abs(b.z - D.z)).slice(0, 5); c.forEach((m, i) => Object.assign(m, { walk: [[(m.x < 0 ? -1 : 1) * (4.4 + (i % 2) * 1.2), D.z - 4.5 - i * 1.3]], wi: 0, once: true, speed: 3.4, after: ['wave', 'hips', 'wave', 'hang', 'wave'][i], look: m.x < 0 ? 0.9 : -0.9 })); });
-  later(7.6, () => { talk('Ship', 'Welcome home, Enterprise Six.', 2.8); }); later(10.8, () => { talk('Walt', 'A lot of empty spots on this deck tonight.', 3.6); lA.copy(mdU.sun.value).multiplyScalar(4000).add(fly.p); glance(lA.clone(), 5.5, 0.35); }); later(15.6, () => endPart(true));
+  later(7.6, () => { talk('Ship', 'Welcome home, Enterprise Six.', 2.8); }); later(10.8, () => { talk('Walt', 'A lot of empty spots on this deck tonight.', 3.6); lA.copy(mdU.sun.value).multiplyScalar(4000).add(fly.p); glance(lA.clone(), 5.5, 0.35); }); later(15.6, () => winPart());
 }
 function deckStop(dt) { // the hook has caught a wire: from 70 miles an hour to nothing in two seconds
   const D = fly.deck, E = D.s; fly.clock += dt; D.t += dt; D.v = Math.max(0, D.v - (10 + 9 * smooth(0, 0.5, D.t)) * dt); D.z -= D.v * dt; const tail = 0.155 * smooth(0.5, 2.4, D.t), nod = 0.05 * Math.sin(D.t * 6) * Math.exp(-D.t * 1.6); fly.lookY += -0.5 * dt * smooth(0, 0.2, D.t) * smooth(1.3, 0.6, D.t); fA.set(D.x, E.y + 2 - tail * 0.1, D.z); fly.p.copy(fA).applyEuler(E.g.rotation).add(E.g.position); fly.q.setFromEuler(fE.set(tail - nod, 0, 0)); fly.q.premultiply(E.g.quaternion); flyAxes(); fly.speed = D.v; fly.vel.copy(fly.fwd).multiplyScalar(D.v).add(E.vel); fly.shake = Math.max(fly.shake * Math.exp(-dt * 2), D.v * 0.012, 0.03); fly.g = 1; fly.grey = 0; fly.flaps = 1; fly.thr = 0.08;
@@ -1916,6 +1938,173 @@ function paddles(dt) {
   [[1, la.arms[0]], [-1, la.arms[1]]].forEach(([s, a], i) => { let ex = x + s * (17 + Math.cos(a) * 52), ey = y - 2 - Math.sin(a) * 52; if (c) { if (i) { ex = x - 26; ey = y + 48; } else { ex = x - 12; ey = y - 8; L(x + 17, y - 2, x + 42, y + 12, 12, '#c99d20'); } } if (c && !i) L(x + 42, y + 12, ex, ey, 11, '#c99d20'); else L(x + s * 17, y - 2, ex, ey, 12, '#c99d20'); const dx = c ? (i ? -4 : -22) : s * Math.cos(a) * 14, dy = c ? (i ? 12 : -3) : -Math.sin(a) * 14; g.fillStyle = '#ff7a2e'; g.beginPath(); g.arc(ex + dx, ey + dy, 17, 0, 7); g.fill(); g.strokeStyle = '#fff2d0'; g.lineWidth = 3; g.stroke(); });
   g.fillStyle = c || la.sig === 'off' ? '#ff8a6a' : bad ? '#ffe08a' : '#a6f0b0'; g.font = '600 27px Oswald, sans-serif'; g.textAlign = 'center'; g.fillText(S[0], x, h - 16);
 }
+
+/* =====================================================================
+   FILM MOMENTS: a short cold open before each part, typed orders, slow
+   motion on the biggest blasts, and a camera that rises over the field
+   when you win. Any key, click or tap skips. People whose device asks
+   for less motion get the orders only, already written out.
+   ===================================================================== */
+const FILM = {
+  shotSecs: 1.7,       // how long each opening shot lasts
+  blackSecs: 0.45,     // the beat of black before the orders
+  typeSpeed: 42,       // letters per second
+  holdSecs: 2.2,       // time to finish reading once the orders are typed
+  slowTo: 0.22,        // how slow the big moments go (1 = normal speed)
+  slowSecs: 1.3,       // how long they last
+  endSecs: 4.6,        // the climb over the battlefield when you win
+};
+let filmOn = true; try { filmOn = localStorage.getItem('ww2-film') !== 'off'; } catch (e) {}
+const calmMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+const film = { mode: null, t: 0, arm: 0, shot: -1, after: null, back: null, orders: null, typed: 0, held: 0, stamped: false, slowT: 0, slowFor: 1, lastSlow: -1e9, fov: 70, end: null, clock: 0, from: new THREE.Vector3(), q: new THREE.Quaternion(), focus: new THREE.Vector3() };
+const filmCam = new THREE.PerspectiveCamera();
+function filmLook(p, at) { filmCam.position.copy(p); filmCam.lookAt(at); camera.position.copy(p); camera.quaternion.copy(filmCam.quaternion); }
+const moveShot = (a, b, at, at2 = at) => k => filmLook(V().lerpVectors(a, b, k), V().lerpVectors(at, at2, k)); // glide from a to b while watching a spot
+/* ---------- Film moments at Midway: the opening shots of each part and the view when you win. The film itself is film_core.js, shared with the other battles ---------- */
+const hush = (f, v, secs, type = 'bandpass') => { const ac = snd.ac; if (!ac || !snd.on || !snd.noise) return; const b = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime; b.buffer = snd.noise; b.loop = true; q.type = type; q.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0008, t + secs); b.connect(q); q.connect(g); g.connect(snd.out); b.start(t, Math.random()); b.stop(t + secs + 0.02); };
+const glideIn = { pending: false }, noise = (secs, type, f, v, wait = 0) => { if (wait) setTimeout(() => hush(f, v, secs, type), wait * 1000); else hush(f, v, secs, type); };
+const filmMe = { g: null, last: null, cut: false }; let endStay = false; // endStay: after the film the camera stays where it ended, behind the results
+function handsOff(on) { // while the camera is away from your eyes, your plane is seen from outside, like the others
+  if (on && !filmMe.g) { filmMe.g = planeBuild(false); scene.add(filmMe.g); } if (filmMe.g) filmMe.g.visible = on; fly.film = on; if (!on) filmMe.last = null;
+}
+function filmEyes() { // the camera of the film, every frame, before the sea, the clouds and the crews are drawn for it
+  const m = filmMe.g; if (m) { m.position.copy(fly.p); m.quaternion.copy(fly.q); m.set(fly.brake, fly.clock * 33, fly.bomb); m.gear.visible = !!fly.deck; } if (filmMe.last) filmMe.last();
+}
+const cutTo = (move, start) => { const go = k => { filmMe.last = () => go(k); move(k); const p = camera.position; if (p.y < 1.8) p.y = 1.8; if (camera.fov !== 52) { camera.fov = 52; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); if (filmMe.cut) { filmMe.cut = false; mdC.t = 0; crewUpdate(0); mdUpdate(0.0001); mdU.mist.value = 0; } }; return { move: go, start: () => { filmMe.cut = true; if (start) start(); } }; };
+const filmGame = {
+  hold() {}, touch: () => useTouch(true), me() {},
+  release() { handsOff(false); G.fresh = true; G.deaths = 0; G.bank = null; startPart(film.part); }, // the part begins afresh, exactly as it would without the film
+  live(dt) { step(dt); if (film.mode !== 'intro') return; if (G.part === 1 && sr.first.visible) firstAway(dt); if (G.part === 2) flakUpdate(dt * 5); if (G.part === 3) headOn(dt); }, // the war goes on behind the film
+};
+/* Places for the camera: on a ship (metres to the right of its middle line, above the sea, toward the stern), or beside your plane (right, up, behind) */
+const onShip = (s, x, y, z) => V(x, 0, z).applyAxisAngle(Y1, s.turn).add(s.pos).setY(y), byMe = (r, u, b) => fly.p.clone().addScaledVector(V(Math.cos(headNow()), 0, -Math.sin(headNow())), r).addScaledVector(V(Math.sin(headNow()), 0, Math.cos(headNow())), b).add(V(0, u, 0));
+const shipShot = (s, a, b, at) => k => { if (a[1] < 16) bowWave(s(), 5); filmLook(onShip(s(), ...a).lerp(onShip(s(), ...b), k), onShip(s(), ...at)); }, meShot = (a, b, at, at2 = at) => k => filmLook(byMe(...a).lerp(byMe(...b), k), byMe(...at).lerp(byMe(...at2), k));
+function bowWave(s, n) { // white water where the ship cuts the sea: seen from low down, this is what sets her in the water
+  const D = s.D, L = D.L / 2 - 1; for (let i = 0; i < n; i++) { const side = i % 2 ? 1 : -1, bow = i % 3 !== 0, u = bow ? Math.pow(Math.random(), 1.8) * 0.3 : Math.random(), z = -L + u * 2 * L, x = side * D.W * 0.92 * Math.min(1, 0.16 + u * 5.5), big = bow ? 1.5 - u * 3 : 0.55; mdPuff(onShip(s, x + side * rand(0, 2), rand(0, 0.8) * big, z), { life: rand(1, 2), s0: 1.6 * big, s1: rand(4, 7) * big, c: [0.86, 0.92, 0.96], a: 0.6, v: [side * rand(1, 5) * big, rand(1, 4.5) * big, 0], grav: 4, drag: 0.6 }); }
+}
+const Home = () => fleet.mine, foeCv = n => () => fleet.foe.find(s => s.name === n);
+const FILM_PARTS = {
+  1: { title: 'Four carriers, right below you', shots: () => [
+      cutTo(shipShot(Home, [74, 9, -210], [66, 8, -196], [0, 20, -40])),
+      cutTo(shipShot(Home, [-9.5, 21.4, 11], [-8.2, 21.2, 13], [0.6, 21.2, 24])),
+      cutTo(shipShot(Home, [-11.5, 20.6, -104], [-11, 20.8, -106], [0, 22, -60]), () => { sr.firstV = 24; sr.firstP.set(0, 0, -52); G.stageT = 2; })],
+    orders: ['4 JUNE 1942, 7:06 AM', 'USS ENTERPRISE, PACIFIC OCEAN', '', 'TAKE OFF AND JOIN YOUR SQUADRON.', 'FIND THE ENEMY CARRIERS.', 'WATCH YOUR FUEL.'],
+    end: () => cutTo(k => { filmLook(byMe(-7 - 9 * k, 7 + 24 * k, 15 + 27 * k), V().lerpVectors(byMe(2, -1, -4), byMe(16, -34, -46), k)); }).move },
+  2: { title: 'Three carriers burning', shots: () => [
+      cutTo(shipShot(foeCv('Kaga'), [-62, 13, -205], [-56, 12, -190], [0, 22, -50])),
+      cutTo(meShot([17, 1.5, -17], [15, 1.8, -15], [-3, 0.6, 4])),
+      cutTo(k => { filmLook(byMe(6, 10 + k, 24 - k * 2), byMe(1.5, -4.5, -6)); })],
+    orders: ['4 JUNE 1942, 10:22 AM', 'ABOVE THE JAPANESE FLEET', '', 'DIVE ON THE CARRIER KAGA.', 'DROP AT 2,500 FEET.', 'GET AWAY LOW AND FAST.'],
+    end: () => cutTo(meShot([-7, 3, 15], [-15, 13, 40], [2, 0, -30], [3, -1, -60])).move },
+  3: { title: 'Home', shots: () => [
+      cutTo(shipShot(foeCv('Hiryu'), [58, 9, -190], [52, 8.4, -176], [0, 20, -30])),
+      cutTo(meShot([-19, 2.5, -20], [-17, 2.6, -18], [4, 0.2, 8])),
+      cutTo(k => { const z = la.head[0]; filmLook(V(7 - 2 * k, 4.2, 19 - 2 * k).applyAxisAngle(Y1, Math.atan2(-z.v.x, -z.v.z)).add(z.p), fly.p.clone().lerp(z.p, 0.975)); }, () => { la.head.forEach((z, i) => { z.p.copy(fly.p).addScaledVector(fly.fwd, 900 + i * 26).addScaledVector(fly.right, [-6, 17, -30][i]).add(lA.set(0, 46 + i * 4, 0)); z.v = lB.copy(fly.p).addScaledVector(fly.vel, 4).add(lA.set([-8, 24, -44][i], 12, 0)).sub(z.p).normalize().multiplyScalar(118).clone(); z.t = 0; z.gunT = 0.5 + i * 0.2; z.g.visible = true; z.whoosh = true; }); headOn(0.001); })],
+    orders: ['4 JUNE 1942, 4:55 PM', 'NORTH-WEST OF MIDWAY', '', 'FIND THE LAST CARRIER, THE HIRYU.', 'DIVE ON HER OUT OF THE SUN.', 'BRING YOUR PLANE HOME.'],
+    end: () => cutTo(k => { const E = fleet.mine, z = fly.deck ? fly.deck.z : 0; filmLook(onShip(E, 5 + 6 * k, 23 + 21 * k, z + 13 + 57 * k), onShip(E, -4 - 22 * k, 22 + 3 * k, z - 24 - 60 * k)); }).move },
+};
+const startWithFilm = n => { endStay = false; playIntro(n, () => freshPart(n)); };
+function winPart() { // you did it: the camera leaves your eyes, then the results
+  const wide = filmOn && !calmMotion(); $('endTitle').textContent = FILM_PARTS[G.part].title; timers.length = 0; if (wide) { G.phase = 'film'; calm(); G.look = null; }
+  playOutro(true, () => { endPart(true); endStay = wide; if (wide) { handsOff(true); film.end(1); } }, G.part);
+}
+
+/* ---------- The sea when you are near it, Zeros roaring past, and the click of the radio ---------- */
+const air = { sea: null, zero: null };
+function airSound() {
+  const ac = snd.ac, A = CONFIG.air; if (!ac || !snd.noise) return; const t = ac.currentTime;
+  if (!air.sea) { const gain = () => { const g = ac.createGain(); g.gain.value = 0; g.connect(snd.out); return g; }, s = ac.createBufferSource(), q = ac.createBiquadFilter(); s.buffer = snd.noise; s.loop = true; s.playbackRate.value = 0.6; q.type = 'lowpass'; q.frequency.value = 700; s.connect(q); q.connect(air.sea = gain()); s.start(); air.zero = gain(); const f = air.tone = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.connect(air.zero); air.osc = [1, 1.51].map(k => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 110 * k; o.connect(f); o.start(); return [o, k]; }); }
+  snd.out.gain.setTargetAtTime(CONFIG.sound * (G.phase === 'menu' ? 0.45 : G.phase === 'end' ? 0.6 : 1), t, 0.3); // (quieter behind the menu and the results)
+  const c = performance.now() / 1000, low = clamp(1 - (camera.position.y - 6) / 90, 0, 1), swell = 0.55 + 0.45 * Math.sin(c * 0.8 + Math.sin(c * 0.23) * 2); air.sea.gain.setTargetAtTime(snd.on ? low * low * swell * A.sea : 0, t, 0.3);
+  let near = null, d = 420; for (const L of [attack.list, la.head, [sk.zero]]) for (const z of L) if (z && z.g.visible) { const e = z.g.position.distanceTo(camera.position); if (e < d) { d = e; near = z; } } // the nearest Zero: higher while it comes, lower once it has passed
+  const came = near && near === air.near ? clamp((air.d - d) * 60, -160, 160) : 0; air.near = near; air.d = d; air.came = (air.came || 0) * 0.9 + came * 0.1; for (const [o, k] of air.osc) o.frequency.setTargetAtTime(118 * k * 340 / (340 - air.came * 0.8), t, 0.05); air.tone.frequency.setTargetAtTime(500 + 1500 * (1 - d / 420), t, 0.05); air.zero.gain.setTargetAtTime(near && snd.on && G.phase !== 'menu' ? A.zero * Math.pow(1 - d / 420, 2) : 0, t, 0.06);
+}
+const radioClick = () => { hush(1900, 0.1 * CONFIG.air.radio, 0.09); setTimeout(() => hush(1500, 0.045 * CONFIG.air.radio, 0.3), 70); };
+
+function playIntro(part, start) { // sets the part up as usual, then holds it still while the film runs
+  campFresh(); start();
+  if (!filmOn) return;
+  Object.assign(film, { mode: 'intro', part, t: 0, arm: 3, shot: -1, typed: 0, held: 0, stamped: false, orders: FILM_PARTS[part].orders, clock: 0, bang: -1, slowT: 0, list: null, back: null });
+  document.body.classList.add('film'); $('film').className = 'dark'; $('orders').classList.add('hide');
+}
+function filmSkip() { if (film.mode === 'intro' && film.arm <= 0) endIntro(); else if (film.mode === 'outro' && film.t > 0.5) endOutro(); }
+function endIntro() {
+  film.mode = null; G.phase = film.back; filmGame.release(); if (film.night) { [hemi.intensity, moonLight.intensity] = film.night; film.night = null; } $('orders').classList.add('hide'); $('film').className = ''; document.body.classList.remove('film');
+  if (!glideIn.pending) handsOff(false);
+  camera.fov = film.fov; camera.updateProjectionMatrix(); for (const k in keys) keys[k] = false;
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 1; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .9s'; $('fade').style.opacity = 0; });
+}
+function filmHit(v = 0.5) { noise(0.5, 'lowpass', 130, v); noise(0.05, 'bandpass', 900, v * 0.4); noise(1.1, 'lowpass', 90, v * 0.5, 0.04); }
+function bigBlast(v = 1) { // three layers: the crack, the weight, and the echo coming back off the hedges
+  noise(0.05, 'highpass', 2200, 0.5 * v); noise(2.4, 'lowpass', 150, 0.95 * v); noise(1.6, 'bandpass', 420, 0.22 * v, 0.05);
+  for (const [t, a] of [[0.55, 0.3], [1.1, 0.17], [1.75, 0.09]]) noise(1.1, 'lowpass', 260, a * v, t);
+  const ac = snd.ac, master = snd.out; if (ac && snd.on) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.1); g.gain.setValueAtTime(0.42 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); }
+}
+function slowMoment(secs = FILM.slowSecs) { bigBlast(); if (filmOn && !calmMotion() && !film.mode && performance.now() - film.lastSlow > 9000) { film.lastSlow = performance.now(); film.slowT = film.slowFor = secs; } }
+function filmTime(dt) { // game seconds that pass in this frame: normal, or stretched during a big moment
+  if (film.slowT <= 0) return dt;
+  if (G.phase === 'paused') return dt;
+  film.slowT -= dt; const gone = film.slowFor - film.slowT;
+  if (gone < 0.09) return dt * 0.04;                                                   // everything catches for an instant
+  const k = clamp((gone / film.slowFor - 0.55) / 0.45, 0, 1); return dt * (FILM.slowTo + (1 - FILM.slowTo) * k * k * (3 - 2 * k)); // then slow, easing back up to speed
+}
+function filmWorld(dt) { // the world keeps breathing behind the opening shots, but the mission hasn't begun
+  film.clock += dt; filmGame.live(dt);
+}
+function updateFilm(dt) { // returns true while the opening runs (the game itself waits)
+  if (film.mode !== 'intro') return false;
+  if (film.arm > 0) { // a few ordinary frames in the dark first, so everyone is in place
+    if (--film.arm > 0) return false;
+    film.back = G.phase; G.phase = 'film'; film.fov = camera.fov; filmGame.hold(); handsOff(true); film.list = calmMotion() ? [] : FILM_PARTS[film.part].shots(); film.night = FILM_PARTS[film.part].night ? [hemi.intensity, moonLight.intensity] : null; return true;
+  }
+  film.t += dt; filmWorld(dt);
+  const n = film.list.length, i = Math.floor(film.t / FILM.shotSecs);
+  if (i < n) { // three quick shots, hard cuts, each one creeping forward
+    if (i !== film.shot) { film.shot = i; $('film').className = 'bars'; filmHit(0.55); camera.fov = 52; camera.updateProjectionMatrix(); if (film.list[i].start) film.list[i].start(); }
+    film.list[i].move(film.t / FILM.shotSecs - i);
+    if (film.night) { hemi.intensity = film.night[0] * 2.1; moonLight.intensity = film.night[1] * 2.4; } // night scenes are lit a little brighter for the camera
+    return true;
+  }
+  const t = film.t - n * FILM.shotSecs;
+  if (film.shot !== 99) { film.shot = 99; $('film').className = 'dark'; }
+  if (t < (n ? FILM.blackSecs : 0.1)) return true;
+  if (film.typed === 0) { $('orders').classList.remove('hide'); $('stamp').className = ''; }
+  const all = film.orders.join('\n'), was = Math.floor(film.typed);
+  film.typed = calmMotion() ? all.length : Math.min(all.length, film.typed + dt * FILM.typeSpeed);
+  const now = Math.floor(film.typed);
+  if (now !== was || was === 0) { $('orderText').textContent = all.slice(0, now) + (now < all.length ? '\u2588' : ''); if (now % 2 === 0 && all[now - 1] !== ' ') { noise(0.018, 'bandpass', rand(2300, 3000), 0.16); noise(0.03, 'lowpass', 420, 0.12); } }
+  if (now >= all.length) { film.held += dt; if (!film.stamped && film.held > 0.25) { film.stamped = true; $('stamp').className = 'on'; filmHit(0.35); } if (film.held > FILM.holdSecs) endIntro(); }
+  return true;
+}
+function playOutro(success, done, part) { // you won: the camera leaves your eyes and climbs over the field, then the results appear
+  if (!success || !filmOn || calmMotion()) { done(); return; }
+  Object.assign(film, { mode: 'outro', t: 0, after: done, arm: 0, slowT: 0, end: FILM_PARTS[part] && FILM_PARTS[part].end ? FILM_PARTS[part].end() : null });
+  handsOff(true); film.from.copy(camera.position); film.q.copy(camera.quaternion);
+  const f = camera.getWorldDirection(V()).setY(0).normalize(); film.dir = f; film.focus.copy(camera.position).addScaledVector(f, 9).setY(camera.position.y - 0.6);
+  if (!film.end) filmGame.me(f); // you, standing where you stood
+  $('fade').style.opacity = 0; document.body.classList.add('film'); $('film').className = 'bars'; $('filmTitle').textContent = $('endTitle').textContent;
+  setTimeout(() => { if (film.mode === 'outro') $('filmTitle').className = 'on'; }, 1300);
+}
+function updateOutro(dt) { // after the game has placed the camera
+  if (film.mode !== 'outro') return;
+  film.t += dt; const u = Math.min(1, film.t / FILM.endSecs), k = 1 - Math.pow(1 - u, 2.4);
+  if (film.end) { film.end(1 - Math.pow(1 - u, 1.7)); if (u >= 1) endOutro(); return; } // (a part that ends indoors is seen from outside)
+  const up = 30 * k * k + 6 * k, back = 26 * k;
+  camera.position.copy(film.from).addScaledVector(film.dir, -back); camera.position.y += up;
+  filmCam.position.copy(camera.position); filmCam.lookAt(film.focus); camera.quaternion.copy(film.q).slerp(filmCam.quaternion, Math.min(1, k * 2.2));
+  if (u >= 1) endOutro();
+}
+function endOutro() {
+  film.mode = null; if (!glideIn.pending) handsOff(false); $('film').className = ''; $('filmTitle').className = ''; document.body.classList.remove('film');
+  $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4; const f = film.after; film.after = null; if (f) f();
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { // while a film moment is on, any key, click or tap skips it, and does nothing else
+  if (!film.mode) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.repeat) return;
+  if (e.pointerType === 'touch') filmGame.touch(); filmSkip();
+}, true);
+const showFilmBtn = () => { $('filmBtn').textContent = 'Film moments: ' + (filmOn ? 'On' : 'Off'); };
+$('filmBtn').onclick = () => { filmOn = !filmOn; try { localStorage.setItem('ww2-film', filmOn ? 'on' : 'off'); } catch (e) {} showFilmBtn(); };
+showFilmBtn();
 setTimeout(() => {
   const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
   try { mdBuild(scene); } catch (e) { no(e); return; }

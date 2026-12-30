@@ -27,7 +27,7 @@ PARTS[2] = {
 function hitTold(miss, ship, S, z3, next) { // the bomb is down: what Walt sees and says. z3 = where on the deck the last bomb falls
     const K = sk.ship, p = kA.copy(K.pos); if (G.fell) return; G.fell = true; const near = !ship && miss <= LV(S.closeEnough); if (ship && !ship.cv) ship = null; if (!ship && !near) { back.t = Math.min(back.t || 0, 2.6) || 0; talk('Walt', miss < 90 ? `Missed her by ${Math.max(10, Math.round(miss * 3.28 / 10) * 10)} feet!` : 'Nowhere near her, sir.', 3); later(2.4, () => fail('You missed')); return; }
     const T = ship || K, z = ship && T.fires.length ? T.fires[0].z : 0; G.score += S.scoring.hit + (ship ? Math.round(S.scoring.middle * clamp(1 - Math.abs(z) / 100, 0, 1)) : 0); if (near) { shipLocal(T, kB.set(T.pos.x, 0, T.pos.z), kC); shipBombed(T, p.setY(T.y)); }
-    msg(near ? 'Close enough! She\'s on fire!' : `Direct hit on the ${T.name}!`, 3); talk('Walt', 'You got her! Right on the deck! Look at that!', 3.4);
+    slowMoment(); msg(near ? 'Close enough! She\'s on fire!' : `Direct hit on the ${T.name}!`, 3); talk('Walt', 'You got her! Right on the deck! Look at that!', 3.4);
     const more = (t, z, x = 0) => later(t, () => { kA.set(x, T.y, z).applyAxisAngle(Y1, T.turn).add(T.pos); kA.y = T.y; shipBombed(T, kA); if (back.t) fly.shake = Math.max(fly.shake, 0.5); }); more(1.3, -52, 4); more(2.5, z3, -5); later(4.6, () => { if (back.t) rearOff(); next(); });
 }
 const seaDist = p => Math.hypot(p.x - fly.p.x, p.z - fly.p.z);
@@ -82,5 +82,5 @@ function zeroPast(dt) { // Walt hit him: he roars past you, burning, and goes in
 function pillar(S) { S.big = 1.9; for (let i = 0; i < 62 * clamp(DETAIL, 0.7, 1); i++) { const k = i / 62, w = 24 + k * 95; kA.copy(S.pos).add(kB.set(k * k * 330 + rand(-w, w) * 0.4, S.y + 25 + k * 780, rand(-w, w) * 0.4)); mdPuff(kA, { life: 60, s0: 45 + k * 170, s1: 60 + k * 260, c: Math.random() < 0.25 ? [0.17, 0.155, 0.14] : [0.075, 0.07, 0.068], a: 0.95, v: [2, 5, 0], wait: -2 }); } } // smoke that has been rising for minutes
 function seenStart() {
   const K = sk.ship; stage('seen'); G.clock = false; G.still = true; G.safe = true; sk.walls.length = 0; shots.list.length = 0; const c = kA.set(K.pos.x * 0.35, 0, K.pos.z * 0.35); flyPlace(c.x + 100, 300, c.z + 4000, 0, 85); go.target = null; goal(''); for (const S of fleet.foe) if (S.fires.length) pillar(S); fly.bomb = false; flock.mode = 'mine'; flock.k = 1; flock.out = 3; talk('Walt', 'Three of them burning. Five minutes ago they were winning.', 4.2);
-  const H = fleet.foe.find(s => s.name === 'Hiryu'); later(5, () => { talk('Skipper', 'Hold it. There\'s a fourth one, under the clouds. She\'s getting away.', 4.4); glance(H.pos, 4.2, 4); }); later(9.8, () => endPart(true));
+  const H = fleet.foe.find(s => s.name === 'Hiryu'); later(5, () => { talk('Skipper', 'Hold it. There\'s a fourth one, under the clouds. She\'s getting away.', 4.4); glance(H.pos, 4.2, 4); }); later(9.8, () => winPart());
 }

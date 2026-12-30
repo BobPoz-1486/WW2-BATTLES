@@ -98,6 +98,7 @@ const CONFIG = {
     scoring: { hit: 3000, middle: 1500, zero: 600, health: 15 },
     medals: { gold: 4 * 60 + 30, silver: 6 * 60 + 30, deathPenalty: 20 },
   },
+  air: { sea: 0.3, zero: 0.2, radio: 1 }, // how loud: the sea when you are low, a Zero roaring past, the click of the radio
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
   sound: 0.8,                // 0 = silent, 1 = loud
 };
