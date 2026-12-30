@@ -146,6 +146,7 @@ body.foot #msg{top:30%}
     <p>A small island of rock and black volcanic sand, with a volcano at one end and airfields the Americans need. About 21,000 Japanese soldiers are dug in under it, in miles of tunnels. You are a US Marine, landing at the foot of the volcano with your squad: Sgt. Dolan, Cpl. Reyes and Pvt. Whitlock.</p>
     <p><b>Part 1: Black Sand.</b> 19 February. Ride in past the battleships and climb the steep, loose <b>banks of sand</b>: they slide away under your boots, so <b>JUMP</b> your way up. It is quiet at first. When the beach opens up, go from <b>crater to crater</b>: when you hear shells whistling in, get down in one and crouch. Get beside the concrete <b>gun post</b> (its gun can't turn that far), push a grenade through the slit, and lead the way off the beach.</p>
     <p><b>Part 2: The Caves.</b> 20 to 22 February. Fight across smashed ground to the foot of the volcano. Soldiers come out of hidden <b>tunnel mouths</b>, sometimes behind you, and keep coming until you <b>seal</b> each one with a charge (E / USE). Keep them away from the <b>Sherman tank</b>, then go into the dark tunnels with a flashlight.</p>
+    <p><b>Part 3: The Flag.</b> 23 February. Climb the winding path to the top, with the whole island and the fleet below you. Run clear of the <b>grenades</b> that are rolled down on you, find a <b>pipe</b> for a flagpole, raise the flag, and hold the summit.</p>
     <p><b>Medals:</b> the clock starts on the beach. Finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
     <div class="keys">
       <b>Look</b><span>Move the mouse (click once to grab it), or drag a finger on the right side of the screen</span>
@@ -159,6 +160,7 @@ body.foot #msg{top:30%}
     <div class="btns">
       <button class="btn" id="startBtn" disabled>Loading...</button>
       <button class="btn" id="part2Btn" disabled>Part 2: The Caves</button>
+      <button class="btn" id="part3Btn" disabled>Part 3: The Flag</button>
       <a class="btn alt" href="iwo_look.html" style="text-decoration:none">Look round the island</a>
     <a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
@@ -1027,6 +1029,20 @@ const CONFIG = {
     scoring: { seal: 600, fort: 1000, tunnel: 2000, path: 3000 },
     medals: { gold: 4.5 * 60, silver: 7 * 60, deathPenalty: 20 },
   },
+  // Part 3: The Flag, 23 February 1945
+  flag: {
+    grenadeWait: 0.9,        // seconds a rolled grenade lies there before it goes off
+    grenadeBlast: 6.5, grenadeDamage: 70, // how far its blast reaches (metres), and the damage right next to it
+    raiseTime: 6,            // seconds it takes to raise the flag
+    fallen: 7,               // seconds the flag is down when a man with a charge reaches it (the clock stops meanwhile)
+    // how the three levels differ here. enemies: share of the men on the path · grenades: seconds between them · hold: seconds to hold the summit
+    // men: most men out of one cave at a time · every: seconds between them · most: most on the field at once · runners: share who run for the flag with a charge
+    easy:   { enemies: 0.5, grenades: 6.5, hold: 65, men: 2, every: 8,   most: 5,  runners: 0.1 },
+    normal: { enemies: 0.7, grenades: 5.2, hold: 80, men: 3, every: 6,   most: 8,  runners: 0.18 },
+    hard:   { enemies: 1,   grenades: 3.6, hold: 95, men: 4, every: 4.8, most: 11, runners: 0.25 },
+    scoring: { half: 1500, rim: 1500, flag: 3000, hold: 3000 },
+    medals: { gold: 6 * 60, silver: 9 * 60, deathPenalty: 20 },
+  },
   men: {                     // how the soldiers move and look. Looks only
     on: true, falls: true, duck: true, // real human moves; several ways of falling; men flinch at near shots
     near: 9,                 // men closer than this are drawn in full detail, in metres (higher = nicer, slower)
@@ -1289,7 +1305,7 @@ function updateWar(dt) { // how loud the battle is depends on where you are; sil
   for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
   if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
 }
-const warLevel = () => foot.stage === 'ride' ? 0.1 : foot.stage === 'quiet' ? 0.03 : foot.stage === 'cave' ? 0.02 : part === 2 ? 0.14 : 0.3;
+const warLevel = () => foot.stage === 'ride' ? 0.1 : foot.stage === 'quiet' ? 0.03 : foot.stage === 'cave' ? 0.02 : part === 2 ? 0.14 : part === 3 ? (foot.stage === 'climb' || foot.stage === 'top' || foot.stage === 'won' ? 0.025 : 0.09) : 0.3;
 /* ---------- Recorded guns ----------
    gun_rifle: "An M1 Garand being shot once in the woods" by serøutōnin//deprivəd (CC0). Every other gun is cut from it, at its own pitch and length.
    gun_bolt: Thompson bolt by American Sub Gunner, from smill.and.welson (CC BY 4.0). tank_*: from "Tiger II audio test" by newciv1 (CC BY-NC 3.0).
@@ -1658,7 +1674,7 @@ const RIFLE_HIP = V(0.19, -0.19, -0.42), RIFLE_AIM = V(0, 0, -0.2);
 const nades = [];
 const nadeGeo = new THREE.SphereGeometry(0.045, 8, 6), nadeMat = new THREE.MeshBasicMaterial({ color: '#2a2f22' });
 function throwNade() {
-  if (foot.seated || foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0 || foot.climb) return;
+  if (foot.carry || foot.fixed || foot.seated || foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0 || foot.climb) return;
   foot.nades--; foot.nadeCool = 1.3; foot.throwT = 0.5;
   camera.getWorldDirection(T1);
   const mesh = new THREE.Mesh(nadeGeo, nadeMat); scene.add(mesh);
@@ -1732,7 +1748,7 @@ function hitPlayerFoot(dmg, from) {
   if (player.hp <= 0) { phase = 'footDead'; foot.deadT = 0; rifleView.visible = false; tommyView.visible = false; foot.trigger = false; document.exitPointerLock?.(); $('fade').style.transition = 'opacity 2.5s'; $('fade').style.opacity = 0.85; msg('You were hit', 3); }
 }
 function shoot() {
-  if (phase !== 'foot' || foot.seated || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb) return;
+  if (phase !== 'foot' || foot.carry || foot.fixed || foot.seated || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb) return;
   if (foot.ammo <= 0) { reload(); return; }
   foot.ammo--; foot.fireCool = wSpec().fireDelay; const tommy = foot.weapon === 'tommy'; foot.kick = 1; foot.lastShot = mt; foot.shots++;
   const fl = tommy ? tommyFlash : rifleFlash; if (tommy) sndTommy(); else sndGarand(); fl.visible = true; fl.material.rotation = rand(0, 6); setTimeout(() => { fl.visible = false; }, 40);
@@ -1763,7 +1779,7 @@ function shoot() {
   if (foot.ammo === 0) { if (!tommy) sndPing(); setTimeout(() => { if (phase === 'foot') reload(); }, 350); }
 }
 function reload() {
-  if (foot.climb || foot.seated) return;
+  if (foot.climb || foot.carry || foot.fixed || foot.seated) return;
   if (foot.reloadT > 0 || foot.swapT > 0 || foot.ammo === wSpec().clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg('Out of ammo!', 1.5); return; }
   foot.reloadT = wSpec().reload; foot.trigger = false; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9); if (foot.weapon === 'tommy') boltClack(wSpec().reload - 0.25);
 }
@@ -1789,7 +1805,7 @@ function climbAhead() { // straight ahead first, then a little to the sides
   return best;
 }
 function jump() {
-  if (phase !== 'foot' || !jumpOn() || foot.climb || foot.seated || foot.lift > 0 || foot.jumpWait > 0) return;
+  if (phase !== 'foot' || !jumpOn() || foot.climb || foot.carry || foot.fixed || foot.seated || foot.lift > 0 || foot.jumpWait > 0) return;
   if (foot.crouch) { foot.crouch = false; $('fbCrouch').classList.remove('on'); }
   const s = climbAhead(); if (s) { climbStart(s); return; }
   foot.jumpV = Math.sqrt(2 * 9.8 * JP.height); foot.lift = 0.001;
@@ -1842,13 +1858,13 @@ function updateFoot(dt) {
   let fwd = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + stick.y, str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x;
   const mag = Math.hypot(fwd, str); if (mag > 1) { fwd /= mag; str /= mag; }
   const aimingNow = (keys.KeyZ || aimMouse || foot.aimTouch) && foot.reloadT <= 0 && !foot.climb;
-  const run = (keys.ShiftLeft || keys.ShiftRight || (stick.id !== null && stick.y > 0.92)) && !foot.crouch && !aimingNow && fwd > 0.3;
+  const run = (keys.ShiftLeft || keys.ShiftRight || (stick.id !== null && stick.y > 0.92)) && !foot.crouch && !aimingNow && !foot.carry && fwd > 0.3;
   const wet = iwDepth(player.pos.x, player.pos.z) > 0.25;
   let speed = foot.crouch ? GC.crouchSpeed : run ? GC.runSpeed : GC.walkSpeed;
   if (aimingNow) speed *= 0.6; if (wet) speed *= GC.waterSlow; 
   const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw); speed *= sandPull(fwd * sx + str * -sz, fwd * sz + str * sx); // loose sand, and banks of it
   const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;
-  const nx = player.pos.x + (foot.seated || foot.climb ? 0 : vx * dt), nz = player.pos.z + (foot.seated || foot.climb ? 0 : vz * dt); // (sitting in the boat, you can't walk)
+  const nx = player.pos.x + (foot.seated || foot.climb || foot.fixed ? 0 : vx * dt), nz = player.pos.z + (foot.seated || foot.climb || foot.fixed ? 0 : vz * dt); // (sitting in the boat, you can't walk)
   const ox = player.pos.x, oz = player.pos.z;
   if (!blocked(nx, player.pos.z)) player.pos.x = nx;
   if (!blocked(player.pos.x, nz)) player.pos.z = nz;
@@ -1878,7 +1894,7 @@ function updateFoot(dt) {
   camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, foot.tilt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
-  setSound(foot.seated ? 0.16 : tankHum(), 0.02, 1.25);
+  setSound(foot.seated ? 0.16 : tankHum(), part === 3 ? 0.02 + 0.05 * clamp((player.pos.x + 200) / -160, 0, 1) : 0.02, 1.25); // (it is windier up on the volcano)
   updateWeapons(dt);
   // ammo display
   $('ammoNum').textContent = foot.reloadT > 0 ? '…' : foot.ammo; $('ammoSpare').textContent = foot.spare; $('nades').textContent = `${WNAME[foot.weapon]} · Grenades ${foot.nades}`;
@@ -1918,7 +1934,7 @@ function selectWeapon(w, quiet) { // put away the gun you hold and take up anoth
   noise(0.08, 'bandpass', 1400, 0.2); if (!quiet) msg({ tommy: 'Thompson submachine gun', garand: 'M1 Garand rifle' }[w], 1.2);
 }
 function swapWeapon() {
-  if (foot.reloadT > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb || foot.seated) return;
+  if (foot.reloadT > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb || foot.carry || foot.fixed || foot.seated) return;
   const order = ['garand', 'tommy'];
   selectWeapon(order[(order.indexOf(foot.weapon) + 1) % order.length]);
 }
@@ -2037,6 +2053,7 @@ function drawFootOverlay() {
       if (s.name && d < 30 && inView(s.pos)) screenMark(T1.copy(s.pos).setY(baseY(s) + 2), s.name, 'rgba(160,210,255,.75)');
     }
     if (mark.on && markShows()) screenMark(mark.p, `${mark.label} ${Math.round(Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z))} m`, 'rgba(255,200,90,.9)');
+    if (part === 3) flagOverlay();
   }
   for (const h of foot.hitDirs) { // red marks showing which way the shot came from
     const a = Math.atan2(h.x - player.pos.x, h.z - player.pos.z) - (foot.yaw + Math.PI), r = Math.min(W, H) * 0.22;
@@ -2078,6 +2095,7 @@ const VOLC = { x: -400, z: -140, r: 235, rim: 50, h: IW.volcano }; // the volcan
 const IW_FIELD = { x: 470, z: -150, w: 150, d: 34, h: 19 };        // the airfield
 // the way up in Part 3: a winding path on the side facing the beaches and the neck
 const IW_PATH = [[-196, -120], [-222, -152], [-236, -190], [-262, -206], [-276, -176], [-268, -140], [-272, -104], [-292, -92], [-304, -120], [-300, -154], [-306, -186], [-326, -196], [-336, -168], [-332, -136], [-338, -112], [-352, -118], [-362, -134]];
+const IW_TOP = [-358, -138, VOLC.h - 3]; // where the flag goes up: across, toward the sea, height
 function iwInland(x, z) { // metres from the sea (negative = out in the water)
   let best = 1e9, inside = false; const P = IW_COAST;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
@@ -2113,7 +2131,8 @@ function iwBase(x, z) { // the land before the shells hit it
     let c = cone - mid * (11 * Math.pow(1 - gul, 2) + 5 * Math.pow(1 - gul2, 2)) + mid * (iwNoise(x / 9, z / 9) - 0.5) * 3 + iwStep(VOLC.rim + 14, VOLC.rim, Math.abs(r - VOLC.rim)) * (iwNoise(x / 13, z / 13) - 0.4) * 7;
     c = Math.min(c, 2 + d * 1.5);                                       // cliffs where it meets the sea
     if (r < VOLC.r) h = Math.max(h, c); else h = Math.max(h, c - (r - VOLC.r) * 0.4);
-    if (r < 245 && x > -385) { const [q, k] = iwOnPath(x, z); if (q < 8.5) { const y = iwMix(12.5, VOLC.h + 0.5, Math.pow(k, 1.0)); h = iwMix(y, h, iwStep(2.4, 8.5, q)); } } // the path is cut into the side
+    if (r < 245 && x > -385) { const [q, k] = iwOnPath(x, z); if (q < 8.5) { const y = iwMix(12.5, IW_TOP[2], k); h = iwMix(y, h, iwStep(2.4, 8.5, q)); } } // the path is cut into the side
+    { const q = Math.hypot((x - IW_TOP[0]) * 0.8, (z - IW_TOP[1]) * 0.8); if (q < 17) h = iwMix(IW_TOP[2], h, iwStep(7.5, 17, q)); } // a flat place on the rim, for the flag
   }
   return h;
 }
@@ -2628,7 +2647,7 @@ const CAVE_DEAD = { ash: 'You were killed crossing the smashed ground.', tank: '
 const CAVE_HISTORY = 'It took the Marines about three days, from 20 to 22 February 1945, to fight their way to the foot of Mount Suribachi and around it, much of the time in rain. The Japanese had dug more than 11 miles (18 km) of tunnels under Iwo Jima, with many hidden openings, so men could fire from one place and come out again from another, often behind the Marines. Tanks, explosives, grenades and flamethrowers were used to close the openings one by one; many of the defenders never came out. They were ordinary men too, far from home, short of water, and told not to surrender. The last two gave themselves up in January 1949, almost four years later. You, your squad and these tunnels are made up; the tunnels, the hidden openings and the slow fight for the foot of the volcano are true.';
 
 /* ---------- The weather: a grey sky over this part ---------- */
-const WEATHER = { clear: [IW.sunColour, IW.sunPower, IW.shadeColour, IW.shadePower, IW.haze, IW.hazeThick, IW.zenith, 0], grey: ['#fff2dc', 0.98, '#b9b7b1', 1.06, '#a0a6a9', 0.0017, '#737d85', 1] };
+const WEATHER = { summit: [IW.sunColour, IW.sunPower, IW.shadeColour, IW.shadePower * 1.55, IW.haze, IW.hazeThick, IW.zenith, 0], clear: [IW.sunColour, IW.sunPower, IW.shadeColour, IW.shadePower, IW.haze, IW.hazeThick, IW.zenith, 0], grey: ['#fff2dc', 0.98, '#b9b7b1', 1.06, '#a0a6a9', 0.0017, '#737d85', 1] };
 function iwWeather(k) { const [a, ap, b, bp, h, t, z, g] = WEATHER[k]; iwU.sunC.value.set(a).multiplyScalar(ap); iwU.skyC.value.set(b).multiplyScalar(bp); iwU.hazeC.value.set(h); iwU.haze.value = t; iwU.zenC.value.set(z); iwU.grey.value = g; }
 
 /* ---------- The tunnel mouths: a mound of earth with a timbered hole in it. +z is the way out ---------- */
@@ -2666,15 +2685,16 @@ function mouthMan(M, charge) {
 }
 const foesNow = () => soldiers.reduce((n, s) => n + (s.de && s.alive ? 1 : 0), 0);
 function mouthsTick(dt) {
-  const L = caLevel();
+  const L = part === 3 ? flLevel() : caLevel();
   for (const k in mouths) { const M = mouths[k]; if (M.sealed) { if ((M.smokeT -= dt) <= 0 && M.smokeFor > 0 && camera.position.distanceTo(M.g.position) < 110) { M.smokeFor -= 0.3; M.smokeT = 0.3 / DETAIL; puff(smokePool, mouthAt(M, rand(-0.6, 0.6), 0.9, T1).setY(M.y + 0.6), { life: rand(3, 5), s0: 0.6, s1: 3, color: '#4a453e', op: 0.5, vx: -0.8, vy: rand(0.7, 1.5) }); } continue; }
     if (!M.open || phase !== 'foot') continue; M.hush -= dt; M.men = M.men.filter(s => s.alive); if ((M.t -= dt) > 0) continue; M.t = L.every * rand(0.8, 1.25) * (M.out < L.men ? 0.3 : 1); // (the first few come out close together)
-    if (M.hush > 0 || M.men.length >= L.men || foesNow() >= L.most) continue; M.out++; mouthMan(M, foot.stage === 'tank' && tank.on && !tank.done && Math.random() < L.runners);
+    if (M.hush > 0 || M.men.length >= L.men || foesNow() >= L.most) continue; M.out++; mouthMan(M, (part === 3 ? foot.stage === 'hold' && FL.fallen <= 0 : foot.stage === 'tank' && tank.on && !tank.done) && Math.random() < L.runners);
   }
 }
 function mouthRun(s, dt) { // out of the dark; then to cover, or at the tank with a charge
-  const o = s.out, M = o.M; s.crouch = false; s.moving = 0; if (s.pinT > 0) s.pinT -= dt;
+  if (s.out.pole !== undefined) return poleMan(s); const o = s.out, M = o.M; s.crouch = false; s.moving = 0; if (s.pinT > 0) s.pinT -= dt;
   if (o.w < 2.3) { o.w += 3.4 * dt; mouthAt(M, 0, o.w, s.pos); s.yaw = M.a; s.moving = 3.4; return; }
+  if (o.charge && part === 3) return flagRush(s, dt); if (part === 3 && foot.stage === 'hold' && flagStorm(s, dt)) return;
   if (!o.charge || !tank.on || tank.done) { s.out = null; s.home.copy(s.pos); s.homeYaw = M.a; s.gbHome = null; s.heat = 3; s.gbNext = 0; s.fireT = rand(0.7, 1.4); return; }
   if (!o.told) { o.told = true; enemyShout('Totsugeki!'); callout('He\'s got a charge! Keep him off the tank!', true, 'Sgt. Dolan'); calloutT = 2.4; }
   moveSoldier(s, tank.x, tank.z, 4.3, dt, false); const d = Math.hypot(tank.x - s.pos.x, tank.z - s.pos.z);
@@ -2852,6 +2872,144 @@ function cavesUpdate(dt) { // every frame in this part
   iwU.flashL.value.set(flashLight.position.x, flashLight.position.y, flashLight.position.z, flashScore * 1.6);
 }
 /* =====================================================================
+   PART 3: THE FLAG, 23 February 1945. Up the winding path to the top of the volcano, with the island and the fleet below; find a length
+   of water pipe, raise the flag, and hold the summit against men coming out of the caves in the crater.
+   Stages: climb, high (grenades rolled down on you), top (the rim, the pipe, the flag), hold, won. Settings: CONFIG.flag.
+   The tunnel mouths and charges are the ones from iwo_caves.js.
+   ===================================================================== */
+const FC = CONFIG.flag, flLevel = () => [FC.easy, FC.normal, FC.hard][DIFF.n] || FC.normal;
+const FLAG_AT = { x: -361, z: -138 }, PIPE_AT = { x: -379, z: -111, a: 1.9 };
+const pathAt = (k, side = 0) => { // a place on the path: how far up (0 to 1), and how many metres to the uphill side
+  const L = iwPathLen[iwPathLen.length - 1] * k; let i = 1; while (i < iwPathLen.length - 1 && iwPathLen[i] < L) i++; const [ax, az] = IW_PATH[i - 1], [bx, bz] = IW_PATH[i], l = iwPathLen[i] - iwPathLen[i - 1], t = (L - iwPathLen[i - 1]) / l, x = ax + (bx - ax) * t, z = az + (bz - az) * t; let nx = -(bz - az) / l, nz = (bx - ax) / l;
+  if (iwH0(x + nx * 7, z + nz * 7) < iwH0(x - nx * 7, z - nz * 7)) { nx = -nx; nz = -nz; } return [x + nx * side, z + nz * side, Math.atan2(-nx, -nz), Math.atan2(bx - ax, bz - az)]; // (then which way a cave there opens, and which way is up the path)
+};
+const FLAG_START = (() => { const at = k => { const [x, z, , a] = pathAt(k); return [x, z, a + Math.PI]; }; return { climb: at(0.012), high: at(0.5), top: at(0.87), hold: [-365, -141, 1.35] }; })();
+const FLAG_USE = { pipe: 'PICK UP THE WATER PIPE', raise: 'RAISE THE FLAG' };
+const FLAG_RETRY = { climb: 'Try again: up the path', high: 'Try again below the grenades', top: 'Try again near the top', hold: 'Try again: hold the summit' };
+const FLAG_DEAD = { climb: 'You were killed on the path up the volcano.', high: 'You were killed on the upper path.', top: 'You were killed near the top.', hold: 'You were killed on the summit. The flag was still flying.' };
+const FLAG_HISTORY = 'On the morning of 23 February 1945 a patrol of about 40 Marines climbed Mount Suribachi, expecting a fight at every bend. They met almost none. At about 10:20 they tied a small flag to a length of water pipe they found on the summit and raised it. Men cheered on the beaches and the ships sounded their horns; then a few Japanese soldiers came out of a cave and there was a short exchange of fire. This game makes the climb and that fight much bigger than they really were. About two hours later a larger flag took its place, and Joe Rosenthal\'s photograph of six Marines raising it became one of the most famous pictures of the war. Three of the six were killed on the island in the following weeks. The battle went on until 26 March. Nearly 7,000 Americans died, and of about 21,000 Japanese soldiers only about 1,000 lived to be taken prisoner. You and your squad are made up.';
+
+const PEAK_MOUTHS = { P: [0.215], Q: [0.115, true], R: [0.445], S: [-408, -121], T: [-401, -159], U: [-425, -141], W: [-357, -166, true] }; // on the path: how far up; on the summit: across, toward the sea. true = hidden until it opens
+const PEAK_LOGS = [[0.17, 1], [0.25, -1], [0.3, 1], [0.345, -1], [0.385, 1], [0.43, -1], [0.54, 1], [0.585, -1], [0.635, 1], [0.68, -1], [0.725, 1], [0.765, -1], [0.8, 1], [0.85, -1]]; // cover on the path: how far up, which side
+const RIM_LOGS = [[-370.5, -127.5], [-372, -142], [-377, -134.5], [-384, -121], [-383.5, -145], [-392, -133], [-396, -114], [-402, -140], [-389, -157], [-411, -132]];
+const PEAK_MEN = { climb: [0.357, 0.397, 0.442, 0.35, 0.46], high: [0.728, 0.785, 0.838, 0.62, 0.81, 0.67] }; // the first three of the second list roll the grenades
+const FL = { up: 0, tilt: 0, raising: 0, rolls: [], rollT: 0, pole: null, pipe: null, arm: null, cloth: null, grips: [], open: 0, holdT: 0, relief: false };
+
+/* ---------- Building it ---------- */
+const POLE = 5.6, CLOTH = { nx: 16, ny: 9, w: 2.35, h: 1.35 };
+function flagBuild() {
+  const nx = 276, nz = 150, M = { x0: -452, z0: -222, cs: 1, nx, nz, a: new Uint8Array(nx * nz) }; Object.assign(GRID, M);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = M.x0 + i + 0.5, z = M.z0 + j + 0.5, r = Math.hypot(x - VOLC.x, z - VOLC.z), top = r < 51 && x < -352, on = top || iwOnPath(x, z)[0] < 4.4 || Math.hypot(x + 196, z + 120) < 9; M.a[j * nx + i] = on && Math.hypot(iwH0(x + 1, z) - iwH0(x - 1, z), iwH0(x, z + 1) - iwH0(x, z - 1)) / 2 < (top ? 1.2 : 1.6) ? 0 : 2; } // (2 = you can't walk there, but you can see and shoot across)
+  for (const [x, z, s, stump] of iwSolids) if (x < -190 && x > M.x0) gridRect(x, z, stump ? 0.1 : s * 0.55, stump ? 0.1 : s * 0.55, stump ? 2 : s > 1.25 ? 1 : 3);
+  for (const k in PEAK_MOUTHS) { const [a, b, c] = PEAK_MOUTHS[k]; if (a > 0) { const [x, z, yaw] = pathAt(a, 4.1); mouthMake(k, [x, z, yaw, b]); } else mouthMake(k, [a, b, Math.atan2(FLAG_AT.x - a, FLAG_AT.z - b), c]); const p = V(); for (let u = -1.9; u <= 1.9; u += 0.4) for (let w = -3.4; w <= 0.6; w += 0.4) { mouthAt(mouths[k], u, w, p); gridRect(p.x, p.z, 0.05, 0.05, 1); } }
+  const S = [], heap = (x, z, a, n) => { for (let u = -(n - 1) / 2; u <= (n - 1) / 2; u++) { const px = x + u * 0.72 * Math.sin(a), pz = z + u * 0.72 * Math.cos(a), g = iwRock(Math.round(Math.abs(px * 3 + pz))); S.push([tf(g, px, iwH0(px, pz) + 0.2, pz, u, u * 2, 0, rand(0.62, 0.85), rand(0.5, 0.72), rand(0.62, 0.85)), pick(['#5a5146', '#4d463c', '#6a6052'])]); gridRect(px, pz, 0.3, 0.3, 3); } };
+  for (const [k, side] of PEAK_LOGS) { const [x, z, , a] = pathAt(k, side * 1.35); heap(x, z, a + Math.PI / 2, 4); } for (const [x, z] of RIM_LOGS) heap(x, z, Math.atan2(x - VOLC.x, z - VOLC.z) + Math.PI / 2, 5);
+  world.add(new THREE.Mesh(mergeColored(S), iwMats.lit)); maps.peak = { ...M, a: GRID.a };
+  // the pipe, first lying in the crater, then on your shoulder, then the flagpole
+  const tube = () => mergeColored([[new THREE.CylinderGeometry(0.03, 0.03, POLE, 8).translate(0, POLE / 2, 0), '#6d6a63'], [new THREE.CylinderGeometry(0.042, 0.042, 0.14, 8).translate(0, POLE * 0.52, 0), '#54483a']]), T = tube(), mesh = p => { const m = new THREE.Mesh(T, iwMats.soft); p.add(m); m.frustumCulled = false; return m; };
+  FL.pipe = mesh(world); FL.pipe.position.set(PIPE_AT.x, iwH0(PIPE_AT.x, PIPE_AT.z) + 0.12, PIPE_AT.z); { const a = PIPE_AT.a, dx = Math.sin(a), dz = Math.cos(a), dy = (iwH0(PIPE_AT.x + dx * POLE, PIPE_AT.z + dz * POLE) - iwH0(PIPE_AT.x, PIPE_AT.z)) / POLE; FL.pipe.quaternion.setFromUnitVectors(UP, V(dx, dy, dz).normalize()); }
+  FL.arm = new THREE.Group(); camera.add(FL.arm); const m = mesh(FL.arm); m.quaternion.setFromUnitVectors(UP, V(-0.07, 0.13, -1).normalize()); m.position.set(0.36, -0.42, 0.9);
+  FL.pole = new THREE.Group(); world.add(FL.pole); mesh(FL.pole); FL.pole.position.set(FLAG_AT.x, iwH0(FLAG_AT.x, FLAG_AT.z) - 0.25, FLAG_AT.z);
+  for (let i = 0; i < 3; i++) { const d = new THREE.Group(); d.rotation.z = Math.PI / 2; FL.pole.add(d); FL.grips.push(d); }
+  for (let k = 0; k < 7; k++) { const a = k * 0.9, g = new THREE.Mesh(iwRock(k + 4), iwMats.stone || (iwMats.stone = iwMats.soft)), c = new Float32Array(g.geometry.attributes.position.count * 3).fill(0.24); g.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.position.set(FLAG_AT.x + Math.sin(a) * 0.33, iwH0(FLAG_AT.x, FLAG_AT.z) + 0.05, FLAG_AT.z + Math.cos(a) * 0.33); g.scale.setScalar(0.13); world.add(g); }
+  // the flag: a little sheet of squares that ripples in the wind; 13 stripes and 48 stars are painted by the shader
+  const C = new THREE.PlaneGeometry(1, 1, CLOTH.nx, CLOTH.ny); FL.cloth = new THREE.Mesh(C, iwShader('vU = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+    vec3 N = normalize(cross(dFdx(vW), dFdy(vW))), c = mod(floor(vU.y * 13.), 2.) < .5 ? vec3(.6, .045, .07) : vec3(.86, .84, .79);
+    if (vU.x < .4 && vU.y > 6. / 13.) { c = vec3(.035, .055, .19); vec2 p = vec2(vU.x / .4 * 8., (vU.y - 6. / 13.) / (7. / 13.) * 6.), f = fract(p) - .5; float a = atan(f.x, f.y), s = 6.2832 / 5., q = abs(mod(a + s * .5, s) - s * .5), r = length(f), e = .36 * .4 / max(.4 * cos(q) + .75 * sin(q), .01); c = mix(c, vec3(.88, .87, .84), 1. - smoothstep(-fwidth(r), fwidth(r), r - e)); }
+    float l = dot(N, sun), through = .3; vec3 L = sunC * mix(abs(l) * .75, .5, through) + skyC * .75; gl_FragColor = vec4(hazed(c * L, distance(vW, cameraPosition), vW.y), 1.);`, { vary: 'varying vec2 vU;', more: { side: THREE.DoubleSide } })); FL.cloth.frustumCulled = false; world.add(FL.cloth); flagShow(false);
+}
+function flagShow(on) { FL.pole.visible = FL.cloth.visible = on; }
+const clothT = V(), clothD = V(), clothS = V(), clothP = V();
+function clothMove() { // the sheet hangs from the top of the pipe and streams out as it goes up
+  const P = FL.cloth.geometry.attributes.position, { nx, ny, w, h } = CLOTH, t = performance.now() / 1000, o = FL.open; clothT.set(0, 1, 0).applyQuaternion(FL.pole.quaternion); clothD.set(-0.94 * o, -(1.05 - o) - 0.1 - 0.05 * Math.sin(t * 1.3), -0.34 * o).normalize(); clothS.crossVectors(clothT, clothD).normalize();
+  for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const u = i / nx, v = j / ny, wave = (Math.sin(u * 7.5 - t * 7.2 + v * 1.4) * 0.13 + Math.sin(u * 15 - t * 11 + v * 4) * 0.035) * Math.sqrt(u) * (0.35 + 0.65 * o); clothP.copy(FL.pole.position).addScaledVector(clothT, POLE - 0.08 - v * h).addScaledVector(clothD, u * w * (0.97 - 0.05 * o)).addScaledVector(clothS, wave); clothP.y -= u * u * 0.16 * v; P.setXYZ(k, clothP.x, clothP.y, clothP.z); }
+  P.needsUpdate = true;
+}
+const LEAN = [-0.6, -0.8]; // the pipe comes up from this side
+function poleTilt(up) { FL.up = up; const a = 0.2 + up * (Math.PI / 2 - 0.23), dir = clothT.set(LEAN[0] * Math.cos(a), Math.sin(a), LEAN[1] * Math.cos(a)); FL.pole.quaternion.setFromUnitVectors(UP, dir); } // 0 = nearly on the ground, 1 = standing
+
+/* ---------- Putting everything back, and starting ---------- */
+function flagReset(cp) { // called for every start, in every part
+  for (const r of FL.rolls) scene.remove(r.m); FL.rolls.length = 0; Object.assign(FL, { raising: 0, rollT: 3, holdT: 0, relief: false, open: 0, fallen: 0, over: 0 }); foot.carry = foot.fixed = false; FL.arm.visible = false; const n = ['climb', 'high', 'top', 'hold'].indexOf(cp);
+  if (n >= 0) { setGrid('peak'); iwWeather('summit'); // (the shadows a little lighter, up in the open)
+  'PQR'.split('').forEach(k => { const M = mouths[k]; M.sealed = n >= 1; mouthShow(M); }); } const up = n === 3 || n < 0 && false; poleTilt(up ? 1 : 0); FL.open = up ? 1 : 0; flagShow(up); FL.pipe.visible = !up;
+}
+function peakSquad(x, z, back) { for (const [name, slot] of SQUAD) { const a = back + (slot - 1) * 0.3; addSoldier(false, 'follow', x + Math.sin(a) * (2 + slot), z + Math.cos(a) * (2 + slot), { name, slot, b: slot, yaw: back + Math.PI, gun: ['thompson', 'bar', 'garand'][slot] }); } }
+function peakMen(kind) { const L = PEAK_MEN[kind], n = Math.max(3, Math.round(L.length * flLevel().enemies)); L.slice(0, n).forEach((k, i) => { const [x, z, , a] = pathAt(k, i % 2 ? 1.2 : -1.2), s = addSoldier(true, 'defend', x, z, { yaw: a + Math.PI, crouch: true, gun: kind === 'climb' && i === 2 ? 'lmg99' : 'rifle99b' }); if (kind === 'high' && i < 3) s.roller = true; }); }
+function leaveBehind() { for (const s of soldiers) if (s.de && s.alive && Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z) > 24 && !inView(s.pos)) { s.alive = false; s.gone = true; s.g.visible = false; } } // men far back down the path stay there
+function flagStart(cp) {
+  const [x, z, yaw] = FLAG_START[cp]; player.pos.set(x, 0, z); clockAdd = { climb: -26, high: 40, top: 62, hold: 84 }[cp]; boatsAt(true); for (const P of POSTS) P.alive = false; war.on = barrage.on = false; camera.position.set(x, iwH(x, z) + 1.65, z); setObjective(''); peakSquad(x, z, yaw);
+  if (cp === 'climb') { msg('Iwo Jima · 23 February 1945', 3); later(0.1, () => peakMen('climb')); for (const k of [0.02, 0.035]) { const [a, b, , c] = pathAt(k, 1.4); addSoldier(false, 'hold', a, b, { yaw: c }); } }
+  if (cp === 'high') { msg('Halfway up', 2.2); peakMen('high'); } if (cp === 'top') msg('Near the top', 2.2);
+  if (cp === 'hold') { msg('Hold the summit', 2.2); FL.holdT = 0; }
+}
+
+/* ---------- Grenades rolling down the slope ---------- */
+function rollGrenade(s) { const m = new THREE.Mesh(nadeGeo, nadeMat); m.scale.setScalar(1.5); scene.add(m); const v = foot.speedNow > 1 ? 2.2 : 0, bx = player.pos.x - Math.sin(foot.yaw) * v + rand(-2, 2), bz = player.pos.z - Math.cos(foot.yaw) * v + rand(-2, 2); FL.rolls.push({ m, ax: s.pos.x, az: s.pos.z, bx, bz, t: 0, len: clamp(Math.hypot(bx - s.pos.x, bz - s.pos.z) / 16, 1.7, 4), tick: 0 }); noiseAt(0.06, 'highpass', 3600, 0.4, s.pos); if (!foot.said.roll) { foot.said.roll = 1; callout('Grenades! They\'re rolling them down on us! MOVE!', true, 'Sgt. Dolan'); calloutT = 3; setHint('When a red GRENADE mark comes at you, run clear of it', 8); } }
+function rollsTick(dt) {
+  for (let i = FL.rolls.length - 1; i >= 0; i--) { const r = FL.rolls[i]; r.t += dt; const k = Math.min(1, r.t / r.len), e = k * (0.6 + 0.4 * k), x = r.ax + (r.bx - r.ax) * e, z = r.az + (r.bz - r.az) * e, hop = k < 1 ? Math.abs(Math.sin(r.t * 7)) * 0.5 * (1 - k * 0.7) : 0; r.m.position.set(x, iwH(x, z) + 0.07 + hop, z); if (k < 1 && (r.tick -= dt) <= 0) { r.tick = 0.4; noiseAt(0.05, 'bandpass', 1500, 0.3, r.m.position); puff(smokePool, r.m.position, { life: 0.7, s0: 0.15, s1: 0.6, color: '#6b6357', op: 0.4, vy: 0.5 }); }
+    if (r.t > r.len + FC.grenadeWait) { scene.remove(r.m); FL.rolls.splice(i, 1); explosion(T1.set(x, iwH(x, z) + 0.6, z), 5); blastNear(x, z, FC.grenadeBlast, FC.grenadeDamage, false); } }
+}
+function flagOverlay() { for (const r of FL.rolls) if (Math.hypot(r.bx - player.pos.x, r.bz - player.pos.z) < 16) screenMark(T1.copy(r.m.position).setY(r.m.position.y + 0.5), 'GRENADE', 'rgba(255,80,60,.95)'); }
+
+/* ---------- The flag goes up ---------- */
+function shipHorns() { if (!ac) return; const t0 = ac.currentTime; [[98, 0.3, 3.4], [123, 1.1, 2.8], [82, 1.9, 4.2], [147, 2.7, 2.4], [110, 3.8, 3.6], [92, 5.4, 3.8]].forEach(([f, at, len]) => { const g = ac.createGain(), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; g.gain.setValueAtTime(0, t0 + at); g.gain.linearRampToValueAtTime(0.055, t0 + at + 0.35); g.gain.setValueAtTime(0.055, t0 + at + len); g.gain.linearRampToValueAtTime(0, t0 + at + len + 0.9); for (const q of [1, 1.26]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * q; o.connect(lp); o.start(t0 + at); o.stop(t0 + at + len + 1); } lp.connect(g); g.connect(master); }); } // far below, every ship sounds its horn
+function squadToPole(on) { const L = soldiers.filter(s => s.name && s.alive); L.forEach((s, i) => { s.out = on ? { pole: i } : null; s.gripAt = on ? FL.grips[i] : null; s.mm.rifle.visible = !on; s.crouch = false; s.target = null; }); }
+function poleMan(s) { // each man holds the pipe where it is at the height of his hands, and walks in as it goes up
+  const i = s.out.pole, a = 0.2 + FL.up * (Math.PI / 2 - 0.23), along = Math.min(4.3 - i * 1.15, (1.42 - i * 0.12) / Math.sin(a)), out = Math.max(along * Math.cos(a), [0.5, 0.12, -0.36][i]), side = i % 2 ? 1 : -1, off = i === 2 ? 0.34 : 0.46, [dx, dz] = LEAN; const x = FLAG_AT.x + dx * out - dz * side * off, z = FLAG_AT.z + dz * out + dx * side * off, d = Math.hypot(x - s.pos.x, z - s.pos.z);
+  s.moving = d > 0.02 ? 0.8 : 0; const k = d > 3 ? 1 : 0.2; s.pos.x += (x - s.pos.x) * k; s.pos.z += (z - s.pos.z) * k; s.yaw = Math.atan2(dz * side, -dx * side); const g = FL.grips[i]; g.position.set(0.55, along, 0); g.rotation.set(0, 0, Math.PI / 2); s.crouch = false;
+  g.updateWorldMatrix(true, false); // (turn the handles to face the man, so his hands close round the pipe)
+}
+function startRaise() { foot.carry = false; FL.arm.visible = false; FL.raising = 0.001; foot.fixed = true; foot.still = true; player.invuln = 99; flagShow(true); poleTilt(0); squadToPole(true); gunUp(false); foot.toX = FLAG_AT.x - 4.2; foot.toZ = FLAG_AT.z + 3.1; // (from here the island lies behind the flag)
+  callout('All together now. Heave!', true, 'Sgt. Dolan'); calloutT = 3; }
+function raiseTick(dt) {
+  FL.raising += dt; const t = FL.raising, k = iwStep(1, FC.raiseTime, t); poleTilt(k); FL.open += ((k > 0.45 ? 1 : 0.12) - FL.open) * Math.min(1, dt * 1.1); const p = player.pos, q = Math.min(1, dt * 2.4); p.x += (foot.toX - p.x) * q; p.z += (foot.toZ - p.z) * q;
+  if (t < FC.raiseTime + 1) { const w = Math.atan2(-(FLAG_AT.x - p.x), -(FLAG_AT.z - p.z)), e = Math.atan2(Math.sin(w - foot.yaw), Math.cos(w - foot.yaw)); foot.yaw += e * Math.min(1, dt * 2.5); foot.pitch += (0.08 + k * 0.52 - foot.pitch) * Math.min(1, dt * 2); }
+  if (t > FC.raiseTime && !foot.said.up) { foot.said.up = 1; msg('The flag is up', 3); shipHorns(); foot.score += FC.scoring.flag; callout('Listen to that. Every ship out there can see it.', true, 'Pvt. Whitlock'); calloutT = 4; noise(0.25, 'lowpass', 170, 0.5); }
+  if (t > FC.raiseTime + 5.5) { FL.raising = 0; squadToPole(false); foot.fixed = foot.still = false; player.invuln = 1; gunUp(true); $('fbUse').style.visibility = ''; checkpoint('hold', ''); FL.holdT = 0; }
+}
+const STORM = [[-371, -126], [-372.5, -143], [-377.5, -133], [-375, -120], [-374, -151], [-369, -119]], STORM_W = [[-352, -153], [-361, -152], [-366, -154]]; // where men coming out of the crater try to get to
+function flagStorm(s, dt) { // up out of the crater to some cover on the rim. False = he is there
+  const o = s.out; if (!o.to) { const g = pick(o.M.k === 'W' ? STORM_W : STORM); o.to = [g[0] + rand(-1.5, 1.5), g[1] + rand(-1.5, 1.5)]; o.t = 26; } if ((o.t -= dt) < 0 || Math.hypot(o.to[0] - s.pos.x, o.to[1] - s.pos.z) < 1.2) return false; moveSoldier(s, o.to[0], o.to[1], s.pinT > 0 ? 2.4 : 3.9, dt, false); return true;
+}
+function flagRush(s, dt) { // a man runs for the flag with a charge
+  const o = s.out; if (!o.told) { o.told = true; enemyShout('Totsugeki!'); callout("He's going for the flag! Stop him!", true, 'Cpl. Reyes'); calloutT = 2.4; } moveSoldier(s, FLAG_AT.x, FLAG_AT.z, 4.2, dt, false);
+  if (Math.hypot(FLAG_AT.x - s.pos.x, FLAG_AT.z - s.pos.z) < 2.4) { killSoldier(s, false); explosion(T1.set(s.pos.x, iwH(s.pos.x, s.pos.z) + 0.8, s.pos.z), 5); blastNear(s.pos.x, s.pos.z, 6, 60, false); FL.fallen = FC.fallen; callout('The flag\'s down! Get it back up!', true, 'Sgt. Dolan'); calloutT = 3; }
+}
+
+/* ---------- The stages ---------- */
+const myWay = () => { const { x, z } = player.pos, [d, k] = iwOnPath(x, z); return x < -375 || (d > 12 && x < -340) ? 1 : k; };
+function markPath(k) { mark.on = true; const [a, b] = pathAt(Math.min(1, k)); mark.p.set(a, iwH(a, b) + 1.8, b); }
+function flagStage(dt) {
+  const st = foot.stage, { x, z } = player.pos, t = foot.stageT, k = myWay(), L = flLevel();
+  if (st === 'climb') {
+    const near = sealing(['P', 'Q', 'R']); setObjective(`Climb the path: ${Math.round(iwH(x, z))} of ${Math.round(iwH(FLAG_AT.x, FLAG_AT.z))} m`); markPath(k + 0.07); mark.label = 'Up the path'; say('a', 1.5, "Keep your eyes open and your voices down. We're going to the top."); say('b', 9, "It's too quiet. Same as the beach.", 'Cpl. Reyes');
+    if (k > 0.165) mouthOpen('P', ['Pvt. Whitlock', 'Cave! Right beside the path!']); if (k > 0.27) mouthOpen('Q', ['Cpl. Reyes', 'Behind us! Another one, below us!']); if (k > 0.4) mouthOpen('R', ['Sgt. Dolan', 'One more hole, up ahead!']); if (near === 1) say('c', 0, "That one's shut. Keep climbing!");
+    if (k > 0.5) { foot.score += FC.scoring.half; checkpoint('high', 'Halfway up'); for (const q of 'PQR') { const M = mouths[q]; M.open = false; } leaveBehind(); peakMen('high'); setUse(null); later(1.2, () => { callout('Turn round a second. Look at that. The whole island, and the whole Navy.', true, 'Pvt. Whitlock'); calloutT = 4; }); }
+  } else if (st === 'high') {
+    const R = soldiers.filter(s => s.roller && s.alive); setObjective(R.length ? `Get up to the men rolling grenades: ${3 - R.length} of 3` : 'Climb to the rim'); if (R.length) { const s = R[0]; mark.on = true; mark.p.set(s.pos.x, iwH(s.pos.x, s.pos.z) + 2.2, s.pos.z); mark.label = 'Up there'; } else { markPath(k + 0.07); mark.label = 'Up the path'; }
+    if (R.length && k > 0.53 && (FL.rollT -= dt) <= 0) { FL.rollT = L.grenades * rand(0.8, 1.25); rollGrenade(pick(R)); } if (!R.length) say('n', 0, "That's the last of them. Go on, up!"); if (k > 0.87 && !R.length) { checkpoint('top', 'Near the top'); leaveBehind(); }
+  } else if (st === 'top') {
+    const d = Math.hypot(x - FLAG_AT.x, z - FLAG_AT.z), q = Math.hypot(x - PIPE_AT.x - 1, z - PIPE_AT.z - 1);
+    if (FL.raising) { setObjective('Raise the flag'); mark.on = false; raiseTick(dt); return; }
+    if (!foot.step) { setObjective('Reach the rim of the volcano'); mark.on = true; mark.p.set(FLAG_AT.x, iwH(FLAG_AT.x, FLAG_AT.z) + 1.8, FLAG_AT.z); mark.label = 'The rim'; if (d < 7) { foot.step = 1; foot.score += FC.scoring.rim; callout('We made it. Reyes has the flag. Find us something to tie it to, a pole, a pipe, anything!', true, 'Sgt. Dolan'); calloutT = 4.5; } }
+    else if (foot.step === 1) { setObjective('Find something to use as a flagpole'); mark.on = true; mark.p.set(PIPE_AT.x + 1, iwH(PIPE_AT.x, PIPE_AT.z) + 1.4, PIPE_AT.z + 1); mark.label = 'Water pipe'; setUse(q < 3 ? 'pipe' : null); }
+    else { setObjective('Carry the pipe back to the rim'); mark.p.set(FLAG_AT.x, iwH(FLAG_AT.x, FLAG_AT.z) + 1.8, FLAG_AT.z); mark.label = 'Raise it here'; setUse(d < 3.4 ? 'raise' : null); }
+  } else if (st === 'hold') {
+    const M = ['S', 'T', 'U', 'W'], n = sealing(M); if (FL.fallen <= 0 && !FL.over) FL.holdT += dt; const h = FL.holdT, left = L.hold - h;
+    if (h > 3) mouthOpen('S', ['Cpl. Reyes', "The crater! They're coming out of the crater!"]); if (h > 7) mouthOpen('T'); if (h > 24 || (mouths.S.sealed && mouths.T.sealed && h > 12)) mouthOpen('U', ['Pvt. Whitlock', 'Another cave, far side!']); if (h > 40 || (mouths.U.sealed && h > 26)) mouthOpen('W', ['Sgt. Dolan', 'On the rim! Right behind the flag!']);
+    if (!FL.over && (left <= 0 || n === 4)) { FL.over = 0.01; for (const q of M) mouths[q].hush = 999; foot.score += FC.scoring.hold; callout("That's the rest of the company coming up! Hold on!", true, 'Sgt. Dolan'); calloutT = 3.5; for (let i = 0; i < 6; i++) { const [a, b] = pathAt(0.955 - i * 0.008, i % 2 ? 1 : -1), s = addSoldier(false, 'hold', a, b, { yaw: -1.5 }); s.home.set(FLAG_AT.x - 1 + (i % 3) * 2, 0, FLAG_AT.z + (i < 3 ? -6 - i : 5 + i)); s.speed = 4.6; } }
+    if (FL.over) { FL.over += dt; setObjective('Hold on: more Marines are coming up'); mark.on = false; setUse(null); if (FL.over > 5 && (FL.clearT = (FL.clearT || 0) - dt) <= 0) { FL.clearT = 1; const s = soldiers.find(s => s.de && s.alive); if (s) killSoldier(s, false); else { foot.stage = 'won'; foot.stageT = 0; msg('The summit is ours', 3); callout('It\'s quiet. Look at it fly.', true, 'Sgt. Dolan'); calloutT = 5; } } return; }
+    setObjective(FL.fallen > 0 ? 'The flag is down! Cover the squad while they raise it again' : `Hold the summit: ${fmtTime(Math.max(0, Math.ceil(left)))} · caves sealed ${n} of 4`); markMouth(M); say('a', 14, 'Seal those caves and it\'s over sooner! Watch for men with charges!');
+  } else if (st === 'won') { setObjective('The summit of Mount Suribachi'); mark.on = false; if (foot.stageT > 8.5) endPart(true); }
+}
+function flagUse(kind) {
+  if (kind === 'seal') return cavesUse('seal'); if (kind === 'pipe') { foot.step = 2; foot.carry = true; FL.pipe.visible = false; FL.arm.visible = true; gunUp(false); foot.aimTouch = false; noise(0.2, 'bandpass', 900, 0.2); callout("That'll do. It weighs a ton. Bring it up here!", true, 'Cpl. Reyes'); calloutT = 3; } if (kind === 'raise') startRaise();
+}
+function flagUpdate(dt) { // every frame in this part
+  rollsTick(dt); if (FL.fallen > 0) { FL.fallen -= dt; const k = FC.fallen - FL.fallen, up = k < 1 ? 1 - 0.75 * iwStep(0, 1, k) : 0.25 + 0.75 * iwStep(3, FC.fallen, k); poleTilt(up); FL.open = 0.25 + 0.75 * up; if (FL.fallen <= 0) { poleTilt(1); FL.open = 1; callout("It's back up!", true, 'Cpl. Reyes'); } } if (FL.cloth.visible) clothMove();
+}
+/* =====================================================================
    PART 1: BLACK SAND, 19 February 1945. Ride in with your squad, climb the first bank of loose sand while the beach is
    quiet, then go from crater to crater when everything opens up, knock out the concrete gun post, and get off the beach.
    Stages: ride, quiet, storm, post, off, won. Settings: CONFIG.beach and CONFIG.sand.
@@ -2916,7 +3074,7 @@ const inCrater = () => deepAt(player.pos.x, player.pos.z) > BE.craterDeep;
 function lowCoverNear(from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, d = Math.hypot(dx, dz); for (let t = 0.5; t <= 2.5; t += 0.5) if (gridAt(player.pos.x + dx / d * t, player.pos.z + dz / d * t) === 3) return true; return false; }
 function coverFactor(from) { // how open you are to a shooter at "from" (1 = wide open, 0 = safe)
   if (!los(from.x, from.z, player.pos.x, player.pos.z)) return 0;
-  if (part === 2 && tankHides(from)) return 0.05; if (inCrater()) return foot.crouch ? 0.12 : 0.45; return foot.crouch && lowCoverNear(from) ? 0.2 : 1;
+  if (part > 1 && tankHides(from)) return 0.05; if (inCrater()) return foot.crouch ? 0.12 : 0.45; return foot.crouch && lowCoverNear(from) ? 0.2 : 1;
 }
 const sandKick = (p, n, up) => { for (let i = 0; i < n; i++) puff(smokePool, T1.set(p.x + rand(-1, 1) * up * 0.12, p.y + 0.2, p.z + rand(-1, 1) * up * 0.12), { life: rand(0.9, 1.8), s0: 0.12 * up, s1: 0.42 * up, color: i % 3 ? '#23211f' : '#4a4540', op: 0.9, vx: rand(-1, 1) * up * 0.35, vy: rand(0.6, 1.3) * up, vz: rand(-1, 1) * up * 0.35, grav: 9 }); };
 function updateImpacts(dt) {
@@ -2932,10 +3090,10 @@ function updateImpacts(dt) {
 /* ---------- The concrete posts ---------- */
 const slitOf = P => P.slit || (P.slit = P.at(0, 2.75, iwH0(P.x, P.z) + 1.1));
 function postHit(p) { // your bullet struck here: into the slit? Then the gun falls silent for a moment
-  if (part === 2) return cavesHit(p);
+  if (part > 1) return cavesHit(p);
   for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 1.7) { P.mg.hush = BE.mgHush; P.mg.t = 0.2; foot.hitMarker = 0.2; if (!foot.said.hush) { foot.said.hush = 1; callout("You hit the slit! They've ducked, go, go!", true, 'Cpl. Reyes'); } }
 }
-function postBlast(p, mine) { if (part === 2) return cavesBlast(p); for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 2.7) postOut(P, mine); } // a grenade at the slit
+function postBlast(p, mine) { if (part > 1) return cavesBlast(p); for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 2.7) postOut(P, mine); } // a grenade at the slit
 function postOut(P, mine) {
   P.alive = false; P.mg.flash.material.opacity = 0; const s = slitOf(P); explosion(T1.copy(s), 4); for (let k = 0; k < 7; k++) puff(smokePool, s, { life: rand(2, 4), s0: 0.6, s1: 3.4, color: '#1d1b1a', op: 0.85, vx: Math.sin(P.a) * rand(1, 4) + rand(-1, 1), vy: rand(0.5, 2), vz: Math.cos(P.a) * rand(1, 4) }); shake = Math.max(shake, 0.6);
   if (mine) { foot.kills += 2; foot.killMarker = 0.4; } if (P.i === 1 && mine) { foot.score += BE.scoring.extraPost; msg('The second gun post is out: bonus', 2); }
@@ -3006,7 +3164,7 @@ function addSoldier(de, role, x, z, o = {}) {
   mnRig(s); for (const c of g.children.slice()) if (c !== s.mm.g) g.remove(c); soldiers.push(s); return s;
 }
 function clearSoldiers() { menClear(); for (const s of soldiers) scene.remove(s.g); soldiers.length = 0; for (const n of nades) scene.remove(n.mesh); nades.length = 0; }
-const manY = (s, M) => s.on ? lvtSpot(s.on, s.at[0], s.at[1], lvW).y : Math.max(iwH(s.pos.x, s.pos.z), -0.9);
+const manY = (s, M) => s.out && s.out.M && s.out.w < 2.3 ? iwMix(s.out.M.y, iwH(s.pos.x, s.pos.z), iwStep(1.1, 2.3, s.out.w)) : s.on ? lvtSpot(s.on, s.at[0], s.at[1], lvW).y : Math.max(iwH(s.pos.x, s.pos.z), -0.9);
 
 /* Men far off who stand still are melted into one simple shape, kept for everyone who looks the same */
 const ONES = new Map(), onePose = new Float32Array(60);
@@ -3117,16 +3275,16 @@ const START = { ride: [40, -5, 0], quiet: [35.4, -7.4, 0], storm: [33, -27, 0.4]
 function startPart(cp = 'ride', keepMouse) {
   if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
   clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0;
-  clearPools(); impacts.length = incoming.length = timers.length = groundFires.length = 0; part = CAVE_START[cp] ? 2 : 1; cavesReset(cp); mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true;
+  clearPools(); impacts.length = incoming.length = timers.length = groundFires.length = 0; part = CAVE_START[cp] ? 2 : FLAG_START[cp] ? 3 : 1; cavesReset(cp); flagReset(cp); mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true;
   Object.assign(barrage, { on: false, quietT: 0, salvoT: 0, left: 0, n: 1, thin: 1 }); war.on = false; war.navalT = 1; for (const P of POSTS) P.alive = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
-  if (cp === 'ride' || cp === 'ash') run.deaths = 0; const s0 = cp === 'ride' || cp === 'ash' ? null : saved[cp], CW = CONFIG.weapons;
+  const first = cp === PARTS[part].first; if (first) run.deaths = 0; const s0 = first ? null : saved[cp], CW = CONFIG.weapons;
   Object.assign(foot, { score: s0 ? s0.score : 0, kills: s0 ? s0.kills : 0, shots: s0 ? s0.shots : 0, hits: s0 ? s0.hits : 0, runT: s0 ? s0.runT : 0, mags: s0 ? JSON.parse(JSON.stringify(s0.mags)) : { garand: { ammo: CW.garand.clip, spare: CW.garand.spare }, tommy: { ammo: CW.tommy.clip, spare: CW.tommy.spare } }, weapon: 'garand', trigger: false, swapT: 0, burst: 0, lastShot2: 0 });
   ({ ammo: foot.ammo, spare: foot.spare } = foot.mags.garand); if (foot.ammo + foot.spare < 24) foot.spare += 24; // a few clips borrowed from the man next to you
   Object.assign(player, { hp: GC.health, dead: false, hits: s0 ? s0.taken : 0, invuln: 0 });
-  Object.assign(foot, { stage: cp, stageT: 0, checkpoint: cp, crouch: false, aim: 0, nades: s0 ? Math.max(3, s0.nades) : 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: (START[cp] || CAVE_START[cp])[2], pitch: 0, eye: 1.65, said: {}, onBank: -99, seated: cp === 'ride', way: 0, free: false, turnT: undefined, ...jumpFresh() });
+  Object.assign(foot, { stage: cp, stageT: 0, checkpoint: cp, crouch: false, aim: 0, nades: s0 ? Math.max(3, s0.nades) : 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, step: 0, yaw: (START[cp] || CAVE_START[cp] || FLAG_START[cp])[2], pitch: 0, eye: 1.65, said: {}, onBank: -99, seated: cp === 'ride', way: 0, free: false, turnT: undefined, ...jumpFresh() });
   saved[cp] = snapshot(); calloutT = 0; $('callout').style.opacity = 0; phase = 'foot'; show(null); $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 250);
   document.body.classList.add('foot'); objective.style.display = 'block'; gunUp(!foot.seated); setPrompt(null); setUse(null); camera.fov = 70; camera.updateProjectionMatrix();
-  if (part === 2) return cavesStart(cp); const [x, z] = START[cp]; player.pos.set(x, 0, z); clockAdd = { ride: 0, quiet: 4, storm: 6, post: 26, off: 48 }[cp];
+  if (part === 3) return flagStart(cp); if (part === 2) return cavesStart(cp); const [x, z] = START[cp]; player.pos.set(x, 0, z); clockAdd = { ride: 0, quiet: 4, storm: 6, post: 26, off: 48 }[cp];
   if (cp === 'ride') { boatsAt(false); boatsLoad(); crowd(false); camera.position.set(40, 2.4, BE.rideFrom - 5); msg('Iwo Jima · 19 February 1945', 3.5); setHint(usingMouse ? 'Click to grab the mouse, then look around' : 'Drag on the right side to look around', 8); if (campGet('ww2-iwo-rode')) setUse('skip'); }
   else { boatsAt(true); spawnSquad(x, z); crowd(cp !== 'quiet'); camera.position.set(x, iwH(x, z) + 1.65, z); }
   if (cp === 'storm') openFire(true); if (cp === 'post' || cp === 'off') { war.on = true; barrage.on = true; barrage.quietT = 5; burnBoat(); }
@@ -3159,9 +3317,9 @@ function openFire(quick) { // every gun and mortar on the island at once
 const USE_LABEL = { slit: 'PUSH A GRENADE THROUGH THE SLIT', skip: 'SKIP THE RIDE' };
 function updateStage(dt) {
   foot.stageT += dt; const st = foot.stage, { x, z } = player.pos, S = BE.scoring; if (st !== 'won' && st !== 'ride' && !foot.still) foot.runT += dt;
-  $('phaseName').textContent = (part === 2 ? 'The Caves · ' : 'Black Sand · ') + fmtTime(foot.runT + run.deaths * PARTS[part].medals.deathPenalty); if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
+  $('phaseName').textContent = ['', 'Black Sand · ', 'The Caves · ', 'The Flag · '][part] + fmtTime(foot.runT + run.deaths * PARTS[part].medals.deathPenalty); if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
   for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); }
-  if (part === 2) return cavesStage(dt);
+  if (part === 3) return flagStage(dt); if (part === 2) return cavesStage(dt);
   if (mt - foot.onBank < 0.4 && foot.speedNow > 0.2) { foot.bankT = (foot.bankT || 0) + dt; if (foot.bankT > 1.1 && !foot.said.bank) { foot.said.bank = 1; setHint(document.body.classList.contains('touch') ? 'The sand slides away under you: JUMP your way up' : 'The sand slides away under you: hold W and press Space again and again', 8); } }
   if ((x < -99 || x > 71) && !(foot.farT > mt)) { foot.farT = mt + 6; msg('Stay with your squad', 1.6); }
   if (st === 'ride') {
@@ -3190,36 +3348,37 @@ function updateStage(dt) {
   } else if (st === 'won') { setObjective('Off the beach'); if (foot.stageT > 6.5) endPart(true); }
 }
 function setUse(kind) { // show or hide the "press E" prompt
-  if (kind === foot.useKind) return; foot.useKind = kind; if (kind) setPrompt(kind === 'skip' ? '' : USE_LABEL[kind] || CAVE_USE[kind], usingMouse ? 'Press E' : 'Tap USE'); else setPrompt(null);
+  if (kind === foot.useKind) return; foot.useKind = kind; if (kind) setPrompt(kind === 'skip' ? '' : USE_LABEL[kind] || CAVE_USE[kind] || FLAG_USE[kind], usingMouse ? 'Press E' : 'Tap USE'); else setPrompt(null);
   if (kind === 'skip') { setPrompt(' ', usingMouse ? 'E: skip the ride' : 'USE: skip the ride'); } $('fbUse').classList.toggle('show', !!kind);
 }
 function useAction() {
   if (phase !== 'foot' || !foot.useKind) return; const kind = foot.useKind; setUse(null);
-  if (part === 2) cavesUse(kind); else if (kind === 'skip') startPart2Beach(); else if (kind === 'slit') { const P = POSTS[0]; foot.throwT = 0.7; noise(0.05, 'highpass', 3000, 0.25); callout('Fire in the hole!', true, 'You'); later(1.1, () => { if (P.alive) postOut(P, true); }); }
+  if (part === 3) flagUse(kind); else if (part === 2) cavesUse(kind); else if (kind === 'skip') startPart2Beach(); else if (kind === 'slit') { const P = POSTS[0]; foot.throwT = 0.7; noise(0.05, 'highpass', 3000, 0.25); callout('Fire in the hole!', true, 'You'); later(1.1, () => { if (P.alive) postOut(P, true); }); }
 }
 const startPart2Beach = () => { saved.quiet = saved.ride; startPart('quiet'); };
 
 /* ---------- Medals, and the end of the part ---------- */
 const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 const loadBest = key => { try { return { medal: 0, time: 0, score: 0, ...JSON.parse(localStorage.getItem(pk(key)) || '{}') }; } catch (e) { return { medal: 0, time: 0, score: 0 }; } };
-function showBest() { $('bestLine').innerHTML = [1, 2].map(n => { const P = PARTS[n], b = P.best = loadBest(P.key), M = P.medals; return `<b>Part ${n}</b>: ` + (b.medal ? `best ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${(+b.score || 0).toLocaleString()} pts` : `Gold under ${fmtTime(M.gold)} with no deaths · Silver under ${fmtTime(M.silver)}`); }).join('<br>'); }
+function showBest() { $('bestLine').innerHTML = [1, 2, 3].map(n => { const P = PARTS[n], b = P.best = loadBest(P.key), M = P.medals; return `<b>Part ${n}</b>: ` + (b.medal ? `best ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${(+b.score || 0).toLocaleString()} pts` : `Gold under ${fmtTime(M.gold)} with no deaths · Silver under ${fmtTime(M.silver)}`); }).join('<br>'); }
 const HISTORY = 'On the morning of 19 February 1945, after three days of naval shelling, thousands of US Marines landed on the black volcanic sand of Iwo Jima. The sand lay in steep banks and was so loose that men sank in it and vehicles stuck. For a short while there was little firing. General Tadamichi Kuribayashi had ordered his men to wait in their bunkers and tunnels until the beach was crowded; then guns, mortars and machine guns opened up together. About 30,000 Marines were ashore by nightfall, and about 2,400 had been killed or wounded that day. The Marines who landed nearest Mount Suribachi fought their way right across the narrow neck of the island and cut the volcano off. You, your squad and this gun post are made up; the beach, the wait and the crossing are true.';
 const PARTS = {
   1: { key: 'ww2-iwo-p1', id: 'iwo-1', first: 'ride', medals: BM, history: HISTORY, won: 'The gun post is silent, the Marines are off the beach, and the volcano is cut off.', next: 'Part 2: The Caves' },
-  2: { key: 'ww2-iwo-p2', id: 'iwo-2', first: 'ash', medals: CONFIG.caves.medals, history: CAVE_HISTORY, won: 'The caves at the foot of the volcano are sealed, and the path to the top lies open.' },
+  2: { key: 'ww2-iwo-p2', id: 'iwo-2', first: 'ash', medals: CONFIG.caves.medals, history: CAVE_HISTORY, won: 'The caves at the foot of the volcano are sealed, and the path to the top lies open.', next: 'Part 3: The Flag' },
+  3: { key: 'ww2-iwo-p3', id: 'iwo-3', first: 'climb', medals: CONFIG.flag.medals, history: FLAG_HISTORY, won: 'The flag is flying over Mount Suribachi, and the summit is held.' },
 };
 showBest(); document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', showBest));
-const RETRY = { ...CAVE_RETRY,  ride: 'Try again', quiet: 'Try again on the beach', storm: 'Try again: crater to crater', post: 'Try again at the gun post', off: 'Try again: off the beach' };
+const RETRY = { ...CAVE_RETRY, ...FLAG_RETRY, ride: 'Try again', quiet: 'Try again on the beach', storm: 'Try again: crater to crater', post: 'Try again at the gun post', off: 'Try again: off the beach' };
 function endPart(success) {
   phase = 'end'; document.exitPointerLock?.(); hideFootUI(); camera.fov = 70; camera.updateProjectionMatrix(); if (!success) run.deaths++; const P = PARTS[part], M = P.medals; let best = P.best; if (part === 2) cavesDaylight();
   const time = foot.runT + run.deaths * M.deathPenalty, score = foot.score + (success ? Math.round(player.hp * GC.scoring.healthBonus) : 0), medal = !success ? 0 : time <= M.gold && run.deaths === 0 ? 3 : time <= M.silver ? 2 : 1; let newBest = false;
   if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = P.best = { medal, time: Math.floor(time), score }; newBest = true; try { localStorage.setItem(pk(P.key), JSON.stringify(best)); } catch (e) {} }
   const st = foot.stage; $('endTitle').textContent = success ? `${MEDALS[medal]} medal` : 'Killed in action'; $('endTitle').style.color = ['', '#d9a066', '#d8dde3', '#f0c850'][medal] || '';
-  $('endText').textContent = success ? P.won + (newBest ? ' A new best!' : '') : CAVE_DEAD[foot.checkpoint] && part === 2 ? CAVE_DEAD[foot.checkpoint] : st === 'storm' ? 'You were caught in the open on the black sand.' : st === 'post' ? 'You were killed below the gun post.' : 'You were killed on the way off the beach.';
+  $('endText').textContent = success ? P.won + (newBest ? ' A new best!' : '') : part > 1 ? (CAVE_DEAD[foot.checkpoint] || FLAG_DEAD[foot.checkpoint]) : st === 'storm' ? 'You were caught in the open on the black sand.' : st === 'post' ? 'You were killed below the gun post.' : 'You were killed on the way off the beach.';
   const his = best.medal ? MEDALS[best.medal] + ' · ' + fmtTime(best.time) : '—', rows = success ? [[fmtTime(time), 'Time'], [run.deaths, 'Deaths (+' + M.deathPenalty + ' s each)'], [score.toLocaleString(), 'Score'], [foot.kills, 'Enemies hit'], [foot.shots ? Math.round(foot.hits / foot.shots * 100) + '%' : '—', 'Shots on target'], [his, 'Your best']] : [[fmtTime(time), 'Time so far'], [run.deaths, 'Deaths'], [foot.kills, 'Enemies hit'], [his, 'Your best']];
   $('endStats').innerHTML = rows.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join(''); $('endHistory').textContent = success ? P.history : ''; $('endHistory').classList.toggle('hide', !success);
-  $('endNext').textContent = success ? `Gold: under ${fmtTime(M.gold)} with no deaths · Silver: under ${fmtTime(M.silver)}.${part === 2 ? ' Part 3, The Flag, is being built.' : ''}` : 'Retrying keeps your time so far, plus ' + M.deathPenalty + ' seconds.';
-  $('retryBtn').classList.toggle('hide', success); $('nextBtn').classList.toggle('hide', !success || part !== 1); $('retryBtn').textContent = RETRY[foot.checkpoint] || 'Try again'; $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
+  $('endNext').textContent = success ? `Gold: under ${fmtTime(M.gold)} with no deaths · Silver: under ${fmtTime(M.silver)}.` : 'Retrying keeps your time so far, plus ' + M.deathPenalty + ' seconds.';
+  $('retryBtn').classList.toggle('hide', success); $('nextBtn').classList.toggle('hide', !success || !P.next); $('nextBtn').textContent = P.next || ''; $('retryBtn').textContent = RETRY[foot.checkpoint] || 'Try again'; $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
   campRecord(P.id, success, score, medal); show('end'); showBest();
 }
 
@@ -3227,9 +3386,9 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
-$('startBtn').onclick = () => { campFresh(); startPart('ride'); }; $('part2Btn').onclick = $('nextBtn').onclick = () => { campFresh(); startPart('ash'); }; $('againBtn').onclick = () => { campFresh(); startPart(PARTS[part].first); };
-$('restartBtn').onclick = () => { show(null); if (foot.stage !== 'ride' && foot.stage !== 'ash') run.deaths++; startPart(foot.checkpoint); };
+function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); flagReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
+$('startBtn').onclick = () => { campFresh(); startPart('ride'); }; $('part2Btn').onclick = () => { campFresh(); startPart('ash'); }; $('part3Btn').onclick = () => { campFresh(); startPart('climb'); }; $('nextBtn').onclick = () => { campFresh(); startPart(PARTS[part + 1].first); }; $('againBtn').onclick = () => { campFresh(); startPart(PARTS[part].first); };
+$('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); };
 $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-iwo-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 function showQuality() { const t = 'Picture: ' + QUALITY_NAMES[quality.picked] + (quality.picked === 'auto' ? ' (' + quality.level + ')' : ''); $('qualityBtn').textContent = t; $('qualityBtn2').textContent = t; }
@@ -3248,7 +3407,7 @@ function loop(now) {
     if (nextPlace) { const cp = nextPlace; nextPlace = ''; if (phase === 'foot') { checkpoint(cp, ''); startPart(cp, true); } }
     mt += dt; player.invuln -= dt; shake = Math.max(0, shake - dt * 2); flashScore *= Math.exp(-dt * 8); if (phase === 'foot') quality.update(dt);
     updateBoats(dt); if (phase === 'foot') { updateFoot(dt); if (phase === 'foot') { updateSoldiers(dt); updateNades(dt); } } else if (phase === 'footDead') { updateFootDead(dt); updateSoldiers(dt); }
-    updateMGs(dt); updateImpacts(dt); updateBarrage(dt); updateShells(dt); updatePosts(dt); if (phase === 'foot' && foot.stage !== 'cave') navalFire(dt); farShells(dt); if (part === 2) cavesUpdate(dt); updateBullets(dt); updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt);
+    updateMGs(dt); updateImpacts(dt); updateBarrage(dt); updateShells(dt); updatePosts(dt); if (phase === 'foot' && foot.stage !== 'cave' && part < 3) navalFire(dt); farShells(dt); if (part > 1) cavesUpdate(dt); if (part === 3) flagUpdate(dt); updateBullets(dt); updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt);
     if (war.on && (ambT -= dt) <= 0) { ambT = rand(0.8, 2.5); sndBoom(rand(0.03, 0.1), Math.random() < 0.3); } updateHUD(dt); // the battle beyond
   }
   iwUpdate(phase === 'paused' ? 0 : dt, jumped); jumped = false;
@@ -3259,7 +3418,7 @@ setTimeout(() => {
   try { iwBuild(world); } catch (e) { $('startBtn').textContent = 'Something went wrong'; console.error(e); return; }
   iwLoadShapes(['iwojima.glb', 'ww2weapons.glb', 'iwotank.glb']).then(() => {
     iwMats.soft = iwSoftMat(); iwShadeBuild(world, 70); gunsReady(); hands = { L: IG.hand_l, R: IG.hand_r }; inHands(rifleView, rifleFlash, IG.garand, [0, -0.1, -0.3], [0, -0.125, 0.1]); inHands(tommyView, tommyFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]);
-    buildMap(); boatsReady(); cavesBuild(); boatsAt(true); ready = true; last = performance.now(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: Black Sand'; $('part2Btn').disabled = false;
+    buildMap(); boatsReady(); cavesBuild(); flagBuild(); setGrid('beach'); boatsAt(true); ready = true; last = performance.now(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: Black Sand'; $('part2Btn').disabled = $('part3Btn').disabled = false;
   }).catch(e => { $('startBtn').textContent = 'Could not load'; $('modelLine').textContent = 'The soldiers could not be loaded: ' + e.message + '. Reload the page to try again.'; $('modelLine').classList.remove('hide'); console.error(e); });
 }, 60);
 requestAnimationFrame(loop);

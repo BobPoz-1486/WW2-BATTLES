@@ -63,7 +63,7 @@ const inCrater = () => deepAt(player.pos.x, player.pos.z) > BE.craterDeep;
 function lowCoverNear(from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, d = Math.hypot(dx, dz); for (let t = 0.5; t <= 2.5; t += 0.5) if (gridAt(player.pos.x + dx / d * t, player.pos.z + dz / d * t) === 3) return true; return false; }
 function coverFactor(from) { // how open you are to a shooter at "from" (1 = wide open, 0 = safe)
   if (!los(from.x, from.z, player.pos.x, player.pos.z)) return 0;
-  if (part === 2 && tankHides(from)) return 0.05; if (inCrater()) return foot.crouch ? 0.12 : 0.45; return foot.crouch && lowCoverNear(from) ? 0.2 : 1;
+  if (part > 1 && tankHides(from)) return 0.05; if (inCrater()) return foot.crouch ? 0.12 : 0.45; return foot.crouch && lowCoverNear(from) ? 0.2 : 1;
 }
 const sandKick = (p, n, up) => { for (let i = 0; i < n; i++) puff(smokePool, T1.set(p.x + rand(-1, 1) * up * 0.12, p.y + 0.2, p.z + rand(-1, 1) * up * 0.12), { life: rand(0.9, 1.8), s0: 0.12 * up, s1: 0.42 * up, color: i % 3 ? '#23211f' : '#4a4540', op: 0.9, vx: rand(-1, 1) * up * 0.35, vy: rand(0.6, 1.3) * up, vz: rand(-1, 1) * up * 0.35, grav: 9 }); };
 function updateImpacts(dt) {
@@ -79,10 +79,10 @@ function updateImpacts(dt) {
 /* ---------- The concrete posts ---------- */
 const slitOf = P => P.slit || (P.slit = P.at(0, 2.75, iwH0(P.x, P.z) + 1.1));
 function postHit(p) { // your bullet struck here: into the slit? Then the gun falls silent for a moment
-  if (part === 2) return cavesHit(p);
+  if (part > 1) return cavesHit(p);
   for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 1.7) { P.mg.hush = BE.mgHush; P.mg.t = 0.2; foot.hitMarker = 0.2; if (!foot.said.hush) { foot.said.hush = 1; callout("You hit the slit! They've ducked, go, go!", true, 'Cpl. Reyes'); } }
 }
-function postBlast(p, mine) { if (part === 2) return cavesBlast(p); for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 2.7) postOut(P, mine); } // a grenade at the slit
+function postBlast(p, mine) { if (part > 1) return cavesBlast(p); for (const P of POSTS) if (P.alive && slitOf(P).distanceTo(p) < 2.7) postOut(P, mine); } // a grenade at the slit
 function postOut(P, mine) {
   P.alive = false; P.mg.flash.material.opacity = 0; const s = slitOf(P); explosion(T1.copy(s), 4); for (let k = 0; k < 7; k++) puff(smokePool, s, { life: rand(2, 4), s0: 0.6, s1: 3.4, color: '#1d1b1a', op: 0.85, vx: Math.sin(P.a) * rand(1, 4) + rand(-1, 1), vy: rand(0.5, 2), vz: Math.cos(P.a) * rand(1, 4) }); shake = Math.max(shake, 0.6);
   if (mine) { foot.kills += 2; foot.killMarker = 0.4; } if (P.i === 1 && mine) { foot.score += BE.scoring.extraPost; msg('The second gun post is out: bonus', 2); }
@@ -153,7 +153,7 @@ function addSoldier(de, role, x, z, o = {}) {
   mnRig(s); for (const c of g.children.slice()) if (c !== s.mm.g) g.remove(c); soldiers.push(s); return s;
 }
 function clearSoldiers() { menClear(); for (const s of soldiers) scene.remove(s.g); soldiers.length = 0; for (const n of nades) scene.remove(n.mesh); nades.length = 0; }
-const manY = (s, M) => s.on ? lvtSpot(s.on, s.at[0], s.at[1], lvW).y : Math.max(iwH(s.pos.x, s.pos.z), -0.9);
+const manY = (s, M) => s.out && s.out.M && s.out.w < 2.3 ? iwMix(s.out.M.y, iwH(s.pos.x, s.pos.z), iwStep(1.1, 2.3, s.out.w)) : s.on ? lvtSpot(s.on, s.at[0], s.at[1], lvW).y : Math.max(iwH(s.pos.x, s.pos.z), -0.9);
 
 /* Men far off who stand still are melted into one simple shape, kept for everyone who looks the same */
 const ONES = new Map(), onePose = new Float32Array(60);
@@ -264,16 +264,16 @@ const START = { ride: [40, -5, 0], quiet: [35.4, -7.4, 0], storm: [33, -27, 0.4]
 function startPart(cp = 'ride', keepMouse) {
   if (!ready) return; initAudio(); if (!keepMouse && document.pointerLockElement) document.exitPointerLock();
   clearSoldiers(); hideFootUI(); for (const b of bullets) if (b.mesh) { b.mesh.visible = false; tracerPool.push(b.mesh); } bullets.length = 0;
-  clearPools(); impacts.length = incoming.length = timers.length = groundFires.length = 0; part = CAVE_START[cp] ? 2 : 1; cavesReset(cp); mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true;
+  clearPools(); impacts.length = incoming.length = timers.length = groundFires.length = 0; part = CAVE_START[cp] ? 2 : FLAG_START[cp] ? 3 : 1; cavesReset(cp); flagReset(cp); mt = shake = hurt = screenFlash = flashScore = 0; enemyLineT = 0; jumped = true;
   Object.assign(barrage, { on: false, quietT: 0, salvoT: 0, left: 0, n: 1, thin: 1 }); war.on = false; war.navalT = 1; for (const P of POSTS) P.alive = true; for (const mg of mgs) { mg.crew = null; mg.burst = 0; mg.hush = 0; }
-  if (cp === 'ride' || cp === 'ash') run.deaths = 0; const s0 = cp === 'ride' || cp === 'ash' ? null : saved[cp], CW = CONFIG.weapons;
+  const first = cp === PARTS[part].first; if (first) run.deaths = 0; const s0 = first ? null : saved[cp], CW = CONFIG.weapons;
   Object.assign(foot, { score: s0 ? s0.score : 0, kills: s0 ? s0.kills : 0, shots: s0 ? s0.shots : 0, hits: s0 ? s0.hits : 0, runT: s0 ? s0.runT : 0, mags: s0 ? JSON.parse(JSON.stringify(s0.mags)) : { garand: { ammo: CW.garand.clip, spare: CW.garand.spare }, tommy: { ammo: CW.tommy.clip, spare: CW.tommy.spare } }, weapon: 'garand', trigger: false, swapT: 0, burst: 0, lastShot2: 0 });
   ({ ammo: foot.ammo, spare: foot.spare } = foot.mags.garand); if (foot.ammo + foot.spare < 24) foot.spare += 24; // a few clips borrowed from the man next to you
   Object.assign(player, { hp: GC.health, dead: false, hits: s0 ? s0.taken : 0, invuln: 0 });
-  Object.assign(foot, { stage: cp, stageT: 0, checkpoint: cp, crouch: false, aim: 0, nades: s0 ? Math.max(3, s0.nades) : 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, yaw: (START[cp] || CAVE_START[cp])[2], pitch: 0, eye: 1.65, said: {}, onBank: -99, seated: cp === 'ride', way: 0, free: false, turnT: undefined, ...jumpFresh() });
+  Object.assign(foot, { stage: cp, stageT: 0, checkpoint: cp, crouch: false, aim: 0, nades: s0 ? Math.max(3, s0.nades) : 4, reloadT: 0, fireCool: 0, kick: 0, nadeCool: 0, throwT: 0, hitDirs: [], deadT: 0, lastHit: -99, lastShot: -99, aimTouch: false, step: 0, yaw: (START[cp] || CAVE_START[cp] || FLAG_START[cp])[2], pitch: 0, eye: 1.65, said: {}, onBank: -99, seated: cp === 'ride', way: 0, free: false, turnT: undefined, ...jumpFresh() });
   saved[cp] = snapshot(); calloutT = 0; $('callout').style.opacity = 0; phase = 'foot'; show(null); $('hud').classList.remove('hide'); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 1; setTimeout(() => { $('fade').style.opacity = 0; }, 250);
   document.body.classList.add('foot'); objective.style.display = 'block'; gunUp(!foot.seated); setPrompt(null); setUse(null); camera.fov = 70; camera.updateProjectionMatrix();
-  if (part === 2) return cavesStart(cp); const [x, z] = START[cp]; player.pos.set(x, 0, z); clockAdd = { ride: 0, quiet: 4, storm: 6, post: 26, off: 48 }[cp];
+  if (part === 3) return flagStart(cp); if (part === 2) return cavesStart(cp); const [x, z] = START[cp]; player.pos.set(x, 0, z); clockAdd = { ride: 0, quiet: 4, storm: 6, post: 26, off: 48 }[cp];
   if (cp === 'ride') { boatsAt(false); boatsLoad(); crowd(false); camera.position.set(40, 2.4, BE.rideFrom - 5); msg('Iwo Jima · 19 February 1945', 3.5); setHint(usingMouse ? 'Click to grab the mouse, then look around' : 'Drag on the right side to look around', 8); if (campGet('ww2-iwo-rode')) setUse('skip'); }
   else { boatsAt(true); spawnSquad(x, z); crowd(cp !== 'quiet'); camera.position.set(x, iwH(x, z) + 1.65, z); }
   if (cp === 'storm') openFire(true); if (cp === 'post' || cp === 'off') { war.on = true; barrage.on = true; barrage.quietT = 5; burnBoat(); }
@@ -306,9 +306,9 @@ function openFire(quick) { // every gun and mortar on the island at once
 const USE_LABEL = { slit: 'PUSH A GRENADE THROUGH THE SLIT', skip: 'SKIP THE RIDE' };
 function updateStage(dt) {
   foot.stageT += dt; const st = foot.stage, { x, z } = player.pos, S = BE.scoring; if (st !== 'won' && st !== 'ride' && !foot.still) foot.runT += dt;
-  $('phaseName').textContent = (part === 2 ? 'The Caves · ' : 'Black Sand · ') + fmtTime(foot.runT + run.deaths * PARTS[part].medals.deathPenalty); if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
+  $('phaseName').textContent = ['', 'Black Sand · ', 'The Caves · ', 'The Flag · '][part] + fmtTime(foot.runT + run.deaths * PARTS[part].medals.deathPenalty); if (foot.hintT > 0 && (foot.hintT -= dt) <= 0) $('hint').textContent = '';
   for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); }
-  if (part === 2) return cavesStage(dt);
+  if (part === 3) return flagStage(dt); if (part === 2) return cavesStage(dt);
   if (mt - foot.onBank < 0.4 && foot.speedNow > 0.2) { foot.bankT = (foot.bankT || 0) + dt; if (foot.bankT > 1.1 && !foot.said.bank) { foot.said.bank = 1; setHint(document.body.classList.contains('touch') ? 'The sand slides away under you: JUMP your way up' : 'The sand slides away under you: hold W and press Space again and again', 8); } }
   if ((x < -99 || x > 71) && !(foot.farT > mt)) { foot.farT = mt + 6; msg('Stay with your squad', 1.6); }
   if (st === 'ride') {
@@ -337,36 +337,37 @@ function updateStage(dt) {
   } else if (st === 'won') { setObjective('Off the beach'); if (foot.stageT > 6.5) endPart(true); }
 }
 function setUse(kind) { // show or hide the "press E" prompt
-  if (kind === foot.useKind) return; foot.useKind = kind; if (kind) setPrompt(kind === 'skip' ? '' : USE_LABEL[kind] || CAVE_USE[kind], usingMouse ? 'Press E' : 'Tap USE'); else setPrompt(null);
+  if (kind === foot.useKind) return; foot.useKind = kind; if (kind) setPrompt(kind === 'skip' ? '' : USE_LABEL[kind] || CAVE_USE[kind] || FLAG_USE[kind], usingMouse ? 'Press E' : 'Tap USE'); else setPrompt(null);
   if (kind === 'skip') { setPrompt(' ', usingMouse ? 'E: skip the ride' : 'USE: skip the ride'); } $('fbUse').classList.toggle('show', !!kind);
 }
 function useAction() {
   if (phase !== 'foot' || !foot.useKind) return; const kind = foot.useKind; setUse(null);
-  if (part === 2) cavesUse(kind); else if (kind === 'skip') startPart2Beach(); else if (kind === 'slit') { const P = POSTS[0]; foot.throwT = 0.7; noise(0.05, 'highpass', 3000, 0.25); callout('Fire in the hole!', true, 'You'); later(1.1, () => { if (P.alive) postOut(P, true); }); }
+  if (part === 3) flagUse(kind); else if (part === 2) cavesUse(kind); else if (kind === 'skip') startPart2Beach(); else if (kind === 'slit') { const P = POSTS[0]; foot.throwT = 0.7; noise(0.05, 'highpass', 3000, 0.25); callout('Fire in the hole!', true, 'You'); later(1.1, () => { if (P.alive) postOut(P, true); }); }
 }
 const startPart2Beach = () => { saved.quiet = saved.ride; startPart('quiet'); };
 
 /* ---------- Medals, and the end of the part ---------- */
 const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 const loadBest = key => { try { return { medal: 0, time: 0, score: 0, ...JSON.parse(localStorage.getItem(pk(key)) || '{}') }; } catch (e) { return { medal: 0, time: 0, score: 0 }; } };
-function showBest() { $('bestLine').innerHTML = [1, 2].map(n => { const P = PARTS[n], b = P.best = loadBest(P.key), M = P.medals; return `<b>Part ${n}</b>: ` + (b.medal ? `best ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${(+b.score || 0).toLocaleString()} pts` : `Gold under ${fmtTime(M.gold)} with no deaths · Silver under ${fmtTime(M.silver)}`); }).join('<br>'); }
+function showBest() { $('bestLine').innerHTML = [1, 2, 3].map(n => { const P = PARTS[n], b = P.best = loadBest(P.key), M = P.medals; return `<b>Part ${n}</b>: ` + (b.medal ? `best ${MEDALS[b.medal]} · ${fmtTime(b.time)} · ${(+b.score || 0).toLocaleString()} pts` : `Gold under ${fmtTime(M.gold)} with no deaths · Silver under ${fmtTime(M.silver)}`); }).join('<br>'); }
 const HISTORY = 'On the morning of 19 February 1945, after three days of naval shelling, thousands of US Marines landed on the black volcanic sand of Iwo Jima. The sand lay in steep banks and was so loose that men sank in it and vehicles stuck. For a short while there was little firing. General Tadamichi Kuribayashi had ordered his men to wait in their bunkers and tunnels until the beach was crowded; then guns, mortars and machine guns opened up together. About 30,000 Marines were ashore by nightfall, and about 2,400 had been killed or wounded that day. The Marines who landed nearest Mount Suribachi fought their way right across the narrow neck of the island and cut the volcano off. You, your squad and this gun post are made up; the beach, the wait and the crossing are true.';
 const PARTS = {
   1: { key: 'ww2-iwo-p1', id: 'iwo-1', first: 'ride', medals: BM, history: HISTORY, won: 'The gun post is silent, the Marines are off the beach, and the volcano is cut off.', next: 'Part 2: The Caves' },
-  2: { key: 'ww2-iwo-p2', id: 'iwo-2', first: 'ash', medals: CONFIG.caves.medals, history: CAVE_HISTORY, won: 'The caves at the foot of the volcano are sealed, and the path to the top lies open.' },
+  2: { key: 'ww2-iwo-p2', id: 'iwo-2', first: 'ash', medals: CONFIG.caves.medals, history: CAVE_HISTORY, won: 'The caves at the foot of the volcano are sealed, and the path to the top lies open.', next: 'Part 3: The Flag' },
+  3: { key: 'ww2-iwo-p3', id: 'iwo-3', first: 'climb', medals: CONFIG.flag.medals, history: FLAG_HISTORY, won: 'The flag is flying over Mount Suribachi, and the summit is held.' },
 };
 showBest(); document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', showBest));
-const RETRY = { ...CAVE_RETRY,  ride: 'Try again', quiet: 'Try again on the beach', storm: 'Try again: crater to crater', post: 'Try again at the gun post', off: 'Try again: off the beach' };
+const RETRY = { ...CAVE_RETRY, ...FLAG_RETRY, ride: 'Try again', quiet: 'Try again on the beach', storm: 'Try again: crater to crater', post: 'Try again at the gun post', off: 'Try again: off the beach' };
 function endPart(success) {
   phase = 'end'; document.exitPointerLock?.(); hideFootUI(); camera.fov = 70; camera.updateProjectionMatrix(); if (!success) run.deaths++; const P = PARTS[part], M = P.medals; let best = P.best; if (part === 2) cavesDaylight();
   const time = foot.runT + run.deaths * M.deathPenalty, score = foot.score + (success ? Math.round(player.hp * GC.scoring.healthBonus) : 0), medal = !success ? 0 : time <= M.gold && run.deaths === 0 ? 3 : time <= M.silver ? 2 : 1; let newBest = false;
   if (medal && (medal > best.medal || (medal === best.medal && time < best.time))) { best = P.best = { medal, time: Math.floor(time), score }; newBest = true; try { localStorage.setItem(pk(P.key), JSON.stringify(best)); } catch (e) {} }
   const st = foot.stage; $('endTitle').textContent = success ? `${MEDALS[medal]} medal` : 'Killed in action'; $('endTitle').style.color = ['', '#d9a066', '#d8dde3', '#f0c850'][medal] || '';
-  $('endText').textContent = success ? P.won + (newBest ? ' A new best!' : '') : CAVE_DEAD[foot.checkpoint] && part === 2 ? CAVE_DEAD[foot.checkpoint] : st === 'storm' ? 'You were caught in the open on the black sand.' : st === 'post' ? 'You were killed below the gun post.' : 'You were killed on the way off the beach.';
+  $('endText').textContent = success ? P.won + (newBest ? ' A new best!' : '') : part > 1 ? (CAVE_DEAD[foot.checkpoint] || FLAG_DEAD[foot.checkpoint]) : st === 'storm' ? 'You were caught in the open on the black sand.' : st === 'post' ? 'You were killed below the gun post.' : 'You were killed on the way off the beach.';
   const his = best.medal ? MEDALS[best.medal] + ' · ' + fmtTime(best.time) : '—', rows = success ? [[fmtTime(time), 'Time'], [run.deaths, 'Deaths (+' + M.deathPenalty + ' s each)'], [score.toLocaleString(), 'Score'], [foot.kills, 'Enemies hit'], [foot.shots ? Math.round(foot.hits / foot.shots * 100) + '%' : '—', 'Shots on target'], [his, 'Your best']] : [[fmtTime(time), 'Time so far'], [run.deaths, 'Deaths'], [foot.kills, 'Enemies hit'], [his, 'Your best']];
   $('endStats').innerHTML = rows.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join(''); $('endHistory').textContent = success ? P.history : ''; $('endHistory').classList.toggle('hide', !success);
-  $('endNext').textContent = success ? `Gold: under ${fmtTime(M.gold)} with no deaths · Silver: under ${fmtTime(M.silver)}.${part === 2 ? ' Part 3, The Flag, is being built.' : ''}` : 'Retrying keeps your time so far, plus ' + M.deathPenalty + ' seconds.';
-  $('retryBtn').classList.toggle('hide', success); $('nextBtn').classList.toggle('hide', !success || part !== 1); $('retryBtn').textContent = RETRY[foot.checkpoint] || 'Try again'; $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
+  $('endNext').textContent = success ? `Gold: under ${fmtTime(M.gold)} with no deaths · Silver: under ${fmtTime(M.silver)}.` : 'Retrying keeps your time so far, plus ' + M.deathPenalty + ' seconds.';
+  $('retryBtn').classList.toggle('hide', success); $('nextBtn').classList.toggle('hide', !success || !P.next); $('nextBtn').textContent = P.next || ''; $('retryBtn').textContent = RETRY[foot.checkpoint] || 'Try again'; $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.transition = 'opacity 1.2s'; $('fade').style.opacity = 0.4;
   campRecord(P.id, success, score, medal); show('end'); showBest();
 }
 
@@ -374,9 +375,9 @@ function endPart(success) {
 let pausedAt = 0;
 function pauseGame() { prevPhase = phase; phase = 'paused'; pausedAt = performance.now(); show('pause'); setSound(0, 0); foot.trigger = false; if (document.pointerLockElement) document.exitPointerLock(); }
 function resumeGame() { phase = prevPhase; show(null); }
-function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
-$('startBtn').onclick = () => { campFresh(); startPart('ride'); }; $('part2Btn').onclick = $('nextBtn').onclick = () => { campFresh(); startPart('ash'); }; $('againBtn').onclick = () => { campFresh(); startPart(PARTS[part].first); };
-$('restartBtn').onclick = () => { show(null); if (foot.stage !== 'ride' && foot.stage !== 'ash') run.deaths++; startPart(foot.checkpoint); };
+function toMenu() { if (document.pointerLockElement) document.exitPointerLock(); clearSoldiers(); hideFootUI(); timers.length = groundFires.length = 0; barrage.on = war.on = false; phase = 'menu'; mt = 0; part = 1; cavesReset(''); flagReset(''); jumped = true; foot.stage = ''; foot.seated = false; boatsAt(true); $('hud').classList.add('hide'); setSound(0, 0); $('fade').style.opacity = 0; show('menu'); }
+$('startBtn').onclick = () => { campFresh(); startPart('ride'); }; $('part2Btn').onclick = () => { campFresh(); startPart('ash'); }; $('part3Btn').onclick = () => { campFresh(); startPart('climb'); }; $('nextBtn').onclick = () => { campFresh(); startPart(PARTS[part + 1].first); }; $('againBtn').onclick = () => { campFresh(); startPart(PARTS[part].first); };
+$('restartBtn').onclick = () => { show(null); if (foot.checkpoint !== PARTS[part].first) run.deaths++; startPart(foot.checkpoint); };
 $('retryBtn').onclick = () => startPart(foot.checkpoint); $('resumeBtn').onclick = resumeGame; $('menuBtn').onclick = $('endMenuBtn').onclick = toMenu; $('pauseBtn').onclick = () => { if (isPlaying()) pauseGame(); };
 const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-iwo-quality', onChange() { setTimeout(showQuality); } }), QUALITY_NAMES = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 function showQuality() { const t = 'Picture: ' + QUALITY_NAMES[quality.picked] + (quality.picked === 'auto' ? ' (' + quality.level + ')' : ''); $('qualityBtn').textContent = t; $('qualityBtn2').textContent = t; }
@@ -395,7 +396,7 @@ function loop(now) {
     if (nextPlace) { const cp = nextPlace; nextPlace = ''; if (phase === 'foot') { checkpoint(cp, ''); startPart(cp, true); } }
     mt += dt; player.invuln -= dt; shake = Math.max(0, shake - dt * 2); flashScore *= Math.exp(-dt * 8); if (phase === 'foot') quality.update(dt);
     updateBoats(dt); if (phase === 'foot') { updateFoot(dt); if (phase === 'foot') { updateSoldiers(dt); updateNades(dt); } } else if (phase === 'footDead') { updateFootDead(dt); updateSoldiers(dt); }
-    updateMGs(dt); updateImpacts(dt); updateBarrage(dt); updateShells(dt); updatePosts(dt); if (phase === 'foot' && foot.stage !== 'cave') navalFire(dt); farShells(dt); if (part === 2) cavesUpdate(dt); updateBullets(dt); updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt);
+    updateMGs(dt); updateImpacts(dt); updateBarrage(dt); updateShells(dt); updatePosts(dt); if (phase === 'foot' && foot.stage !== 'cave' && part < 3) navalFire(dt); farShells(dt); if (part > 1) cavesUpdate(dt); if (part === 3) flagUpdate(dt); updateBullets(dt); updateFires(dt); updatePool(smokePool, dt); updatePool(glowPool, dt);
     if (war.on && (ambT -= dt) <= 0) { ambT = rand(0.8, 2.5); sndBoom(rand(0.03, 0.1), Math.random() < 0.3); } updateHUD(dt); // the battle beyond
   }
   iwUpdate(phase === 'paused' ? 0 : dt, jumped); jumped = false;
@@ -406,7 +407,7 @@ setTimeout(() => {
   try { iwBuild(world); } catch (e) { $('startBtn').textContent = 'Something went wrong'; console.error(e); return; }
   iwLoadShapes(['iwojima.glb', 'ww2weapons.glb', 'iwotank.glb']).then(() => {
     iwMats.soft = iwSoftMat(); iwShadeBuild(world, 70); gunsReady(); hands = { L: IG.hand_l, R: IG.hand_r }; inHands(rifleView, rifleFlash, IG.garand, [0, -0.1, -0.3], [0, -0.125, 0.1]); inHands(tommyView, tommyFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]);
-    buildMap(); boatsReady(); cavesBuild(); boatsAt(true); ready = true; last = performance.now(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: Black Sand'; $('part2Btn').disabled = false;
+    buildMap(); boatsReady(); cavesBuild(); flagBuild(); setGrid('beach'); boatsAt(true); ready = true; last = performance.now(); $('startBtn').disabled = false; $('startBtn').textContent = 'Part 1: Black Sand'; $('part2Btn').disabled = $('part3Btn').disabled = false;
   }).catch(e => { $('startBtn').textContent = 'Could not load'; $('modelLine').textContent = 'The soldiers could not be loaded: ' + e.message + '. Reload the page to try again.'; $('modelLine').classList.remove('hide'); console.error(e); });
 }, 60);
 requestAnimationFrame(loop);

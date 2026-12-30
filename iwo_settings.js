@@ -83,6 +83,20 @@ const CONFIG = {
     scoring: { seal: 600, fort: 1000, tunnel: 2000, path: 3000 },
     medals: { gold: 4.5 * 60, silver: 7 * 60, deathPenalty: 20 },
   },
+  // Part 3: The Flag, 23 February 1945
+  flag: {
+    grenadeWait: 0.9,        // seconds a rolled grenade lies there before it goes off
+    grenadeBlast: 6.5, grenadeDamage: 70, // how far its blast reaches (metres), and the damage right next to it
+    raiseTime: 6,            // seconds it takes to raise the flag
+    fallen: 7,               // seconds the flag is down when a man with a charge reaches it (the clock stops meanwhile)
+    // how the three levels differ here. enemies: share of the men on the path · grenades: seconds between them · hold: seconds to hold the summit
+    // men: most men out of one cave at a time · every: seconds between them · most: most on the field at once · runners: share who run for the flag with a charge
+    easy:   { enemies: 0.5, grenades: 6.5, hold: 65, men: 2, every: 8,   most: 5,  runners: 0.1 },
+    normal: { enemies: 0.7, grenades: 5.2, hold: 80, men: 3, every: 6,   most: 8,  runners: 0.18 },
+    hard:   { enemies: 1,   grenades: 3.6, hold: 95, men: 4, every: 4.8, most: 11, runners: 0.25 },
+    scoring: { half: 1500, rim: 1500, flag: 3000, hold: 3000 },
+    medals: { gold: 6 * 60, silver: 9 * 60, deathPenalty: 20 },
+  },
   men: {                     // how the soldiers move and look. Looks only
     on: true, falls: true, duck: true, // real human moves; several ways of falling; men flinch at near shots
     near: 9,                 // men closer than this are drawn in full detail, in metres (higher = nicer, slower)

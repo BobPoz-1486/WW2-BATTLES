@@ -204,7 +204,7 @@ function updateWar(dt) { // how loud the battle is depends on where you are; sil
   for (const l of WAR.loops) l.s.playbackRate.setTargetAtTime(l.rate * slow, ac.currentTime, 0.12);
   if (v > 0.1 && (WAR.blastT -= 0.2) <= 0) { WAR.blastT = 7 + Math.random() * 13; warBlast(v * (0.5 + Math.random() * 0.6), 350 + Math.random() * 700); }
 }
-const warLevel = () => foot.stage === 'ride' ? 0.1 : foot.stage === 'quiet' ? 0.03 : foot.stage === 'cave' ? 0.02 : part === 2 ? 0.14 : 0.3;
+const warLevel = () => foot.stage === 'ride' ? 0.1 : foot.stage === 'quiet' ? 0.03 : foot.stage === 'cave' ? 0.02 : part === 2 ? 0.14 : part === 3 ? (foot.stage === 'climb' || foot.stage === 'top' || foot.stage === 'won' ? 0.025 : 0.09) : 0.3;
 /* ---------- Recorded guns ----------
    gun_rifle: "An M1 Garand being shot once in the woods" by serøutōnin//deprivəd (CC0). Every other gun is cut from it, at its own pitch and length.
    gun_bolt: Thompson bolt by American Sub Gunner, from smill.and.welson (CC BY 4.0). tank_*: from "Tiger II audio test" by newciv1 (CC BY-NC 3.0).
@@ -573,7 +573,7 @@ const RIFLE_HIP = V(0.19, -0.19, -0.42), RIFLE_AIM = V(0, 0, -0.2);
 const nades = [];
 const nadeGeo = new THREE.SphereGeometry(0.045, 8, 6), nadeMat = new THREE.MeshBasicMaterial({ color: '#2a2f22' });
 function throwNade() {
-  if (foot.seated || foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0 || foot.climb) return;
+  if (foot.carry || foot.fixed || foot.seated || foot.nades <= 0 || foot.nadeCool > 0 || foot.reloadT > 0 || foot.climb) return;
   foot.nades--; foot.nadeCool = 1.3; foot.throwT = 0.5;
   camera.getWorldDirection(T1);
   const mesh = new THREE.Mesh(nadeGeo, nadeMat); scene.add(mesh);
@@ -647,7 +647,7 @@ function hitPlayerFoot(dmg, from) {
   if (player.hp <= 0) { phase = 'footDead'; foot.deadT = 0; rifleView.visible = false; tommyView.visible = false; foot.trigger = false; document.exitPointerLock?.(); $('fade').style.transition = 'opacity 2.5s'; $('fade').style.opacity = 0.85; msg('You were hit', 3); }
 }
 function shoot() {
-  if (phase !== 'foot' || foot.seated || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb) return;
+  if (phase !== 'foot' || foot.carry || foot.fixed || foot.seated || foot.reloadT > 0 || foot.fireCool > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb) return;
   if (foot.ammo <= 0) { reload(); return; }
   foot.ammo--; foot.fireCool = wSpec().fireDelay; const tommy = foot.weapon === 'tommy'; foot.kick = 1; foot.lastShot = mt; foot.shots++;
   const fl = tommy ? tommyFlash : rifleFlash; if (tommy) sndTommy(); else sndGarand(); fl.visible = true; fl.material.rotation = rand(0, 6); setTimeout(() => { fl.visible = false; }, 40);
@@ -678,7 +678,7 @@ function shoot() {
   if (foot.ammo === 0) { if (!tommy) sndPing(); setTimeout(() => { if (phase === 'foot') reload(); }, 350); }
 }
 function reload() {
-  if (foot.climb || foot.seated) return;
+  if (foot.climb || foot.carry || foot.fixed || foot.seated) return;
   if (foot.reloadT > 0 || foot.swapT > 0 || foot.ammo === wSpec().clip || foot.spare <= 0) { if (foot.spare <= 0 && foot.ammo === 0) msg('Out of ammo!', 1.5); return; }
   foot.reloadT = wSpec().reload; foot.trigger = false; noise(0.05, 'bandpass', 3000, 0.2, 0.3); noise(0.06, 'bandpass', 2200, 0.25, 1.4); noise(0.07, 'bandpass', 1700, 0.3, 1.9); if (foot.weapon === 'tommy') boltClack(wSpec().reload - 0.25);
 }
@@ -704,7 +704,7 @@ function climbAhead() { // straight ahead first, then a little to the sides
   return best;
 }
 function jump() {
-  if (phase !== 'foot' || !jumpOn() || foot.climb || foot.seated || foot.lift > 0 || foot.jumpWait > 0) return;
+  if (phase !== 'foot' || !jumpOn() || foot.climb || foot.carry || foot.fixed || foot.seated || foot.lift > 0 || foot.jumpWait > 0) return;
   if (foot.crouch) { foot.crouch = false; $('fbCrouch').classList.remove('on'); }
   const s = climbAhead(); if (s) { climbStart(s); return; }
   foot.jumpV = Math.sqrt(2 * 9.8 * JP.height); foot.lift = 0.001;
@@ -757,13 +757,13 @@ function updateFoot(dt) {
   let fwd = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + stick.y, str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x;
   const mag = Math.hypot(fwd, str); if (mag > 1) { fwd /= mag; str /= mag; }
   const aimingNow = (keys.KeyZ || aimMouse || foot.aimTouch) && foot.reloadT <= 0 && !foot.climb;
-  const run = (keys.ShiftLeft || keys.ShiftRight || (stick.id !== null && stick.y > 0.92)) && !foot.crouch && !aimingNow && fwd > 0.3;
+  const run = (keys.ShiftLeft || keys.ShiftRight || (stick.id !== null && stick.y > 0.92)) && !foot.crouch && !aimingNow && !foot.carry && fwd > 0.3;
   const wet = iwDepth(player.pos.x, player.pos.z) > 0.25;
   let speed = foot.crouch ? GC.crouchSpeed : run ? GC.runSpeed : GC.walkSpeed;
   if (aimingNow) speed *= 0.6; if (wet) speed *= GC.waterSlow; 
   const sx = -Math.sin(foot.yaw), sz = -Math.cos(foot.yaw); speed *= sandPull(fwd * sx + str * -sz, fwd * sz + str * sx); // loose sand, and banks of it
   const vx = (fwd * sx + str * -sz) * speed, vz = (fwd * sz + str * sx) * speed;
-  const nx = player.pos.x + (foot.seated || foot.climb ? 0 : vx * dt), nz = player.pos.z + (foot.seated || foot.climb ? 0 : vz * dt); // (sitting in the boat, you can't walk)
+  const nx = player.pos.x + (foot.seated || foot.climb || foot.fixed ? 0 : vx * dt), nz = player.pos.z + (foot.seated || foot.climb || foot.fixed ? 0 : vz * dt); // (sitting in the boat, you can't walk)
   const ox = player.pos.x, oz = player.pos.z;
   if (!blocked(nx, player.pos.z)) player.pos.x = nx;
   if (!blocked(player.pos.x, nz)) player.pos.z = nz;
@@ -793,7 +793,7 @@ function updateFoot(dt) {
   camera.rotation.set(foot.pitch + foot.kick * 0.03 + rand(-1, 1) * shake * 0.006, foot.yaw + rand(-1, 1) * shake * 0.006, foot.tilt);
   foot.hitDirs = foot.hitDirs.filter(h => (h.t -= dt) > 0);
   foot.hitMarker -= dt; foot.killMarker -= dt;
-  setSound(foot.seated ? 0.16 : tankHum(), 0.02, 1.25);
+  setSound(foot.seated ? 0.16 : tankHum(), part === 3 ? 0.02 + 0.05 * clamp((player.pos.x + 200) / -160, 0, 1) : 0.02, 1.25); // (it is windier up on the volcano)
   updateWeapons(dt);
   // ammo display
   $('ammoNum').textContent = foot.reloadT > 0 ? '…' : foot.ammo; $('ammoSpare').textContent = foot.spare; $('nades').textContent = `${WNAME[foot.weapon]} · Grenades ${foot.nades}`;
@@ -833,7 +833,7 @@ function selectWeapon(w, quiet) { // put away the gun you hold and take up anoth
   noise(0.08, 'bandpass', 1400, 0.2); if (!quiet) msg({ tommy: 'Thompson submachine gun', garand: 'M1 Garand rifle' }[w], 1.2);
 }
 function swapWeapon() {
-  if (foot.reloadT > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb || foot.seated) return;
+  if (foot.reloadT > 0 || foot.throwT > 0 || foot.swapT > 0 || foot.climb || foot.carry || foot.fixed || foot.seated) return;
   const order = ['garand', 'tommy'];
   selectWeapon(order[(order.indexOf(foot.weapon) + 1) % order.length]);
 }
@@ -952,6 +952,7 @@ function drawFootOverlay() {
       if (s.name && d < 30 && inView(s.pos)) screenMark(T1.copy(s.pos).setY(baseY(s) + 2), s.name, 'rgba(160,210,255,.75)');
     }
     if (mark.on && markShows()) screenMark(mark.p, `${mark.label} ${Math.round(Math.hypot(mark.p.x - player.pos.x, mark.p.z - player.pos.z))} m`, 'rgba(255,200,90,.9)');
+    if (part === 3) flagOverlay();
   }
   for (const h of foot.hitDirs) { // red marks showing which way the shot came from
     const a = Math.atan2(h.x - player.pos.x, h.z - player.pos.z) - (foot.yaw + Math.PI), r = Math.min(W, H) * 0.22;

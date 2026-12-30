@@ -83,6 +83,7 @@ const VOLC = { x: -400, z: -140, r: 235, rim: 50, h: IW.volcano }; // the volcan
 const IW_FIELD = { x: 470, z: -150, w: 150, d: 34, h: 19 };        // the airfield
 // the way up in Part 3: a winding path on the side facing the beaches and the neck
 const IW_PATH = [[-196, -120], [-222, -152], [-236, -190], [-262, -206], [-276, -176], [-268, -140], [-272, -104], [-292, -92], [-304, -120], [-300, -154], [-306, -186], [-326, -196], [-336, -168], [-332, -136], [-338, -112], [-352, -118], [-362, -134]];
+const IW_TOP = [-358, -138, VOLC.h - 3]; // where the flag goes up: across, toward the sea, height
 function iwInland(x, z) { // metres from the sea (negative = out in the water)
   let best = 1e9, inside = false; const P = IW_COAST;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
@@ -118,7 +119,8 @@ function iwBase(x, z) { // the land before the shells hit it
     let c = cone - mid * (11 * Math.pow(1 - gul, 2) + 5 * Math.pow(1 - gul2, 2)) + mid * (iwNoise(x / 9, z / 9) - 0.5) * 3 + iwStep(VOLC.rim + 14, VOLC.rim, Math.abs(r - VOLC.rim)) * (iwNoise(x / 13, z / 13) - 0.4) * 7;
     c = Math.min(c, 2 + d * 1.5);                                       // cliffs where it meets the sea
     if (r < VOLC.r) h = Math.max(h, c); else h = Math.max(h, c - (r - VOLC.r) * 0.4);
-    if (r < 245 && x > -385) { const [q, k] = iwOnPath(x, z); if (q < 8.5) { const y = iwMix(12.5, VOLC.h + 0.5, Math.pow(k, 1.0)); h = iwMix(y, h, iwStep(2.4, 8.5, q)); } } // the path is cut into the side
+    if (r < 245 && x > -385) { const [q, k] = iwOnPath(x, z); if (q < 8.5) { const y = iwMix(12.5, IW_TOP[2], k); h = iwMix(y, h, iwStep(2.4, 8.5, q)); } } // the path is cut into the side
+    { const q = Math.hypot((x - IW_TOP[0]) * 0.8, (z - IW_TOP[1]) * 0.8); if (q < 17) h = iwMix(IW_TOP[2], h, iwStep(7.5, 17, q)); } // a flat place on the rim, for the flag
   }
   return h;
 }

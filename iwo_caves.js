@@ -12,7 +12,7 @@ const CAVE_DEAD = { ash: 'You were killed crossing the smashed ground.', tank: '
 const CAVE_HISTORY = 'It took the Marines about three days, from 20 to 22 February 1945, to fight their way to the foot of Mount Suribachi and around it, much of the time in rain. The Japanese had dug more than 11 miles (18 km) of tunnels under Iwo Jima, with many hidden openings, so men could fire from one place and come out again from another, often behind the Marines. Tanks, explosives, grenades and flamethrowers were used to close the openings one by one; many of the defenders never came out. They were ordinary men too, far from home, short of water, and told not to surrender. The last two gave themselves up in January 1949, almost four years later. You, your squad and these tunnels are made up; the tunnels, the hidden openings and the slow fight for the foot of the volcano are true.';
 
 /* ---------- The weather: a grey sky over this part ---------- */
-const WEATHER = { clear: [IW.sunColour, IW.sunPower, IW.shadeColour, IW.shadePower, IW.haze, IW.hazeThick, IW.zenith, 0], grey: ['#fff2dc', 0.98, '#b9b7b1', 1.06, '#a0a6a9', 0.0017, '#737d85', 1] };
+const WEATHER = { summit: [IW.sunColour, IW.sunPower, IW.shadeColour, IW.shadePower * 1.55, IW.haze, IW.hazeThick, IW.zenith, 0], clear: [IW.sunColour, IW.sunPower, IW.shadeColour, IW.shadePower, IW.haze, IW.hazeThick, IW.zenith, 0], grey: ['#fff2dc', 0.98, '#b9b7b1', 1.06, '#a0a6a9', 0.0017, '#737d85', 1] };
 function iwWeather(k) { const [a, ap, b, bp, h, t, z, g] = WEATHER[k]; iwU.sunC.value.set(a).multiplyScalar(ap); iwU.skyC.value.set(b).multiplyScalar(bp); iwU.hazeC.value.set(h); iwU.haze.value = t; iwU.zenC.value.set(z); iwU.grey.value = g; }
 
 /* ---------- The tunnel mouths: a mound of earth with a timbered hole in it. +z is the way out ---------- */
@@ -50,15 +50,16 @@ function mouthMan(M, charge) {
 }
 const foesNow = () => soldiers.reduce((n, s) => n + (s.de && s.alive ? 1 : 0), 0);
 function mouthsTick(dt) {
-  const L = caLevel();
+  const L = part === 3 ? flLevel() : caLevel();
   for (const k in mouths) { const M = mouths[k]; if (M.sealed) { if ((M.smokeT -= dt) <= 0 && M.smokeFor > 0 && camera.position.distanceTo(M.g.position) < 110) { M.smokeFor -= 0.3; M.smokeT = 0.3 / DETAIL; puff(smokePool, mouthAt(M, rand(-0.6, 0.6), 0.9, T1).setY(M.y + 0.6), { life: rand(3, 5), s0: 0.6, s1: 3, color: '#4a453e', op: 0.5, vx: -0.8, vy: rand(0.7, 1.5) }); } continue; }
     if (!M.open || phase !== 'foot') continue; M.hush -= dt; M.men = M.men.filter(s => s.alive); if ((M.t -= dt) > 0) continue; M.t = L.every * rand(0.8, 1.25) * (M.out < L.men ? 0.3 : 1); // (the first few come out close together)
-    if (M.hush > 0 || M.men.length >= L.men || foesNow() >= L.most) continue; M.out++; mouthMan(M, foot.stage === 'tank' && tank.on && !tank.done && Math.random() < L.runners);
+    if (M.hush > 0 || M.men.length >= L.men || foesNow() >= L.most) continue; M.out++; mouthMan(M, (part === 3 ? foot.stage === 'hold' && FL.fallen <= 0 : foot.stage === 'tank' && tank.on && !tank.done) && Math.random() < L.runners);
   }
 }
 function mouthRun(s, dt) { // out of the dark; then to cover, or at the tank with a charge
-  const o = s.out, M = o.M; s.crouch = false; s.moving = 0; if (s.pinT > 0) s.pinT -= dt;
+  if (s.out.pole !== undefined) return poleMan(s); const o = s.out, M = o.M; s.crouch = false; s.moving = 0; if (s.pinT > 0) s.pinT -= dt;
   if (o.w < 2.3) { o.w += 3.4 * dt; mouthAt(M, 0, o.w, s.pos); s.yaw = M.a; s.moving = 3.4; return; }
+  if (o.charge && part === 3) return flagRush(s, dt); if (part === 3 && foot.stage === 'hold' && flagStorm(s, dt)) return;
   if (!o.charge || !tank.on || tank.done) { s.out = null; s.home.copy(s.pos); s.homeYaw = M.a; s.gbHome = null; s.heat = 3; s.gbNext = 0; s.fireT = rand(0.7, 1.4); return; }
   if (!o.told) { o.told = true; enemyShout('Totsugeki!'); callout('He\'s got a charge! Keep him off the tank!', true, 'Sgt. Dolan'); calloutT = 2.4; }
   moveSoldier(s, tank.x, tank.z, 4.3, dt, false); const d = Math.hypot(tank.x - s.pos.x, tank.z - s.pos.z);
