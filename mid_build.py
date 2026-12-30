@@ -1,10 +1,13 @@
 # Midway: writes midway_look.html, the flying tryout page (mid_shell.html + the pieces below). Never edit that page by hand.
-#   Settings: mid_settings.js. The shapes are in midway.glb, made by: node mid_models.js
+#   Settings: mid_settings.js. The shapes are in midway.glb, made by: node mid_models.js, and in midfleet.glb (ships, Zero, deck crews), made by: node mid_fleet.js
 import os
 H=os.path.dirname(os.path.abspath(__file__));R=lambda n:open(os.path.join(H,n),encoding='utf-8').read()
 def fill(text,*marks):
     for m,t in marks:
         assert text.count(m)==1,(m,text.count(m)); text=text.replace(m,t)
     return text
-page=fill(R('mid_shell.html'),('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('mid_settings.js')),('//SKY\n',R('mid_sky.js')),('//PLANE\n',R('mid_plane.js')))
+MN=R('manor_men.js'); MN=MN[MN.index('const mnClips'):MN.index('const menOn')]+MN[MN.index('const mP = V()'):MN.index('/* ---------- Every frame')]
+assert 'const MN_SPLIT' not in MN
+ships=fill(R('mid_ships.js'),('//MOVES\n',R('manor_moves.js')+'const MN_SPLIT = new Map();\n'+MN)) # the soldiers' real human moves, for the deck crews
+page=fill(R('mid_shell.html'),('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('mid_settings.js')),('//SKY\n',R('mid_sky.js')),('//PLANE\n',R('mid_plane.js')),('//SHIPS\n',ships))
 open(os.path.join(H,'midway_look.html'),'w',encoding='utf-8').write(page);print('midway_look.html ok',len(page)//1000,'KB')

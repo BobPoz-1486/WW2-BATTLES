@@ -32,6 +32,13 @@ const CONFIG = {
     haze: 0.000052,          // how thick the haze is (higher = you see less far)
   },
   practice: { height: 3000, wingmen: 2, targetSpeed: 5 }, // where the practice dive starts; planes flying beside you; how fast the target moves
+  fleet: {
+    speed: 9,                // how fast the ships steam, in metres per second (9 = about 17 knots)
+    zeros: 4,                // enemy fighters round the enemy fleet (they don't shoot yet)
+    flak: 1,                 // how thick the shell bursts are near the enemy ships (0 = none, 2 = twice as many)
+    deckPush: 7.2,           // how hard your engine pushes you down the deck
+    wind: 17,                // wind over the deck, metres per second: it helps you get off
+  },
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
   sound: 0.8,                // 0 = silent, 1 = loud
 };
