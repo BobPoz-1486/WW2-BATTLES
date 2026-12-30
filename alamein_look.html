@@ -876,6 +876,20 @@ const CONFIG = {
     scoring: { foe: 50, gun: 600, big: 1200, tank: 1500, mend: 800, mate: 400, health: 10 },
     medals: { gold: 5 * 60, silver: 7.5 * 60, deathPenalty: 20 },
   },
+  // Part 3: Breakout, 4 November 1942
+  breakout: {
+    mates: 4,                // Shermans fighting beside you
+    foes: { easy: 4, normal: 5, hard: 6 }, // tanks hunting you in the dust
+    hill: { easy: 2, normal: 3, hard: 4 }, // Panzers dug in on the hill
+    guards: { easy: 1, normal: 2, hard: 3 }, // tanks guarding the lorries on the coast road
+    slowFire: 2,             // how much longer these tanks take between shots than in Part 2
+    dust: 1,                 // how thick the dust storm is (0 = clear, 1 = thick, up to 1.5)
+    gust: 26,                // seconds from one thick patch of dust to the next
+    lorries: 8,              // lorries in the column
+    lorrySpeed: { easy: 2.4, normal: 3, hard: 3.6 }, // how fast the column gets away, metres per second
+    scoring: { foe: 50, tank: 1500, thick: 2000, gun: 600, lorry: 250, column: 2500, mate: 400, health: 10 },
+    medals: { gold: 5 * 60, silver: 7.5 * 60, deathPenalty: 20 },
+  },
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)
@@ -951,8 +965,8 @@ const iwStep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 const iwMix = (a, b, t) => a + (b - a) * t;
 const iwNoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return (iwHash(i, j) * (1 - u) + iwHash(i + 1, j) * u) * (1 - v) + (iwHash(i, j + 1) * (1 - u) + iwHash(i + 1, j + 1) * u) * v; }; // 0 to 1
 
-const ALA = { x0: -1024, x1: 1024, z0: -1536, z1: 1024, edge: 20 }; // the land that is shaped; beyond it the plain runs on flat
-const ALA_TRACKS = [[[14, 1000], [6, 860], [-10, 720], [8, 560], [30, 420], [10, 260], [-24, 90], [-6, -90], [20, -280], [4, -470], [-30, -680], [-10, -900], [10, -1200], [0, -1500]], [[-520, 560], [-260, 520], [8, 545], [300, 470], [640, 500]], [[-700, -330], [-330, -300], [18, -300], [420, -350], [900, -300]], [[-900, -730], [-260, -705], [0, -692], [380, -715], [900, -690]]]; // desert tracks worn by lorries
+const ALA = { x0: -1024, x1: 1024, z0: -1536, z1: 1024, edge: 20, sea: 9 }; // the land that is shaped; beyond it the plain runs on flat
+const ALA_TRACKS = [[[14, 1000], [6, 860], [-10, 720], [8, 560], [30, 420], [10, 260], [-24, 90], [-6, -90], [20, -280], [4, -470], [-30, -680], [-10, -900], [10, -1200], [0, -1500]], [[-520, 560], [-260, 520], [8, 545], [300, 470], [640, 500]], [[-700, -330], [-330, -300], [18, -300], [420, -350], [900, -300]], [[-900, -730], [-260, -705], [0, -692], [380, -715], [900, -690]], [[640, 1000], [640, -1536]]]; // desert tracks worn by lorries
 function alaTrack(x, z) { let d = 1e9; for (const L of ALA_TRACKS) for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], [bx, bz] = L[i], dx = bx - ax, dz = bz - az, k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1), q = Math.hypot(x - ax - dx * k, z - az - dz * k); if (q < d) d = q; } return d + (iwNoise(x / 23, z / 23) - 0.5) * 5; }
 const alaSoft = (x, z) => iwStep(0.5, 0.68, iwNoise(x / 250 + 40, z / 250 + 3) * 0.75 + iwNoise(x / 70, z / 70 + 9) * 0.25);
 const ALA_DIPS = [[-152, 0.1], [-284, -0.08], [-446, 0.07], [-528, -0.06]]; // long hollows across your way that hide a tank: how far west, and how much they slant
@@ -962,7 +976,7 @@ function iwBase(x, z) { // the land before the shells hit it
   const t = alaTrack(x, z), s = alaSoft(x, z) * (0.12 + 0.88 * iwStep(5, 34, t)); if (s > 0) { const u = (z * 0.9 + x * 0.35 + (iwNoise(x / 60, z / 60) - 0.5) * 46) / 44, f = u - Math.floor(u); h += s * (0.5 + iwNoise(x / 50 + 8, z / 50)) * 2 * (f < 0.72 ? iwStep(0, 0.72, f) : 1 - iwStep(0.72, 1, f)); } // dunes: a long gentle side and a short steep one
   if (z < -110 && z > -570 && Math.abs(x) < 330) for (const [dz, k] of ALA_DIPS) { const q = Math.abs(z - dz - x * k - (iwNoise(x / 60 + 3, dz) - 0.5) * 22); if (q < 21) h -= 3 * (1 - iwStep(3, 21, q)) * (1 - iwStep(210, 330, Math.abs(x))); }
   if (t < 14) h -= 0.22 * (1 - iwStep(2, 6, t));
-  const e = Math.min(x - ALA.x0, ALA.x1 - x, z - ALA.z0, ALA.z1 - z); return iwMix(ALA.edge, h, iwStep(10, 230, e));
+  const e = Math.min(x - ALA.x0, ALA.x1 - x, z - ALA.z0, ALA.z1 - z); h = iwMix(ALA.edge, h, iwStep(10, 230, e)); if (x > 655) h = iwMix(h, ALA.sea + 2 + (h - 20) * 0.12, iwStep(655, 745, x)); return x > 770 ? iwMix(h, ALA.sea - 3 - Math.max(0, x - 860) * 0.03, iwStep(770, 870, x)) : h; // down to the beach
 }
 const iwCraters = new Map(), iwCraterList = [];
 {
@@ -1075,7 +1089,7 @@ function iwLandUpdate(all) { // which squares to show from here; a few new ones 
 }
 
 function alaBeyond() { // the flat plain outside the shaped land, out to the horizon
-  const F = 9000, L = [], { x0, x1, z0, z1, edge } = ALA, Q = (a, b, c, d) => { const g = new THREE.PlaneGeometry(b - a, d - c, 6, 6).rotateX(-Math.PI / 2).translate((a + b) / 2, edge - 0.02, (c + d) / 2); L.push([g, '#fff']); }; Q(-F, x0, -F, F); Q(x1, F, -F, F); Q(x0, x1, -F, z0); Q(x0, x1, z1, F);
+  const F = 9000, L = [], { x0, x1, z0, z1, edge } = ALA, Q = (a, b, c, d) => { const g = new THREE.PlaneGeometry(b - a, d - c, 6, 6).rotateX(-Math.PI / 2).translate((a + b) / 2, edge - 0.02, (c + d) / 2); L.push([g, '#fff']); }; Q(-F, x0, -F, F); { const g = new THREE.PlaneGeometry(F, F * 2, 2, 2).rotateX(-Math.PI / 2).translate(x1 + F / 2, 1, 0); L.push([g, '#fff']); } Q(x0, x1, -F, z0); Q(x0, x1, z1, F);
   const g = mergeColored(L), n = g.attributes.position.count, mk = new Float32Array(n * 2); for (let i = 0; i < n; i++) mk[i * 2] = 1; g.setAttribute('mk', new THREE.BufferAttribute(mk, 2)); const m = new THREE.Mesh(g, iwLand.mat); m.frustumCulled = false; return m;
 }
 
@@ -1135,8 +1149,14 @@ function alaWall(L, x, z, r, n, gap, size = 1) { // a ring of piled stones: the 
 }
 const alaFixed = [[52, 700], [-46, 610], [70, 505], [-75, 410], [38, 330], [-60, 240], [90, 150], [-30, 20]]; // stone rings along the way
 const ALA_CLEAR = [[36, 512, 14], [-30, -424, 6], [30, -418, 6], [62, -462, 7], [-74, -446, 6], [-22, -52, 4], [18, -58, 4], [-4, -78, 4], [4, -432, 4], [-52, -432, 4]]; // no stones or bushes here: people and guns stand on these spots
+function alaSea() { // the Mediterranean, north of the coast road
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 18000, 1, 1).rotateX(-Math.PI / 2).translate(775 + 4500, ALA.sea, 0), iwShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+    float d = distance(vW, cameraPosition), out1 = smoothstep(840., 1080., vW.x), n1 = texture2D(grain, vW.xz / 60. + time * .006).r, n2 = texture2D(grain, vW.zx / 17. - time * .013).g, n3 = texture2D(grain, vW.xz / 5. + time * .03).r; vec3 E = normalize(cameraPosition - vW); vec3 N = normalize(vec3(n1 + n2 - 1., 5., n2 + n3 - 1.)); float F = pow(1. - max(dot(N, E), 0.), 4.);
+    vec3 c = mix(vec3(.1, .42, .43), vec3(.02, .15, .29), out1) * (.8 + .4 * n1) * (skyC * .6 + sunC * .5 * max(sun.y, 0.)); c = mix(c, mix(hazeC, zenC, .5), clamp(F, 0., .75)); c += sunC * pow(max(dot(N, normalize(E + sun)), 0.), 180.) * .8; float foam = smoothstep(.62, .75, n2 * .6 + n3 * .5) * smoothstep(872., 828., vW.x + 14. * sin(vW.z * .05 + time * .5) + 10. * n1); c = mix(c, vec3(.85) * (skyC * .6 + sunC * .5), foam * .8);
+    gl_FragColor = vec4(hazed(c, d, 0.), 1.);`)); m.frustumCulled = false; return m;
+}
 function iwBuild(G) {
-  iwU.isle.value = iwPicture(); iwU.grain.value = iwGrain(3); iwMats.lit = iwLitMat(); iwMats.soft = iwSoftMat(); iwLand.mat = iwLandMat(); iwLand.group = new THREE.Group(); G.add(iwLand.group, alaBeyond(), iwSky());
+  iwU.isle.value = iwPicture(); iwU.grain.value = iwGrain(3); iwMats.lit = iwLitMat(); iwMats.soft = iwSoftMat(); iwLand.mat = iwLandMat(); iwLand.group = new THREE.Group(); G.add(iwLand.group, alaBeyond(), alaSea(), iwSky());
   for (let x = ALA.x0; x < ALA.x1; x += 512) for (let z = ALA.z0; z < ALA.z1; z += 512) iwLand.roots.push(iwNode(x, z, 512));
   const spot = (k, s) => { const near = iwHash(k, s) < 0.6; return [(iwHash(k, s + 1) - 0.5) * (near ? 420 : 1500), 990 - iwHash(k, s + 2) * 2300]; }, clear = (x, z, r) => alaTrack(x, z) > r && !alaFixed.some(f => Math.hypot(f[0] - x, f[1] - z) < 7) && !ALA_CLEAR.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2]);
   for (let v = 0; v < 3; v++) iwScatter(G, paint(iwRock(v * 5 + 1, 0.6), ['#8a7656', '#9b8765', '#75644a'][v]), Math.round(IW.stones * DETAIL / 3), k => { const [x, z] = spot(k + v * 4000, 11), big = iwHash(k, v + 30), s = 0.16 + Math.pow(big, 7) * 1.5; if (!clear(x, z, 4 + s * 2) || alaSoft(x, z) > 0.5) return null; return { x, z, y: iwH0(x, z) + s * 0.1, s, ry: k, rx: (big - 0.5) * 0.5, sx: 1.25, solid: s > 0.75 ? s : 0 }; }, 0.8);
@@ -1320,7 +1340,7 @@ function tkTracerDraw() { // bright streaks for the machine gun and the shell's 
 }
 function tkUpdate(dt, go) {
   if (!tk.ready) return; tkDrive(dt, go); tkAim(dt, go); const was = tk.load; tk.load = Math.max(0, tk.load - dt); if (was > TK.reload * 0.35 && tk.load <= TK.reload * 0.35) sndClank(0.8); if (was > 0 && !tk.load) sndClank(1.2);
-  if (go.fire) tkFire(); if (go.mg) tkMg(dt); tkFly(tkShells, dt, (s, hit) => { const ap = s.kind === 'ap', tank = hit && hit.tur; alaBlast(s.p, ap ? 0.4 : 1); rangeBlast(s.p, TK.blast, hit && hit.up !== undefined ? hit : null); if (s.kind === 'he' && tank && hit.alive && !hit.mate) { folkBlast(s.p, TK.blast, null, s.v); crewSay('Reid', 'High explosive won\'t go through him! Load armour piercing!', 3.5); } else folkBlast(s.p, ap ? 1.6 : TK.blast, hit, s.v); }); tkFly(tkTracers, dt, (s, hit) => { alaPuff(s.p, { life: 0.5, s0: 0.2, s1: 1.1, c: ALA_DUST, a: 0.5, v: [0, 1.6, 0], drag: 2 }); if (hit) (hit.up !== undefined ? rangeShot : folkShot)(hit, s.p); });
+  if (go.fire) tkFire(); if (go.mg) tkMg(dt); tkFly(tkShells, dt, (s, hit) => { const ap = s.kind === 'ap', tank = hit && hit.tur && !hit.D.soft; alaBlast(s.p, ap ? 0.4 : 1); rangeBlast(s.p, TK.blast, hit && hit.up !== undefined ? hit : null); if (s.kind === 'he' && tank && hit.alive && !hit.mate) { folkBlast(s.p, TK.blast, null, s.v); crewSay('Reid', 'High explosive won\'t go through him! Load armour piercing!', 3.5); } else folkBlast(s.p, ap ? 1.6 : TK.blast, hit, s.v); }); tkFly(tkTracers, dt, (s, hit) => { alaPuff(s.p, { life: 0.5, s0: 0.2, s1: 1.1, c: ALA_DUST, a: 0.5, v: [0, 1.6, 0], drag: 2 }); if (hit) (hit.up !== undefined ? rangeShot : folkShot)(hit, s.p); });
   tkDust(dt); tkTrailAdd(); tkCamera(dt); tkTracerDraw(); tk.g.updateMatrixWorld(true); tkShadow(); alaPuffs(dt); alaClodsMove(dt); sndEngine();
 }
 
@@ -1556,7 +1576,7 @@ function folkMan(kind, b, x, z, o = {}) { // o: yaw, gun, crouch, walk (a list o
   SG[foe ? 'de' : 'us'].fore = S.fore[0]; const s = { g, de: foe, kind, shape: S, role: o.role || 'post', pos: V(x, 0, z), yaw: o.yaw || 0, alive: true, alerted: true, crouch: !!o.crouch, moving: 0, target: null, seen: false, fireT: 0, shinL: sh, walk: o.walk || null, wi: 0, speed: o.speed || 1.35, bare: o.bare || null, deadT: 0, skip: 0, seed: Math.random() * 9, watch: !!o.watch, easy: !!(o.bare || o.easy) };
   scene.add(g); mnRig(s); for (const c of g.children.slice()) if (c !== s.mm.g) g.remove(c); if (o.aim) { s.target = { pos: V(o.aim[0], 0, o.aim[1]) }; s.seen = true; } soldiers.push(s); return s;
 }
-const faE = new THREE.Euler(), faQ = new THREE.Quaternion(), faP = { hang: [[0.05, 0, -0.13, -0.22, 0, -0.05], [0.02, 0, 0.13, -0.28, 0, 0.05]], hips: [[0.42, 0, -0.72, -0.35, 0, 0.75], [0.42, 0, 0.72, -0.35, 0, -0.75]], mug: [[-0.35, 0, -0.1, -2.0, 0, 0.35], [0.02, 0, 0.13, -0.28, 0, 0.05]], cross: [[-0.45, 0, -0.1, -1.45, 0, 1.05], [-0.45, 0, 0.1, -1.6, 0, -1.05]] };
+const faE = new THREE.Euler(), faQ = new THREE.Quaternion(), faP = { up: [[-2.5, 0, -0.35, -0.55, 0, 0.3], [-2.4, 0, 0.35, -0.6, 0, -0.3]], hang: [[0.05, 0, -0.13, -0.22, 0, -0.05], [0.02, 0, 0.13, -0.28, 0, 0.05]], hips: [[0.42, 0, -0.72, -0.35, 0, 0.75], [0.42, 0, 0.72, -0.35, 0, -0.75]], mug: [[-0.35, 0, -0.1, -2.0, 0, 0.35], [0.02, 0, 0.13, -0.28, 0, 0.05]], cross: [[-0.45, 0, -0.1, -1.45, 0, 1.05], [-0.45, 0, 0.1, -1.6, 0, -1.05]] };
 function folkArms(s, M, o) { // men with empty hands: arms that hang, swing, rest on the hips or hold a mug of tea
   const P = faP[s.bare] || faP.hang, go = M.legs === 'go' || M.legs === 'stroll', t = M.t + s.seed; for (const i of [0, 1]) { const a = P[i], sw = go ? Math.sin(M.ph * 6.283 + (i ? 0 : Math.PI)) * 0.42 : Math.sin(t * 0.9 + i) * 0.02, sip = s.bare === 'mug' && !i ? 0.32 * Math.pow(Math.max(0, Math.sin(t * 0.55)), 8) : 0; faQ.setFromEuler(faE.set(a[0] + sw - sip * 1.4, a[1], a[2])).toArray(o, MQ['arm' + i]); faQ.setFromEuler(faE.set(a[3] + Math.min(0, sw) * 0.6 - sip * 1.2, a[4], a[5])).toArray(o, MQ['fore' + i]); }
   faQ.identity().toArray(o, MQ.rifle); mnTip(o, -0.03, MN_CHEST); const n = 0.25 * Math.sin(t * 0.37) * Math.sin(t * 0.23 + 2); faQ.setFromAxisAngle(shUp, n); mq2.set(o[12], o[13], o[14], o[15]).premultiply(faQ).toArray(o, MQ.head); // looks about
@@ -1567,7 +1587,7 @@ function folkBatch(s) { // everyone but the nearest men: each kind of arm, leg o
 }
 
 /* ---------- Enemy tanks ---------- */
-const FT = { pz3: { name: 'Panzer three', gun: [1.9, 0.95], w: 1.5, l: 2.8, h: 2.35, tube: 2.45, men: 'dak' }, pz4: { name: 'Panzer four', gun: [2.02, 0.95], w: 1.5, l: 2.95, h: 2.5, tube: 3.1, men: 'dak' }, m13: { name: 'Italian tank', gun: [1.92, 0.62], w: 1.15, l: 2.4, h: 2.2, tube: 1.45, men: 'ital' }, sher: { name: 'Sherman', gun: [2.33, 1.2], w: 1.4, l: 2.9, h: 2.8, tube: 2, men: 'tommy' } };
+const FT = { pz3: { name: 'Panzer three', gun: [1.9, 0.95], w: 1.5, l: 2.8, h: 2.35, tube: 2.45, men: 'dak' }, pz4: { name: 'Panzer four', gun: [2.02, 0.95], w: 1.5, l: 2.95, h: 2.5, tube: 3.1, men: 'dak' }, m13: { name: 'Italian tank', gun: [1.92, 0.62], w: 1.15, l: 2.4, h: 2.2, tube: 1.45, men: 'ital' }, lorry: { name: 'lorry', gun: [1, -0.6], w: 1.05, l: 2.85, h: 2.4, tube: 1, men: 'dak', soft: true }, sher: { name: 'Sherman', gun: [2.33, 1.2], w: 1.4, l: 2.9, h: 2.8, tube: 2, men: 'tommy' } };
 function folkTank(kind, x, z, yaw, o = {}) {
   const D = FT[kind], g = new THREE.Group(), tur = new THREE.Group(), gun = new THREE.Group(), add = (k, to) => { const m = new THREE.Mesh(IG[k], tkPaint); m.userData.two = [IG[k], IG[k + '_m']]; to.add(m); return m; }; g.rotation.order = 'YXZ'; gun.position.set(0, D.gun[0], D.gun[1]); const parts = [add(kind + '_hull', g), add(kind + '_turret', tur), add(kind + '_gun', gun)]; tur.add(gun); g.add(tur); scene.add(g);
   const flat = parts.map(p => { const m = new THREE.Mesh(p.userData.two[1], tk.flat[0][0].material); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 1; scene.add(m); return [m, p]; });
@@ -1588,8 +1608,8 @@ function folkTankMove(T, dt) {
   if (T.burn > 0) { T.burn -= dt; if ((T.ft = (T.ft || 0) - dt) <= 0) { T.ft = 0.12 / DETAIL; const o = T.burn > 14; if (o || Math.random() < 0.3) alaPuff(tkA.set(T.x + rand(-0.5, 0.5), T.y + T.h * 0.85, T.z + rand(-0.5, 0.5)), { life: rand(0.4, 0.8), s0: 0.9, s1: 2.1, c: [3.2, 1.2, 0.3], a: 0.8, v: [0, 3, 0], add: 1 }); alaPuff(tkA.set(T.x, T.y + T.h, T.z), { life: rand(4, 6.5), s0: 1.2, s1: 7, c: [0.09, 0.08, 0.075], a: 0.6, v: [rand(-0.3, 0.3), 3.6, rand(-0.3, 0.3)], drag: 0.15 }); } }
 }
 function folkTankHit(T, p, dir) { // the front is thick; the sides and back are not
-  if (!T.alive) return; if (T.mate) { crewSay('Harris', 'Careful, sir! That\'s one of ours!'); return; } const front = -(dir.x * Math.sin(T.yaw) + dir.z * Math.cos(T.yaw)) / Math.max(0.01, Math.hypot(dir.x, dir.z)) > 0.6; T.hp += front ? 1 / CONFIG.enemy.frontHits : 1;
-  if (T.hp < 0.99) { sndClank(1.6); for (let i = 0; i < 8; i++) alaPuff(p, { life: rand(0.15, 0.4), s0: 0.15, s1: 0.3, c: [5, 3, 1.2], a: 1, v: [rand(-9, 9), rand(2, 9), rand(-9, 9)], grav: 12, add: 1 }); crewSay('Reid', 'It bounced off his front! Go for the side!'); return; }
+  if (!T.alive) return; if (T.mate) { crewSay('Harris', 'Careful, sir! That\'s one of ours!'); return; } const front = -(dir.x * Math.sin(T.yaw) + dir.z * Math.cos(T.yaw)) / Math.max(0.01, Math.hypot(dir.x, dir.z)) > 0.6; T.hp += T.D.soft || !front ? 1 : T.thick ? 0 : 1 / CONFIG.enemy.frontHits;
+  if (T.hp < 0.99) { sndClank(1.6); for (let i = 0; i < 8; i++) alaPuff(p, { life: rand(0.15, 0.4), s0: 0.15, s1: 0.3, c: [5, 3, 1.2], a: 1, v: [rand(-9, 9), rand(2, 9), rand(-9, 9)], grav: 12, add: 1 }); crewSay('Reid', T.thick ? 'We\'ll never get through his front! Go round behind him!' : 'It bounced off his front! Go for the side!'); return; }
   folk.down++; folkTankOut(T); crewSay('Reid', pick(['Got him! He\'s burning!', `That's the ${T.D.name} done for!`, 'Right through him!']));
 }
 function folkTankOut(T) { // it blows up and burns
@@ -1617,7 +1637,7 @@ function folkHit(a, b) { // tanks and guns are boxes, men are upright capsules
 }
 const folkSeen = (p, d, a, b) => { fhA.copy(p).addScaledVector(d, a); fhB.copy(p).addScaledVector(d, b); const F = folkHit(fhA, fhB); folk.at = F ? a + (b - a) * F.t : 0; return !!F; }; // is anyone on this line between a and b metres out?
 function folkBlast(p, reach, hit, dir) { if (hit && hit.D && hit.tur) folkTankHit(hit, p, dir); for (const G of folk.guns) if (G === hit || Math.hypot(G.x - p.x, G.z - p.z) < Math.min(2.6, reach)) folkGunOut(G); for (const s of soldiers) { const d = Math.hypot(s.pos.x - p.x, s.pos.z - p.z); if (s.de && s.alive && d < reach * 0.62) folkKill(s); } menShellNear(p.x, p.z, 40); }
-function folkShot(w, p) { if (w.mm) folkKill(w); else if (w.alive !== undefined) { alaPuff(p, { life: 0.12, s0: 0.2, s1: 0.4, c: [4, 2.6, 1.2], a: 1, add: 1 }); } }
+function folkShot(w, p) { if (w.mm) folkKill(w); else if (w.alive !== undefined) { alaPuff(p, { life: 0.12, s0: 0.2, s1: 0.4, c: [4, 2.6, 1.2], a: 1, add: 1 }); if (w.D && w.D.soft && w.alive && (w.hp += 0.08) >= 1) { folk.down++; folkTankOut(w); } } }
 function folkRunOver() { const s = Math.sin(tk.yaw), c = Math.cos(tk.yaw); for (const list of [folk.tanks, folk.guns, folk.props]) for (const T of list) { const dx = tk.x - T.x, dz = tk.z - T.z, d = Math.hypot(dx, dz), R = T.top ? 3.4 : 4.1; if (d < R && d > 0.01) { if (T.top && T.alive && Math.abs(tk.speed) > 2) { folkGunOut(T); sndClank(1.6); } tk.x = T.x + dx / d * R; tk.z = T.z + dz / d * R; tk.speed *= 0.9; } } } // you bump into tanks, and crush guns
 
 /* ---------- Your own crew ---------- */

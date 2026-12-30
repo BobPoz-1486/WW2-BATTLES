@@ -175,7 +175,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
     <p>For months the British army and Rommel's Germans and Italians have faced each other across the desert, near a small railway station called El Alamein. Now the British are going to break through. You command a <b>Sherman tank</b>, with Harris driving, Reid on the gun, Owens loading and Mercer on the radio.</p>
     <p><b>Part 1: The Devil's Garden.</b> The night of 23 October. Hundreds of guns light up the desert. Drive up to the minefield, climb down, and <b>lead your tank on foot</b> along a lane marked with white tape and small lamps. Lift the mines the engineers missed. When <b>flares</b> light you up, get behind sandbags and crouch; run while it is dark. Take the <b>machine gun nest</b>, climb back in, and fight your way out.</p>
     <p><b>Part 2: The Gun Line.</b> 2 November, before dawn. Charge a line of dug-in guns behind a moving wall of shellfire. <b>Hollows</b> in the ground hide your tank. Load <b>high explosive</b> for guns and men, and <b>armour piercing</b> for tanks. <b>Call</b> a target and the other Shermans fire at it. If you are hit, put out the fire or climb down and mend the track.</p>
-    <p class="small">Part 3: Breakout is still being built.</p>
+    <p><b>Part 3: Breakout.</b> 4 November. Fight tank against tank in a <b>dust storm</b>: fire when it thins, move when it is thick. The Panzers on the hill are too strong from the front, so <b>go round behind them</b>. Then race across the open desert to the sea and cut the coast road.</p>
     <p><b>Medals:</b> finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
     <div class="keys">
       <b>Tank</b><span>WASD drive · mouse aims · click fires · right button or Space: machine gun · E or Q: gun sight · X: change shell · T: call a target. Touch: left thumb drives, right side aims</span>
@@ -184,7 +184,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
       <b>Other</b><span>P or Esc: pause</span>
     </div>
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
-    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><button class="btn" id="part2Btn" disabled>Part 2: The Gun Line</button><a class="btn alt" href="alamein_look.html" style="text-decoration:none">Tank tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
+    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><button class="btn" id="part2Btn" disabled>Part 2: The Gun Line</button><button class="btn" id="part3Btn" disabled>Part 3: Breakout</button><a class="btn alt" href="alamein_look.html" style="text-decoration:none">Tank tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
@@ -227,10 +227,11 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
 //GAME
 //GARDEN
 //GUNLINE
+//BREAKOUT
 setTimeout(() => {
   const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
   try { iwBuild(scene); } catch (e) { no(e); return; }
-  iwLoadShapes(['alatank.glb', 'alamein.glb', 'ww2weapons.glb']).then(() => { tkBuild(); folkBuild(); crewBuild(); hands.L = IG.hand_l; hands.R = IG.hand_r; inHands(gunView, gunFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]); gardenBuild(); toMenu(); $('startBtn').textContent = 'Part 1: The Devil\'s Garden'; $('startBtn').disabled = $('part2Btn').disabled = false; ready = true; last = performance.now(); }).catch(no);
+  iwLoadShapes(['alatank.glb', 'alamein.glb', 'ww2weapons.glb']).then(() => { tkBuild(); folkBuild(); crewBuild(); hands.L = IG.hand_l; hands.R = IG.hand_r; inHands(gunView, gunFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]); gardenBuild(); toMenu(); $('startBtn').textContent = 'Part 1: The Devil\'s Garden'; $('startBtn').disabled = $('part2Btn').disabled = $('part3Btn').disabled = false; ready = true; last = performance.now(); }).catch(no);
 }, 60);
 requestAnimationFrame(loop);
 }

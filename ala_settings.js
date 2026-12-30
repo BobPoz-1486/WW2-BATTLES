@@ -73,6 +73,20 @@ const CONFIG = {
     scoring: { foe: 50, gun: 600, big: 1200, tank: 1500, mend: 800, mate: 400, health: 10 },
     medals: { gold: 5 * 60, silver: 7.5 * 60, deathPenalty: 20 },
   },
+  // Part 3: Breakout, 4 November 1942
+  breakout: {
+    mates: 4,                // Shermans fighting beside you
+    foes: { easy: 4, normal: 5, hard: 6 }, // tanks hunting you in the dust
+    hill: { easy: 2, normal: 3, hard: 4 }, // Panzers dug in on the hill
+    guards: { easy: 1, normal: 2, hard: 3 }, // tanks guarding the lorries on the coast road
+    slowFire: 2,             // how much longer these tanks take between shots than in Part 2
+    dust: 1,                 // how thick the dust storm is (0 = clear, 1 = thick, up to 1.5)
+    gust: 26,                // seconds from one thick patch of dust to the next
+    lorries: 8,              // lorries in the column
+    lorrySpeed: { easy: 2.4, normal: 3, hard: 3.6 }, // how fast the column gets away, metres per second
+    scoring: { foe: 50, tank: 1500, thick: 2000, gun: 600, lorry: 250, column: 2500, mate: 400, health: 10 },
+    medals: { gold: 5 * 60, silver: 7.5 * 60, deathPenalty: 20 },
+  },
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)

@@ -7,8 +7,8 @@
    ===================================================================== */
 const IW = CONFIG.island;
 //IWO helpers
-const ALA = { x0: -1024, x1: 1024, z0: -1536, z1: 1024, edge: 20 }; // the land that is shaped; beyond it the plain runs on flat
-const ALA_TRACKS = [[[14, 1000], [6, 860], [-10, 720], [8, 560], [30, 420], [10, 260], [-24, 90], [-6, -90], [20, -280], [4, -470], [-30, -680], [-10, -900], [10, -1200], [0, -1500]], [[-520, 560], [-260, 520], [8, 545], [300, 470], [640, 500]], [[-700, -330], [-330, -300], [18, -300], [420, -350], [900, -300]], [[-900, -730], [-260, -705], [0, -692], [380, -715], [900, -690]]]; // desert tracks worn by lorries
+const ALA = { x0: -1024, x1: 1024, z0: -1536, z1: 1024, edge: 20, sea: 9 }; // the land that is shaped; beyond it the plain runs on flat
+const ALA_TRACKS = [[[14, 1000], [6, 860], [-10, 720], [8, 560], [30, 420], [10, 260], [-24, 90], [-6, -90], [20, -280], [4, -470], [-30, -680], [-10, -900], [10, -1200], [0, -1500]], [[-520, 560], [-260, 520], [8, 545], [300, 470], [640, 500]], [[-700, -330], [-330, -300], [18, -300], [420, -350], [900, -300]], [[-900, -730], [-260, -705], [0, -692], [380, -715], [900, -690]], [[640, 1000], [640, -1536]]]; // desert tracks worn by lorries
 function alaTrack(x, z) { let d = 1e9; for (const L of ALA_TRACKS) for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], [bx, bz] = L[i], dx = bx - ax, dz = bz - az, k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1), q = Math.hypot(x - ax - dx * k, z - az - dz * k); if (q < d) d = q; } return d + (iwNoise(x / 23, z / 23) - 0.5) * 5; }
 const alaSoft = (x, z) => iwStep(0.5, 0.68, iwNoise(x / 250 + 40, z / 250 + 3) * 0.75 + iwNoise(x / 70, z / 70 + 9) * 0.25);
 const ALA_DIPS = [[-152, 0.1], [-284, -0.08], [-446, 0.07], [-528, -0.06]]; // long hollows across your way that hide a tank: how far west, and how much they slant
@@ -18,7 +18,7 @@ function iwBase(x, z) { // the land before the shells hit it
   const t = alaTrack(x, z), s = alaSoft(x, z) * (0.12 + 0.88 * iwStep(5, 34, t)); if (s > 0) { const u = (z * 0.9 + x * 0.35 + (iwNoise(x / 60, z / 60) - 0.5) * 46) / 44, f = u - Math.floor(u); h += s * (0.5 + iwNoise(x / 50 + 8, z / 50)) * 2 * (f < 0.72 ? iwStep(0, 0.72, f) : 1 - iwStep(0.72, 1, f)); } // dunes: a long gentle side and a short steep one
   if (z < -110 && z > -570 && Math.abs(x) < 330) for (const [dz, k] of ALA_DIPS) { const q = Math.abs(z - dz - x * k - (iwNoise(x / 60 + 3, dz) - 0.5) * 22); if (q < 21) h -= 3 * (1 - iwStep(3, 21, q)) * (1 - iwStep(210, 330, Math.abs(x))); }
   if (t < 14) h -= 0.22 * (1 - iwStep(2, 6, t));
-  const e = Math.min(x - ALA.x0, ALA.x1 - x, z - ALA.z0, ALA.z1 - z); return iwMix(ALA.edge, h, iwStep(10, 230, e));
+  const e = Math.min(x - ALA.x0, ALA.x1 - x, z - ALA.z0, ALA.z1 - z); h = iwMix(ALA.edge, h, iwStep(10, 230, e)); if (x > 655) h = iwMix(h, ALA.sea + 2 + (h - 20) * 0.12, iwStep(655, 745, x)); return x > 770 ? iwMix(h, ALA.sea - 3 - Math.max(0, x - 860) * 0.03, iwStep(770, 870, x)) : h; // down to the beach
 }
 const iwCraters = new Map(), iwCraterList = [];
 {
@@ -73,7 +73,7 @@ function iwLandMat() {
 }
 //IWO squares
 function alaBeyond() { // the flat plain outside the shaped land, out to the horizon
-  const F = 9000, L = [], { x0, x1, z0, z1, edge } = ALA, Q = (a, b, c, d) => { const g = new THREE.PlaneGeometry(b - a, d - c, 6, 6).rotateX(-Math.PI / 2).translate((a + b) / 2, edge - 0.02, (c + d) / 2); L.push([g, '#fff']); }; Q(-F, x0, -F, F); Q(x1, F, -F, F); Q(x0, x1, -F, z0); Q(x0, x1, z1, F);
+  const F = 9000, L = [], { x0, x1, z0, z1, edge } = ALA, Q = (a, b, c, d) => { const g = new THREE.PlaneGeometry(b - a, d - c, 6, 6).rotateX(-Math.PI / 2).translate((a + b) / 2, edge - 0.02, (c + d) / 2); L.push([g, '#fff']); }; Q(-F, x0, -F, F); { const g = new THREE.PlaneGeometry(F, F * 2, 2, 2).rotateX(-Math.PI / 2).translate(x1 + F / 2, 1, 0); L.push([g, '#fff']); } Q(x0, x1, -F, z0); Q(x0, x1, z1, F);
   const g = mergeColored(L), n = g.attributes.position.count, mk = new Float32Array(n * 2); for (let i = 0; i < n; i++) mk[i * 2] = 1; g.setAttribute('mk', new THREE.BufferAttribute(mk, 2)); const m = new THREE.Mesh(g, iwLand.mat); m.frustumCulled = false; return m;
 }
 
@@ -100,8 +100,14 @@ function alaWall(L, x, z, r, n, gap, size = 1) { // a ring of piled stones: the 
 }
 const alaFixed = [[52, 700], [-46, 610], [70, 505], [-75, 410], [38, 330], [-60, 240], [90, 150], [-30, 20]]; // stone rings along the way
 const ALA_CLEAR = [[36, 512, 14], [-30, -424, 6], [30, -418, 6], [62, -462, 7], [-74, -446, 6], [-22, -52, 4], [18, -58, 4], [-4, -78, 4], [4, -432, 4], [-52, -432, 4]]; // no stones or bushes here: people and guns stand on these spots
+function alaSea() { // the Mediterranean, north of the coast road
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 18000, 1, 1).rotateX(-Math.PI / 2).translate(775 + 4500, ALA.sea, 0), iwShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
+    float d = distance(vW, cameraPosition), out1 = smoothstep(840., 1080., vW.x), n1 = texture2D(grain, vW.xz / 60. + time * .006).r, n2 = texture2D(grain, vW.zx / 17. - time * .013).g, n3 = texture2D(grain, vW.xz / 5. + time * .03).r; vec3 E = normalize(cameraPosition - vW); vec3 N = normalize(vec3(n1 + n2 - 1., 5., n2 + n3 - 1.)); float F = pow(1. - max(dot(N, E), 0.), 4.);
+    vec3 c = mix(vec3(.1, .42, .43), vec3(.02, .15, .29), out1) * (.8 + .4 * n1) * (skyC * .6 + sunC * .5 * max(sun.y, 0.)); c = mix(c, mix(hazeC, zenC, .5), clamp(F, 0., .75)); c += sunC * pow(max(dot(N, normalize(E + sun)), 0.), 180.) * .8; float foam = smoothstep(.62, .75, n2 * .6 + n3 * .5) * smoothstep(872., 828., vW.x + 14. * sin(vW.z * .05 + time * .5) + 10. * n1); c = mix(c, vec3(.85) * (skyC * .6 + sunC * .5), foam * .8);
+    gl_FragColor = vec4(hazed(c, d, 0.), 1.);`)); m.frustumCulled = false; return m;
+}
 function iwBuild(G) {
-  iwU.isle.value = iwPicture(); iwU.grain.value = iwGrain(3); iwMats.lit = iwLitMat(); iwMats.soft = iwSoftMat(); iwLand.mat = iwLandMat(); iwLand.group = new THREE.Group(); G.add(iwLand.group, alaBeyond(), iwSky());
+  iwU.isle.value = iwPicture(); iwU.grain.value = iwGrain(3); iwMats.lit = iwLitMat(); iwMats.soft = iwSoftMat(); iwLand.mat = iwLandMat(); iwLand.group = new THREE.Group(); G.add(iwLand.group, alaBeyond(), alaSea(), iwSky());
   for (let x = ALA.x0; x < ALA.x1; x += 512) for (let z = ALA.z0; z < ALA.z1; z += 512) iwLand.roots.push(iwNode(x, z, 512));
   const spot = (k, s) => { const near = iwHash(k, s) < 0.6; return [(iwHash(k, s + 1) - 0.5) * (near ? 420 : 1500), 990 - iwHash(k, s + 2) * 2300]; }, clear = (x, z, r) => alaTrack(x, z) > r && !alaFixed.some(f => Math.hypot(f[0] - x, f[1] - z) < 7) && !ALA_CLEAR.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2]);
   for (let v = 0; v < 3; v++) iwScatter(G, paint(iwRock(v * 5 + 1, 0.6), ['#8a7656', '#9b8765', '#75644a'][v]), Math.round(IW.stones * DETAIL / 3), k => { const [x, z] = spot(k + v * 4000, 11), big = iwHash(k, v + 30), s = 0.16 + Math.pow(big, 7) * 1.5; if (!clear(x, z, 4 + s * 2) || alaSoft(x, z) > 0.5) return null; return { x, z, y: iwH0(x, z) + s * 0.1, s, ry: k, rx: (big - 0.5) * 0.5, sx: 1.25, solid: s > 0.75 ? s : 0 }; }, 0.8);

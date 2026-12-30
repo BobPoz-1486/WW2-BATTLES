@@ -30,5 +30,5 @@ open(os.path.join(H,'alamein_look.html'),'w',encoding='utf-8').write(page);print
 # the game itself: alamein.html, from ala_page.html
 E=R('iwo_engine.js'); L=R('ala_shell.html'); soft=cut(E,'function softTexture','const billowTexture'); tools=cut(L,'const $ =','//DESERT')
 game=fill(R('ala_game.js'),('//HANDS\n',cut(R('iwo_play.js')+'\n//END','function inHands','//END')),('//PADS\n',cut(L,'function padButton',"padButton('fire'")),('//SIGHT\n',cut(L,'const sightC','let dist = 0')))
-page=fill(R('ala_page.html'),('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('ala_settings.js')),('//TOOLS\n',tools+soft),('//DESERT\n',shapes+desert),('//TANK\n',R('ala_tank.js')),('//PEOPLE\n',folk),('//GAME\n',game),('//GARDEN\n',R('ala_garden.js')),('//GUNLINE\n',R('ala_gunline.js')))
+page=fill(R('ala_page.html'),('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('ala_settings.js')),('//TOOLS\n',tools+soft),('//DESERT\n',shapes+desert),('//TANK\n',R('ala_tank.js')),('//PEOPLE\n',folk),('//GAME\n',game),('//GARDEN\n',R('ala_garden.js')),('//GUNLINE\n',R('ala_gunline.js')),('//BREAKOUT\n',R('ala_breakout.js')))
 open(os.path.join(H,'alamein.html'),'w',encoding='utf-8').write(page);print('alamein.html ok',len(page)//1000,'KB')
