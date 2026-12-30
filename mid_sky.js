@@ -10,7 +10,7 @@ function mdGrain() { // a repeating picture of soft noise: red = big patches, gr
 }
 const MD_TILE = 24000; // the cloud pattern repeats after this many metres
 const mdU = { time: { value: 0 }, sun: { value: V(0.72, 0.6, -0.34).normalize() }, sunC: { value: new THREE.Color() }, skyC: { value: new THREE.Color() }, hazeC: { value: new THREE.Color() }, zenC: { value: new THREE.Color() }, haze: { value: CONFIG.sky.haze }, mist: { value: 0 }, grain: { value: null }, shade: { value: null }, base: { value: CONFIG.sky.cloudBase } };
-const MD_TIMES = { morning: { sun: [0.72, 0.6, -0.34], sunC: [1.12, 1.04, 0.9], skyC: [0.42, 0.52, 0.66], hazeC: [0.7, 0.8, 0.88], zenC: [0.1, 0.27, 0.56] }, late: { sun: [-0.5, 0.17, -0.85], sunC: [1.3, 0.86, 0.5], skyC: [0.34, 0.4, 0.54], hazeC: [0.9, 0.72, 0.55], zenC: [0.17, 0.29, 0.5] } };
+const MD_TIMES = { evening: { sun: [0.36, 0.4, 0.86], sunC: [1.26, 0.98, 0.68], skyC: [0.38, 0.45, 0.57], hazeC: [0.82, 0.76, 0.68], zenC: [0.13, 0.27, 0.52] }, morning: { sun: [0.72, 0.6, -0.34], sunC: [1.12, 1.04, 0.9], skyC: [0.42, 0.52, 0.66], hazeC: [0.7, 0.8, 0.88], zenC: [0.1, 0.27, 0.56] }, late: { sun: [-0.5, 0.17, -0.85], sunC: [1.3, 0.86, 0.5], skyC: [0.42, 0.47, 0.6], hazeC: [0.9, 0.72, 0.55], zenC: [0.17, 0.29, 0.5] } };
 function mdTime(k) { const T = MD_TIMES[k]; mdU.sun.value.set(...T.sun).normalize(); for (const n of ['sunC', 'skyC', 'hazeC', 'zenC']) mdU[n].value.setRGB(...T[n]); }
 const MD_COMMON = `
   uniform float time, haze, mist, base; uniform vec3 sun, sunC, skyC, hazeC, zenC; uniform sampler2D grain, shade; varying vec3 vW;

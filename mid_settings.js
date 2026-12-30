@@ -79,6 +79,25 @@ const CONFIG = {
     scoring: { hit: 3000, middle: 1500, dodge: 400, zero: 600, health: 15 }, // middle: extra points for a bomb in the middle of the deck
     medals: { gold: 2 * 60 + 40, silver: 4 * 60, deathPenalty: 20 },
   },
+  // Part 3: The Last Carrier
+  last: {
+    waves: { easy: [1, 2], normal: [2, 3], hard: [3, 4] }, // Zeros in each attack
+    passes: 2,
+    closeEnough: { easy: 14, normal: 5, hard: 0 }, // a bomb this near the side of the carrier still counts, in metres
+    shipTurn: { easy: 0.006, normal: 0.02, hard: 0.032 }, // how hard she turns to dodge
+    cough: { easy: 1, normal: 1.4, hard: 1.8 }, // how long the damaged engine stops each time, in seconds
+    homeFuel: { easy: 170, normal: 120, hard: 95 }, // seconds of fuel for the way home
+    // landing on the carrier
+    help: { easy: 0.95, normal: 0.45, hard: 0.12 }, // how much your plane helps you stay on the path down (0 = none, 1 = a lot)
+    wind: { easy: 0.8, normal: 1.7, hard: 2.4 }, // how much the wind pushes you about
+    power: { easy: true, normal: true, hard: false }, // true = the engine keeps the right speed by itself
+    across: { easy: 9, normal: 7, hard: 5.5 }, // how far off the middle line you may be at the stern, in metres
+    upDown: { easy: 6, normal: 4.4, hard: 3.4 }, // how far too high or too low
+    cutTime: { easy: 9, normal: 1.3, hard: 0.95 }, // seconds you have to cut the engine (on Easy it cuts by itself)
+    tries: { easy: 9, normal: 3, hard: 2 }, // how often he may send you round again before the fuel is gone
+    scoring: { hit: 3000, middle: 1500, zero: 600, health: 15 },
+    medals: { gold: 4 * 60 + 30, silver: 6 * 60 + 30, deathPenalty: 20 },
+  },
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
   sound: 0.8,                // 0 = silent, 1 = loud
 };

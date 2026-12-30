@@ -6,14 +6,14 @@
    ===================================================================== */
 const SK = CONFIG.strike, sk = { ship: null, lead: [], leadT: 0, told: {}, gunT: 0, hitT: 0, wallT: 0, walls: [], zero: null, zT: 0, zn: 0, zs: '', side: 1, low: 0, exit: V() }, kA = V(), kB = V(), kC = V();
 function diveBuild() { sk.lead = [0, 1].map(() => { const g = planeBuild(false); g.visible = false; scene.add(g); return { g, on: false, p: V(), v: V(), t: 0 }; }); sk.zero = zeroMake(V(0, -500, 0), 9); fleet.zeros.length = 0; sk.zero.g.visible = false; sk.ship = fleet.foe[1]; }
-function diveHide() { for (const L of sk.lead) { L.on = false; L.g.visible = false; } if (sk.zero) sk.zero.g.visible = false; document.body.classList.remove('bombing'); sk.walls.length = 0; }
+function diveHide() { for (const L of sk.lead) { L.on = false; L.g.visible = false; } if (sk.zero) sk.zero.g.visible = false; document.body.classList.remove('bombing'); sk.walls.length = 0; lastHide(); }
 PARTS[2] = {
   name: 'The Dive', key: 'ww2-midway-p2', id: 'midway-2', first: 'line', settings: SK, dive: true, hour: () => ({ line: '10:22 AM', dive: '10:22 AM', fall: '10:23 AM', out: '10:24 AM', seen: '10:28 AM' }[G.stage]),
   won: 'The Kaga is burning, and you got out alive.',
   lost: { line: 'Fly over the carrier with the yellow marker, then press DIVE.', dive: 'Keep the yellow ring on the carrier. Drop when it turns green, at about 2,500 feet.', fall: 'Keep the yellow ring on the carrier. Drop when it turns green, at about 2,500 feet.', out: 'Stay close to the waves, and bank away the moment Walt shouts.' },
   history: 'This is close to what happened. At about 10:22 the dive bombers from USS Enterprise came down on the Kaga and the Akagi, while bombers from USS Yorktown hit the Soryu. In about six minutes all three were burning, and none of them could be saved. There were hardly any Zeros up high to stop them, because the torpedo bombers had drawn them down to the sea, at a terrible price. It was terrible on the ships too: about 800 men died on the Kaga alone. Many of the Enterprise\'s dive bombers never got home, and a lot of those simply ran out of fuel.',
   place(cp) {
-    sr.chutes.forEach(c => { c.visible = false; }); sr.first.visible = sr.lone.g.visible = false; diveHide(); G.mist = undefined; G.mistUp = false; Object.assign(sk, { told: {}, leadT: 0, zn: 0, zs: '', zT: 7, wallT: 2, low: 0, gunT: 0, hitT: 2 }); mdTime('morning'); fleetShow('foe', 0, 0); for (const m of fly.mates) m.visible = true; const K = sk.ship; go.target = K; fly.aimY = K.y; Object.assign(flock, { mode: 'mine', k: 1, out: 1, speed: 85 });
+    sr.chutes.forEach(c => { c.visible = false; }); sr.first.visible = sr.lone.g.visible = false; diveHide(); sk.ship = fleet.foe[1]; G.mist = undefined; G.mistUp = false; Object.assign(sk, { told: {}, leadT: 0, zn: 0, zs: '', zT: 7, wallT: 2, low: 0, gunT: 0, hitT: 2 }); mdTime('morning'); fleetShow('foe', 0, 0); for (const m of fly.mates) m.visible = true; const K = sk.ship; go.target = K; fly.aimY = K.y; Object.assign(flock, { mode: 'mine', k: 1, out: 1, speed: 85 });
     if (cp === 'line') { flyPlace(K.pos.x + 120, SK.height, K.pos.z + 5000, 0, 88); fly.fuel = 0.2; document.body.classList.add('bombing'); goal('Fly over the carrier', K.pos); talk('Skipper', 'There they are. We take the big one on the left. Follow me down.', 4); Object.assign(flock, { mode: 'lead', k: 0, head: 0, speed: 91 }); flock.lead.set(fly.p.x + 70, SK.height + 34, fly.p.z - 330); later(1.3, () => glance(K.pos, 3.8, 4.5)); }
     if (cp === 'out') { flyPlace(K.pos.x + 60, 70, K.pos.z - 700, 0, 125); fly.bomb = false; fly.fuel = 0.18; flock.mode = 'off'; for (const z of [-60, 5, 60]) K.fires.push(V(rand(-6, 6), K.y + 1, z)); outStart(); }
   },
@@ -22,13 +22,14 @@ PARTS[2] = {
     if (s !== 'line' && s !== 'seen' && !K.fires.length) K.turn += LV(SK.shipTurn) * dt;
   },
   dropped() { stage('fall'); G.safe = true; goal(''); msg('Bomb away!', 1.6); document.body.classList.remove('bombing'); const K = sk.ship; fly.pull = false; later(0.7, () => talk('Walt', 'Pull up! Pull up!', 2)); later(1.3, () => { fly.pull = true; }); G.fell = false; later(3.7, () => { G.still = true; lookBack(K.pos, 7); }); },
-  landed(miss, ship) {
-    const K = sk.ship, p = kA.copy(K.pos); if (G.fell) return; G.fell = true; const near = !ship && miss <= LV(SK.closeEnough); if (ship && !ship.cv) ship = null; if (!ship && !near) { back.t = Math.min(back.t || 0, 2.6) || 0; talk('Walt', miss < 90 ? `Missed her by ${Math.max(10, Math.round(miss * 3.28 / 10) * 10)} feet!` : 'Nowhere near her, sir.', 3); later(2.4, () => fail('You missed')); return; }
-    const T = ship || K, z = ship && T.fires.length ? T.fires[0].z : 0; G.score += SK.scoring.hit + (ship ? Math.round(SK.scoring.middle * clamp(1 - Math.abs(z) / 100, 0, 1)) : 0); if (near) { shipLocal(T, kB.set(T.pos.x, 0, T.pos.z), kC); shipBombed(T, p.setY(T.y)); }
-    msg(near ? 'Close enough! She\'s on fire!' : `Direct hit on the ${T.name}!`, 3); talk('Walt', 'You got her! Right on the deck! Look at that!', 3.4);
-    const more = (t, z, x = 0) => later(t, () => { kA.set(x, T.y, z).applyAxisAngle(Y1, T.turn).add(T.pos); kA.y = T.y; shipBombed(T, kA); if (back.t) fly.shake = Math.max(fly.shake, 0.5); }); more(1.3, -52, 4); more(2.5, 48, -5); later(4.6, () => { if (back.t) rearOff(); checkpoint('out'); outStart(); });
-  },
+  landed(miss, ship) { hitTold(miss, ship, SK, 48, () => { checkpoint('out'); outStart(); }); },
 };
+function hitTold(miss, ship, S, z3, next) { // the bomb is down: what Walt sees and says. z3 = where on the deck the last bomb falls
+    const K = sk.ship, p = kA.copy(K.pos); if (G.fell) return; G.fell = true; const near = !ship && miss <= LV(S.closeEnough); if (ship && !ship.cv) ship = null; if (!ship && !near) { back.t = Math.min(back.t || 0, 2.6) || 0; talk('Walt', miss < 90 ? `Missed her by ${Math.max(10, Math.round(miss * 3.28 / 10) * 10)} feet!` : 'Nowhere near her, sir.', 3); later(2.4, () => fail('You missed')); return; }
+    const T = ship || K, z = ship && T.fires.length ? T.fires[0].z : 0; G.score += S.scoring.hit + (ship ? Math.round(S.scoring.middle * clamp(1 - Math.abs(z) / 100, 0, 1)) : 0); if (near) { shipLocal(T, kB.set(T.pos.x, 0, T.pos.z), kC); shipBombed(T, p.setY(T.y)); }
+    msg(near ? 'Close enough! She\'s on fire!' : `Direct hit on the ${T.name}!`, 3); talk('Walt', 'You got her! Right on the deck! Look at that!', 3.4);
+    const more = (t, z, x = 0) => later(t, () => { kA.set(x, T.y, z).applyAxisAngle(Y1, T.turn).add(T.pos); kA.y = T.y; shipBombed(T, kA); if (back.t) fly.shake = Math.max(fly.shake, 0.5); }); more(1.3, -52, 4); more(2.5, z3, -5); later(4.6, () => { if (back.t) rearOff(); next(); });
+}
 const seaDist = p => Math.hypot(p.x - fly.p.x, p.z - fly.p.z);
 
 /* ---------- Over the fleet, and down ---------- */
@@ -43,7 +44,7 @@ function burst(p) { mdPuff(p, { life: 0.12, s0: 5, s1: 14, c: [4, 2.4, 1], a: 1,
 
 /* ---------- The ships' guns: strings of bright bullets coming up at you ---------- */
 function gunsUpdate(dt, k) {
-  if ((sk.gunT -= dt) > 0 || G.safe && Math.random() < 0.5) return; let S = null, b = 2300; for (const s of fleet.foe) { const d = s.pos.distanceTo(fly.p) * rand(0.6, 1.4) * (s === sk.ship ? 0.7 : 1); if (d < b && s.fires.length < 2) { b = d; S = s; } } if (!S) { sk.gunT = 0.4; return; } sk.gunT = rand(0.13, 0.4) / LV(SK.guns); const x = pick([-1, 1]) * S.D.W * 0.95, z = rand(-0.38, 0.38) * S.D.L, off = kC.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(rand(9, 30)).clone(), n = 5 + Math.floor(rand(0, 4));
+  if ((sk.gunT -= dt) > 0 || G.safe && Math.random() < 0.5) return; let S = null, b = 2300; for (const s of fleet.foe) { if (!s.g.visible) continue; const d = s.pos.distanceTo(fly.p) * rand(0.6, 1.4) * (s === sk.ship ? 0.7 : 1); if (d < b && s.fires.length < 2) { b = d; S = s; } } if (!S) { sk.gunT = 0.4; return; } sk.gunT = rand(0.13, 0.4) / LV(SK.guns); const x = pick([-1, 1]) * S.D.W * 0.95, z = rand(-0.38, 0.38) * S.D.L, off = kC.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(rand(9, 30)).clone(), n = 5 + Math.floor(rand(0, 4));
   for (let i = 0; i < n; i++) later(i * 0.075, () => { if (!playing() || !S.g.visible) return; kA.set(x, S.y + 1.5, z).applyAxisAngle(Y1, S.turn).add(S.pos); const d = kA.distanceTo(fly.p), t = d / 620; kB.copy(fly.p).addScaledVector(fly.vel, t).add(off).sub(kA).normalize().multiplyScalar(620); shot(kA, kB, { life: Math.min(3.4, t + 0.5), w: 0.09 }); if (i % 2 === 0) mdPuff(kA, { life: 0.07, s0: 2.5, s1: 5, c: [4, 2.8, 1.2], a: 1, add: 1 }); }); if (S.pos.distanceTo(fly.p) < 1300) sndPlay('gun_rifle', 0.12, 0.7, 1500);
   sk.hitT -= 1; if (sk.hitT <= 0) { sk.hitT = rand(8, 13); const low = fly.p.y < SK.lowHeight ? 0.3 : 1; if (Math.random() < 0.75 * k * low * DIFF.hit) later(b / 620, () => { if (playing()) planeHit(SK.tracerDamage, S.pos); }); }
 }
