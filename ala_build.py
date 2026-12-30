@@ -16,6 +16,10 @@ smoke=cut(I,S+'Smoke',S+'Small stones'); a=smoke.index('iwSmoke.src = [['); b=sm
 smoke=(smoke[:a]+"iwSmoke.src = [[-420, -560, 40, '#4a4238'], [260, -760, 34, '#6e6250'], [40, -1150, 40, '#3f3932'], [560, -420, 26, '#7a6c57']];"+smoke[b:]).replace('Smoke: the bombardment has just lifted','Smoke far off')
 desert=fill(R('ala_desert.js'),('//IWO helpers\n',cut(I,'const iwHash','/* ---------- The shape')),('//IWO cache\n',cut(I,'const iwCache','const iwDepth')),('//IWO grain\n',cut(I,'function iwGrain',S+'Colours')),('//IWO light\n',fill(eye(cut(I,S+'Colours',S+'The ground')),('uniform float time, haze; uniform vec3 sun,','uniform float time, haze; uniform vec3 eyeP, sun,'),('const iwU = { //','const iwU = { eyeP: { value: camera.position }, //'))),
   ('//IWO squares\n',squares),('//IWO things\n',eye(cut(I,'const iwLitMat','function iwStump'))),('//IWO smoke\n',smoke),('//IWO bits\n',fill(cut(I,S+'Small stones',S+'Making it all'),('6) * 0.13;','6) * 0.075;'))))
-shapes=cut(M,'const IG','const iwForHands')+eye(cut(M,'function iwLoadShapes',S+'Far men'))
-page=fill(R('ala_shell.html'),('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('ala_settings.js')),('//DESERT\n',shapes+desert),('//TANK\n',R('ala_tank.js')),('//RANGE\n',R('ala_range.js')))
+shapes=cut(M,'const IG','function iwLoadShapes')+eye(cut(M,'function iwLoadShapes',S+'Far men'))
+men=fill(R('manor_men.js'),("in D-Day (Brécourt Manor, the paratrooper level and Omaha Beach)","at El Alamein"),("MN_MAPS = ['manor', 'normandy', 'beach']","MN_MAPS = ['alamein']"),
+  ("calm = s.de && !s.alerted && mapMode === 'normandy'",'calm = s.easy'),
+  ('mnB.set(M.now); M.back','mnB.set(M.now); if (s.bare) folkArms(s, M, mnB); M.back'),('mnBody(M, mnB, M.two, false)','mnBody(M, mnB, s.bare ? 0 : M.two, false)'))
+folk=fill(R('ala_people.js'),('//MEN_MOVES\n',R('manor_moves.js')+men+M[M.index('/* ---------- Far men'):]))
+page=fill(R('ala_shell.html'),('//KIT\n',R('cozy-kit.js').strip()+'\n'),('//SETTINGS\n',R('ala_settings.js')),('//DESERT\n',shapes+desert),('//TANK\n',R('ala_tank.js')),('//RANGE\n',R('ala_range.js')),('//PEOPLE\n',folk+R('ala_look.js')))
 open(os.path.join(H,'alamein_look.html'),'w',encoding='utf-8').write(page);print('alamein_look.html ok',len(page)//1000,'KB')

@@ -29,7 +29,7 @@ function tkBuild() {
   // its shadow: the tank itself pressed flat along the sunlight (each spot darkened only once)
   const dark = iwShader('vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= .0022 * gl_Position.w;', 'gl_FragColor = vec4(.03, .028, .035, .6);', { more: { transparent: true, depthWrite: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp } });
   tk.flat = tk.parts.map(p => { const m = new THREE.Mesh(p.geometry, dark); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 1; scene.add(m); return [m, p]; });
-  iwShadeBuild(scene, 60); tkTrailBuild(); alaPuffBuild(); alaClodBuild(); tk.ready = true;
+  iwShadeBuild(scene, 160); tkTrailBuild(); alaPuffBuild(); alaClodBuild(); tk.ready = true;
 }
 const tkPress = new THREE.Matrix4();
 function tkShadow() {
@@ -82,7 +82,7 @@ function tkCamera(dt) {
 /* ---------- Firing ---------- */
 const tkShells = [], tkTracers = [];
 function tkReach(p, d, max = 1900) { // how far until this line meets the ground or a target
-  let last = 0; for (let s = 2; s < max; s += clamp(s * 0.02, 1.2, 12)) { const y = p.y + d.y * s, x = p.x + d.x * s, z = p.z + d.z * s; if (y < iwH0(x, z) || rangeHit(x, y, z, 0.2)) { let a = last, b = s; for (let i = 0; i < 6; i++) { const m = (a + b) / 2, X = p.x + d.x * m, Y = p.y + d.y * m, Z = p.z + d.z * m; if (Y < iwH0(X, Z) || rangeHit(X, Y, Z, 0.2)) b = m; else a = m; } return b; } last = s; if (y > 90) break; } return max;
+  let last = 0; for (let s = 2; s < max; s += clamp(s * 0.02, 1.2, 12)) { const y = p.y + d.y * s, x = p.x + d.x * s, z = p.z + d.z * s; if (y < iwH0(x, z) || rangeHit(x, y, z, 0.2) || folkSeen(p, d, last, s)) { if (folk.at > 0) return folk.at; let a = last, b = s; for (let i = 0; i < 6; i++) { const m = (a + b) / 2, X = p.x + d.x * m, Y = p.y + d.y * m, Z = p.z + d.z * m; if (Y < iwH0(X, Z) || rangeHit(X, Y, Z, 0.2)) b = m; else a = m; } return b; } last = s; if (y > 90) break; } return max;
 }
 function tkLine(v) { // which way to send a shot so it lands where the gun points: a little high, for the drop on the way
   const g = tkGunWay(V()), eye = tk.barrel.localToWorld(V(-0.2, 0.1, 1.98)), m = tkMuzzle(V()), far = tkReach(eye, g), p = eye.addScaledVector(g, far); if (!TK.rangeHelp && TK.rangeHelp !== undefined) return [m, g]; const t = far / v; p.y += 4.905 * t * t; return [m, p.sub(m).normalize()];
@@ -99,7 +99,7 @@ function tkMg(dt) {
   if ((tk.mgT -= dt) > 0) return; tk.mgT = 1 / TK.mgRate; const [m, d] = tkLine(760), p = tk.barrel.localToWorld(V(-0.34, 0.03, 0.55)); d.x += rand(-0.0035, 0.0035); d.y += rand(-0.003, 0.003); d.z += rand(-0.0035, 0.0035); tkTracers.push({ p, v: d.normalize().multiplyScalar(760), t: 0, show: (tk.mgN = (tk.mgN || 0) + 1) % 3 === 0 }); sndMg(); alaPuff(p, { life: 0.05, s0: 0.3, s1: 0.6, c: [5, 3.2, 1.4], a: 1, add: 1 }); iwU.flashL.value.set(p.x, p.y, p.z, Math.max(iwU.flashL.value.w, 0.25));
 }
 function tkFly(list, dt, land) {
-  for (let i = list.length - 1; i >= 0; i--) { const s = list[i]; let done = false; const far = s.v.length() * dt, n = Math.max(1, Math.ceil(far / 5)), h = dt / n; for (let k = 0; k < n && !done; k++) { s.v.y -= 9.81 * h; s.p.addScaledVector(s.v, h); s.t += h; const y = iwH0(s.p.x, s.p.z), hit = rangeHit(s.p.x, s.p.y, s.p.z, list === tkShells ? 0.55 : 0.15); if (hit || s.p.y < y) { if (!hit) s.p.y = y; land(s, hit); done = true; } else if (s.t > 6) done = true; } if (done) list.splice(i, 1); }
+  for (let i = list.length - 1; i >= 0; i--) { const s = list[i]; let done = false; const far = s.v.length() * dt, n = Math.max(1, Math.ceil(far / 5)), h = dt / n; for (let k = 0; k < n && !done; k++) { s.v.y -= 9.81 * h; fhA.copy(s.p); s.p.addScaledVector(s.v, h); s.t += h; const y = iwH0(s.p.x, s.p.z), F = folkHit(fhA, s.p), hit = F ? F.what : rangeHit(s.p.x, s.p.y, s.p.z, list === tkShells ? 0.55 : 0.15); if (F) s.p.lerpVectors(fhA, s.p, F.t); if (hit || s.p.y < y) { if (!hit) s.p.y = y; land(s, hit); done = true; } else if (s.t > 6) done = true; } if (done) list.splice(i, 1); }
 }
 function alaBlast(p, size = 1) { // a high-explosive shell going off in the sand
   const far = p.distanceTo(camera.position), N = Math.round(20 * DETAIL); iwU.flashL.value.set(p.x, p.y + 2, p.z, 1.5 * size); tk.shake = Math.max(tk.shake, clamp(1.1 - far / 60, 0, 1)); sndBoom(p, far);
@@ -154,7 +154,7 @@ function tkTracerDraw() { // bright streaks for the machine gun and the shell's 
 }
 function tkUpdate(dt, go) {
   if (!tk.ready) return; tkDrive(dt, go); tkAim(dt, go); const was = tk.load; tk.load = Math.max(0, tk.load - dt); if (was > TK.reload * 0.35 && tk.load <= TK.reload * 0.35) sndClank(0.8); if (was > 0 && !tk.load) sndClank(1.2);
-  if (go.fire) tkFire(); if (go.mg) tkMg(dt); tkFly(tkShells, dt, (s, hit) => { alaBlast(s.p, 1); rangeBlast(s.p, TK.blast, hit); }); tkFly(tkTracers, dt, (s, hit) => { alaPuff(s.p, { life: 0.5, s0: 0.2, s1: 1.1, c: ALA_DUST, a: 0.5, v: [0, 1.6, 0], drag: 2 }); if (hit) rangeShot(hit, s.p); });
+  if (go.fire) tkFire(); if (go.mg) tkMg(dt); tkFly(tkShells, dt, (s, hit) => { alaBlast(s.p, 1); rangeBlast(s.p, TK.blast, hit && hit.up !== undefined ? hit : null); folkBlast(s.p, TK.blast, hit, s.v); }); tkFly(tkTracers, dt, (s, hit) => { alaPuff(s.p, { life: 0.5, s0: 0.2, s1: 1.1, c: ALA_DUST, a: 0.5, v: [0, 1.6, 0], drag: 2 }); if (hit) (hit.up !== undefined ? rangeShot : folkShot)(hit, s.p); });
   tkDust(dt); tkTrailAdd(); tkCamera(dt); tkTracerDraw(); tk.g.updateMatrixWorld(true); tkShadow(); alaPuffs(dt); alaClodsMove(dt); sndEngine();
 }
 

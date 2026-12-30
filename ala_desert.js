@@ -92,14 +92,15 @@ function iwSky() {
 //IWO bits
 
 /* ---------- Making it all, the time of day, and every frame ---------- */
-function alaWall(L, x, z, r, n, gap) { // a ring of piled stones: the ground was too hard to dig, so men built these to lie behind
-  for (let k = 0; k < n; k++) { const a = k / n * 6.283; if (Math.abs(a - gap) < 0.45) continue; for (let j = 0; j < 2; j++) { const q = r + (iwHash(k, j) - 0.5) * 0.3, px = x + Math.sin(a + j * 0.13) * q, pz = z + Math.cos(a + j * 0.13) * q, s = 0.24 + iwHash(k + 9, j) * 0.14; L.push([tf(iwRock(k + j * 7, 0.8), px, iwH0(px, pz) + 0.12 + j * 0.26, pz, k, k * 2, 0, s * 1.3, s, s), ['#7c6a4e', '#8d7a5b', '#6b5b43'][(k + j) % 3]]); } }
+function alaWall(L, x, z, r, n, gap, size = 1) { // a ring of piled stones: the ground was too hard to dig, so men built these to lie behind
+  for (let k = 0; k < n; k++) { const a = k / n * 6.283; if (Math.abs(a - gap) < 0.45) continue; for (let j = 0; j < 2; j++) { const q = r + (iwHash(k, j) - 0.5) * 0.3, px = x + Math.sin(a + j * 0.13) * q, pz = z + Math.cos(a + j * 0.13) * q, s = (0.24 + iwHash(k + 9, j) * 0.14) * size; L.push([tf(iwRock(k + j * 7, 0.8), px, iwH0(px, pz) + 0.12 + j * 0.26, pz, k, k * 2, 0, s * 1.3, s, s), ['#7c6a4e', '#8d7a5b', '#6b5b43'][(k + j) % 3]]); } }
 }
 const alaFixed = [[52, 700], [-46, 610], [70, 505], [-75, 410], [38, 330], [-60, 240], [90, 150], [-30, 20]]; // stone rings along the way
+const ALA_CLEAR = [[36, 512, 14], [-30, -424, 6], [30, -418, 6], [62, -462, 7], [-74, -446, 6], [-22, -52, 4], [18, -58, 4], [-4, -78, 4], [4, -432, 4], [-52, -432, 4]]; // no stones or bushes here: people and guns stand on these spots
 function iwBuild(G) {
   iwU.isle.value = iwPicture(); iwU.grain.value = iwGrain(3); iwMats.lit = iwLitMat(); iwMats.soft = iwSoftMat(); iwLand.mat = iwLandMat(); iwLand.group = new THREE.Group(); G.add(iwLand.group, alaBeyond(), iwSky());
   for (let x = ALA.x0; x < ALA.x1; x += 512) for (let z = ALA.z0; z < ALA.z1; z += 512) iwLand.roots.push(iwNode(x, z, 512));
-  const spot = (k, s) => { const near = iwHash(k, s) < 0.6; return [(iwHash(k, s + 1) - 0.5) * (near ? 420 : 1500), 990 - iwHash(k, s + 2) * 2300]; }, clear = (x, z, r) => alaTrack(x, z) > r && !alaFixed.some(f => Math.hypot(f[0] - x, f[1] - z) < 7);
+  const spot = (k, s) => { const near = iwHash(k, s) < 0.6; return [(iwHash(k, s + 1) - 0.5) * (near ? 420 : 1500), 990 - iwHash(k, s + 2) * 2300]; }, clear = (x, z, r) => alaTrack(x, z) > r && !alaFixed.some(f => Math.hypot(f[0] - x, f[1] - z) < 7) && !ALA_CLEAR.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2]);
   for (let v = 0; v < 3; v++) iwScatter(G, paint(iwRock(v * 5 + 1, 0.6), ['#8a7656', '#9b8765', '#75644a'][v]), Math.round(IW.stones * DETAIL / 3), k => { const [x, z] = spot(k + v * 4000, 11), big = iwHash(k, v + 30), s = 0.16 + Math.pow(big, 7) * 1.5; if (!clear(x, z, 4 + s * 2) || alaSoft(x, z) > 0.5) return null; return { x, z, y: iwH0(x, z) + s * 0.1, s, ry: k, rx: (big - 0.5) * 0.5, sx: 1.25, solid: s > 0.75 ? s : 0 }; }, 0.8);
   for (let v = 0; v < 2; v++) iwScatter(G, alaBush(v * 11), Math.round(IW.scrub * DETAIL / 2), k => { const [x, z] = spot(k + v * 5000, 41); if (!clear(x, z, 3) || iwNoise(x / 55, z / 55) < 0.42) return null; return { x, z, y: iwH0(x, z) - 0.04, s: 0.5 + iwHash(k, 7) * 0.75, ry: k }; }, 0.7);
   { let k = 0; const P = ALA_TRACKS[0], at = []; for (let i = 1; i < P.length; i++) for (let s = 0; s < 1; s += 48 / Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])) at.push([iwMix(P[i - 1][0], P[i][0], s), iwMix(P[i - 1][1], P[i][1], s)]); // poles with tin signs, as on the real Sun, Moon and Star tracks up to the front

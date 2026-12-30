@@ -26,6 +26,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #bar{width:96px;height:9px;border-radius:5px;background:#0008;overflow:hidden;margin-top:5px}
 #bar i{display:block;height:100%;width:100%;background:#e0a54a}
 #say{position:fixed;left:50%;top:21%;transform:translateX(-50%);padding:8px 16px;font-size:18px;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center}
+#crew{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(106px + env(safe-area-inset-top));padding:6px 12px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;max-width:44vw}
+#crew b{color:#f0bd6a}
+.foot #panel,.foot #aim,.foot #fire,.foot #mg,.foot #swap{display:none!important}
 .pad{position:fixed;display:none;border-radius:50%;border:2px solid #fff5;background:rgba(24,19,13,.5);color:inherit;font:700 16px system-ui,sans-serif;align-items:center;justify-content:center}
 .touch .pad{display:flex}
 #fire{right:calc(22px + env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom));width:96px;height:96px;background:rgba(150,54,24,.7)}
@@ -35,7 +38,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #stick i{width:54px;height:54px;border-radius:50%;background:#fff6}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1b1611;font-size:20px;text-align:center;padding:20px}
 @media (max-width:760px),(max-height:480px){body{font-size:13px}#menu button{min-height:38px;padding:0 9px}#menu{max-width:62vw}#help{display:none!important}#panel{gap:10px;padding:5px 10px}#bar{width:66px}#panel .less{display:none}#fire{width:82px;height:82px;bottom:calc(56px + env(safe-area-inset-bottom))}#swap{bottom:calc(146px + env(safe-area-inset-bottom));width:62px;height:62px}#mg{right:calc(112px + env(safe-area-inset-right));width:62px;height:62px}#stick{width:112px;height:112px}}
-@media (orientation:portrait) and (max-width:760px){#panel{bottom:calc(200px + env(safe-area-inset-bottom))}.touch #panel{bottom:calc(230px + env(safe-area-inset-bottom))}}
+@media (orientation:portrait) and (max-width:760px){#menu{max-width:52vw}#panel{bottom:calc(200px + env(safe-area-inset-bottom))}.touch #panel{bottom:calc(230px + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
@@ -44,8 +47,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="aim"></div><div id="eye"></div>
 <div id="top" class="box">El Alamein: tank tryout<small id="speed">...</small><small id="help"></small></div>
 <div id="menu"></div>
-<div id="say" class="box"></div>
-<div id="panel" class="box"><svg id="icon" width="44" height="44" viewBox="-22 -22 44 44"><g id="iHull"><rect x="-9" y="-14" width="18" height="28" rx="3" fill="#cdb68a"/><rect x="-11" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/><rect x="7" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/></g><g id="iTur"><rect x="-1.6" y="-21" width="3.2" height="19" fill="#e0a54a"/><circle r="6.5" fill="#e0a54a" stroke="#3a2d1a"/></g></svg><span><b id="kmh">0</b><small>km/h</small></span><span><small id="gunS">Gun ready</small><div id="bar"><i></i></div></span><span class="less"><b id="hits">0</b><small>targets</small></span></div>
+<div id="say" class="box"></div><div id="crew" class="box"></div>
+<div id="panel" class="box"><svg id="icon" width="44" height="44" viewBox="-22 -22 44 44"><g id="iHull"><rect x="-9" y="-14" width="18" height="28" rx="3" fill="#cdb68a"/><rect x="-11" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/><rect x="7" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/></g><g id="iTur"><rect x="-1.6" y="-21" width="3.2" height="19" fill="#e0a54a"/><circle r="6.5" fill="#e0a54a" stroke="#3a2d1a"/></g></svg><span><b id="kmh">0</b><small>km/h</small></span><span><small id="gunS">Gun ready</small><div id="bar"><i></i></div></span><span class="less"><b id="hits">0</b><small>hits</small></span></div>
 <div id="stick" class="pad"><i></i></div><button id="swap" class="pad">SIGHT</button><button id="mg" class="pad">MG</button><button id="fire" class="pad">FIRE</button>
 <div id="load">Shaping the desert...</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -69,13 +72,14 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(66, 1, 0.1
 //DESERT
 //TANK
 //RANGE
+//PEOPLE
 /* ---------- Controls ---------- */
 const START = [9, 562, Math.PI], keys = {}, stick = { id: null, x: 0, y: 0, x0: 0, y0: 0 }, eye = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, held = { fire: false, mg: false }; let touch = matchMedia('(pointer:coarse)').matches, sayT = 0;
 const game = $('game'), locked = () => document.pointerLockElement === game;
-function useTouch(on) { touch = on; document.body.classList.toggle('touch', on); $('help').innerHTML = on ? 'Left thumb: drive · right side: aim' : 'WASD drive · mouse aim · click fire · right button or Space: machine gun<br>E or Q: gun sight · R: start again · Esc: free the mouse'; } useTouch(touch);
+function useTouch(on) { touch = on; document.body.classList.toggle('touch', on); $('help').innerHTML = on ? 'Left thumb: drive · right side: aim' : 'WASD drive · mouse aim · click fire · right button or Space: machine gun<br>E or Q: gun sight · N: next place · G: walk · R: start again · Esc: free the mouse'; } useTouch(touch);
 function say(t, s = 1.8) { $('say').textContent = t; $('say').style.opacity = 1; sayT = s; }
-function restart() { rangeReset(); tkPlace(...START); iwUpdate(0, true); say('Follow the track. Shoot anything that looks German.', 3); }
-addEventListener('keydown', e => { if (e.repeat) return; sndStart(); keys[e.code] = true; if (e.code === 'KeyE' || e.code === 'KeyQ') tkSwitch(); if (e.code === 'KeyR') restart(); if (e.code === 'KeyF') held.fire = true; if (e.code === 'Space') e.preventDefault(); });
+function restart() { rangeReset(); if (foot.on) footSwitch(); look.at = 0; lookPlace(); tkPlace(...START); iwUpdate(0, true); say('Follow the track. Shoot anything that looks German.', 3); }
+addEventListener('keydown', e => { if (e.repeat) return; sndStart(); keys[e.code] = true; if ((e.code === 'KeyE' || e.code === 'KeyQ') && !foot.on) tkSwitch(); if (e.code === 'KeyG') footSwitch(); if (e.code === 'KeyN') lookNext(); if (e.code === 'KeyR') restart(); if (e.code === 'KeyF') held.fire = true; if (e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') held.fire = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; held.fire = held.mg = false; });
 game.addEventListener('contextmenu', e => e.preventDefault());
 game.addEventListener('pointerdown', e => { sndStart(); if ((e.pointerType === 'touch') !== touch) useTouch(e.pointerType === 'touch');
@@ -86,7 +90,7 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e
 function padButton(id, down, up) { const b = $(id); let who = null, x = 0, y = 0; b.addEventListener('pointerdown', e => { e.preventDefault(); sndStart(); who = e.pointerId; x = e.clientX; y = e.clientY; b.setPointerCapture(who); down(); }); b.addEventListener('pointermove', e => { if (e.pointerId !== who) return; const t = 0.0046 * CONFIG.look.touch; eye.dx += (e.clientX - x) * t; eye.dy += (e.clientY - y) * t; x = e.clientX; y = e.clientY; }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { who = null; if (up) up(); }); } // (you can keep aiming with the thumb that fires)
 padButton('fire', () => { held.fire = true; }, () => { held.fire = false; }); padButton('mg', () => { held.mg = true; }, () => { held.mg = false; }); padButton('swap', () => tkSwitch());
 const menu = (name, fn) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { fn(b); b.blur(); }; $('menu').append(b); return b; }, times = [['Day', 'day'], ['Dawn', 'dawn'], ['Night', 'moon']].map(([n, k]) => menu(n, () => { alaTime(k); times.forEach((b, i) => b.classList.toggle('on', ['day', 'dawn', 'moon'][i] === k)); })); times[0].classList.add('on');
-menu('Sound on', b => { sndStart(); snd.on = !snd.on; b.textContent = snd.on ? 'Sound on' : 'Sound off'; }); menu('Dust test', () => { if (!test.left) { test.left = 8; test.n = 0; test.t = 0; say('Dust test: 8 seconds', 2); } }); menu('Start again', restart);
+menu('Next place', lookNext); menu('Walk', footSwitch).id = 'walk'; menu('Sound on', b => { sndStart(); snd.on = !snd.on; b.textContent = snd.on ? 'Sound on' : 'Sound off'; }); menu('Dust test', () => { if (!test.left) { test.left = 8; test.n = 0; test.t = 0; say('Dust test: 8 seconds', 2); } }); menu('Start again', restart);
 const test = { left: 0, n: 0, t: 0 };
 function dustTest(dt, real) { if (!test.left) return; test.left = Math.max(0, test.left - dt); test.n++; test.t += real; for (let i = 0; i < 2; i++) { const a = tk.view.yaw + rand(-0.6, 0.6), d = rand(7, 30), x = tk.x - Math.sin(a) * d, z = tk.z - Math.cos(a) * d; alaPuff(tkA.set(x, iwH(x, z) + rand(0.4, 2), z), { life: 4, s0: 2, s1: 7, c: ALA_DUST, a: 0.3, v: [0, 0.8, 0] }); } if (!test.left) say(`Heavy dust: ${Math.round(test.n / test.t)} pictures a second`, 7); }
 function rangeTold(t, why) { say(range.down === range.list.length ? 'All twelve down! Tap Start again for more.' : why === 'run' ? pick(['Flattened it!', 'Straight over the top!']) : t.kind === 'dummy' ? pick(['Canvas and wood! A dummy.', 'Good shot! Only a dummy, though.']) : pick(['Good shot!', 'Hit!']), 1.8); }
@@ -102,7 +106,7 @@ function sightDraw() { // a round eyepiece with a cross, and lines for how far a
 let dist = 0, distT = 0;
 function panel(dt) {
   if (touch) $('stick').firstChild.style.transform = `translate(${stick.x * 34}px,${-stick.y * 34}px)`;
-  $('kmh').textContent = Math.round(Math.abs(tk.speed) * 3.6); $('hits').textContent = `${range.down}/${range.list.length}`; const k = 1 - tk.load / TK.reload; $('bar').firstChild.style.width = k * 100 + '%'; $('gunS').textContent = tk.load ? 'Loading...' : 'Gun ready'; const v = tk.view.yaw - Math.PI; $('iHull').setAttribute('transform', `rotate(${-(tk.yaw - v) / RAD})`); $('iTur').setAttribute('transform', `rotate(${-(tk.yaw + tk.tur - v) / RAD})`);
+  $('kmh').textContent = Math.round(Math.abs(tk.speed) * 3.6); $('hits').textContent = range.down + folk.down; const k = 1 - tk.load / TK.reload; $('bar').firstChild.style.width = k * 100 + '%'; $('gunS').textContent = tk.load ? 'Loading...' : 'Gun ready'; const v = tk.view.yaw - Math.PI; $('iHull').setAttribute('transform', `rotate(${-(tk.yaw - v) / RAD})`); $('iTur').setAttribute('transform', `rotate(${-(tk.yaw + tk.tur - v) / RAD})`);
   const inSight = tk.zoom > 0.5; sightC.classList.toggle('on', inSight); $('swap').textContent = tk.sight ? 'HATCH' : 'SIGHT'; $('eye').style.display = inSight ? 'none' : ''; const a = $('aim'); a.classList.toggle('load', tk.load > 0);
   if ((distT -= dt) < 0) { distT = 0.15; dist = tkReach(tkMuzzle(V()), tkGunWay(V())); } let show = !inSight; if (show) { const p = tkMuzzle(tkB).addScaledVector(tkGunWay(tkA), Math.min(dist, 600)).project(camera); show = p.z < 1 && Math.abs(p.x) < 1.1; if (show) a.style.transform = `translate(${(p.x + 1) * innerWidth / 2}px,${(1 - p.y) * innerHeight / 2}px)`; } a.style.display = show ? '' : 'none';
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').style.opacity = 0; if (tk.far && sayT <= 0) say('That is far enough. Turn back.', 1.5);
@@ -112,11 +116,11 @@ const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-alamein-quality', o
 const go = { drive: 0, steer: 0, lookX: 0, lookY: 0, fire: false, mg: false };
 function step(dt) { // one moment of the game
   const K = (a, b) => (keys[a] || keys[b] ? 1 : 0), bend = v => Math.sign(v) * Math.max(0, Math.abs(v) - 0.12) / 0.88; go.drive = clamp(K('KeyW') - K('KeyS') + bend(stick.y), -1, 1); go.steer = clamp(K('KeyD') - K('KeyA') + bend(stick.x), -1, 1);
-  go.lookX = eye.dx + (K('ArrowRight') - K('ArrowLeft')) * dt * 1.1; go.lookY = eye.dy + (K('ArrowDown') - K('ArrowUp')) * dt * 0.7; eye.dx = eye.dy = 0; go.fire = held.fire; go.mg = held.mg || !!keys.Space; tkUpdate(dt, go); rangeUpdate(dt); iwShadeDone(); panel(dt);
+  go.lookX = eye.dx + (K('ArrowRight') - K('ArrowLeft')) * dt * 1.1; go.lookY = eye.dy + (K('ArrowDown') - K('ArrowUp')) * dt * 0.7; eye.dx = eye.dy = 0; go.fire = held.fire; go.mg = held.mg || !!keys.Space; const at = { ...go }; if (foot.on) { foot.go = at; Object.assign(go, { drive: 0, steer: 0, lookX: 0, lookY: 0, fire: false, mg: false }); } tkUpdate(dt, go); rangeUpdate(dt); lookUpdate(dt); folkUpdate(dt); iwShadeDone(); panel(dt);
 }
 let last = 0, frames = 0, since = 0, ready = false;
 function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000, dt = clamp(real, 0.001, 0.05); last = now; quality.update(real); step(dt); dustTest(dt, real); iwUpdate(dt, false); renderer.render(scene, camera); frames++; if (now - since > 1000) { $('speed').textContent = `${Math.round(frames * 1000 / (now - since))} pictures a second`; frames = 0; since = now; } }
-setTimeout(() => { try { iwBuild(scene); $('load').textContent = 'Starting the engine...'; iwLoadShapes(['alatank.glb']).then(() => { tkBuild(); rangeBuild(); restart(); $('load').remove(); ready = true; since = last = performance.now(); }).catch(e => { $('load').textContent = 'The tank could not be loaded: ' + e.message; throw e; }); } catch (e) { $('load').textContent = 'The desert could not be made: ' + e.message; throw e; } }, 60);
+setTimeout(() => { try { iwBuild(scene); $('load').textContent = 'Starting the engine...'; iwLoadShapes(['alatank.glb', 'alamein.glb', 'ww2weapons.glb']).then(() => { tkBuild(); rangeBuild(); folkBuild(); crewBuild(); restart(); $('load').remove(); ready = true; since = last = performance.now(); }).catch(e => { $('load').textContent = 'The tank could not be loaded: ' + e.message; throw e; }); } catch (e) { $('load').textContent = 'The desert could not be made: ' + e.message; throw e; } }, 60);
 requestAnimationFrame(loop);
 </script>
 </body>

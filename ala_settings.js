@@ -19,6 +19,16 @@ const CONFIG = {
     mgRate: 9,               // machine gun: shots per second
     sightZoom: 15,           // how wide the gun sight sees, in degrees (lower = closer)
   },
+  men: {                     // the soldiers
+    on: true, falls: true, duck: true, // real human moves; several ways of falling; men duck when a shell lands near
+    near: 13,                // men closer than this are drawn in full detail, in metres (higher = nicer, slower)
+    seen: 420,               // men farther than this aren't drawn
+  },
+  enemy: {                   // enemy tanks and guns (on the tryout page they aim at you but don't fire yet)
+    frontHits: 2,            // hits needed on the thick front armour (one is enough from the side or back)
+    speed: 4.2,              // how fast enemy tanks drive, metres per second
+    sees: 520,               // how far away they notice you
+  },
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)
