@@ -20,6 +20,17 @@ const CONFIG = {
     hard:   { damage: 1.3, grenadeEvery: 5.5, rocksEvery: 9, cutTime: 4.5, cutAt: [0.4, 0.62, 0.84] },
   },
   walk: { speed: 3, run: 5.4 }, // metres per second
+  men: {                     // the soldiers and the landing craft
+    on: true, falls: true, duck: true, // real human moves; several ways of falling; men flinch at near shots
+    near: 8,                 // men closer than this are drawn in full detail, in metres (higher = nicer, slower)
+    one: 30,                 // still men farther than this are drawn as one simple shape (quicker)
+    far: 130, farCraft: 70,  // men farther than this aren't drawn (on land, and in the landing craft)
+    climbSpeed: 0.62,        // how fast the others climb, metres per second
+    craftSpeed: 3.4, waves: 1, // the landing craft: metres per second; how much they pitch and roll (0 = flat sea)
+  },
+  site: {                    // the bunkers, the lane and the orchard
+    leavesFar: 330,          // hedges and trees farther than this aren't drawn, in metres
+  },
   land: {
     craters: 210,            // bomb and shell craters
     grass: 3600,             // tufts of grass near the edge

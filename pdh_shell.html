@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>WW2: Pointe du Hoc (rope climb tryout)</title>
+<title>WW2: Pointe du Hoc (tryout)</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#1b1f20;color:#f3efe3;font:600 15px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -36,7 +36,7 @@ button.on{background:#e8dfc8;color:#1b1f20}button.go{background:#a8462b;border-c
 <button id="menuBtn" class="hide">Menu</button><button id="jump">JUMP</button>
 <div id="menu" class="screen hide"><div class="card">
   <h1>Pointe du Hoc</h1>
-  <p>6 June 1944. The Rangers' rope climb, first tryout: about 90 feet of cliff.</p>
+  <p>6 June 1944, tryout. Climb about 90 feet of cliff with the Rangers, or look round: the landing craft, the bunkers, the sunken lane and the hidden guns.</p>
   <p id="how"></p>
   <p>Climbing tires your arms: stop for a moment, or stand on a ledge, to rest them. Swing away from grenades and rocks. If the hook slips, hold still. If they cut your rope, jump to the next one. The rope ladder is easier, but you can't swing as far on it.</p>
   <div class="row" id="levels"></div>
@@ -66,13 +66,14 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.0
 const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fly: false, jumped: true, drag: false }, keys = {}, stick = { id: null, x: 0, y: 0, x0: 0, y0: 0 }, eye = { id: null, x: 0, y: 0 }; let mode = 'menu', jumpAsk = false;
 //CLIMB
 //SOUND
-const VIEWS = [['Out at sea', -14, 2.2, 150, 0, 0.1, true], ['Beach', -2, 0, 17, -0.25, 0.32], ['Foot of the ropes', 4, 0, 9, 0.1, 0.75], ['The tip', 60, 0, 28, -0.9, 0.12], ['Clifftop', 6, 0, -5, 0.9, -0.12], ['Craters', 60, 0, -40, -2.6, -0.12], ['From the air', -110, 62, 130, -0.85, -0.28, true]];
-function go(k) { const [, x, y, z, yaw, pitch, fly] = VIEWS[k]; Object.assign(me, { x, z, yaw, pitch, fly: !!fly, y: fly ? y : iwH(x, z) + 1.65, jumped: true }); }
+const VIEWS = [['Out at sea', -14, 2.2, 150, 0, 0.1, true], ['Beach', -2, 0, 17, -0.25, 0.32], ['Foot of the ropes', 4, 0, 9, 0.1, 0.75], ['The tip', 60, 0, 28, -0.9, 0.12], ['Clifftop', 6, 0, -5, 0.9, -0.12], ['Craters', 60, 0, -40, -2.6, -0.12], ['From the air', -110, 62, 130, -0.85, -0.28, true], ['In a landing craft', 0, 0, 0, 0, 0.04], ['Rangers on the beach', -8.5, 0, 15, 0.12, 0.2], ['The gun bunker', 57, 0, -36, 0.25, 0.03], ['A gun pit', 7, 0, -76, 3.0, -0.12], ['The lookout', 137, 0, 84, -0.55, 0.05], ['The sunken lane', 51, 0, -183, -0.75, 0], ['The hidden guns', 119, 0, -262, -1.75, 0.02], ['Germans at the edge', 6.5, 0, -8.5, 2.6, -0.05]];
+function go(k) { const [name, x, y, z, yaw, pitch, fly] = VIEWS[k]; me.ride = name === 'In a landing craft' ? LC.list[1] : null; if (mode === 'look') CL.say(name, 1.8); Object.assign(me, { x, z, yaw, pitch, fly: !!fly, y: fly ? y : iwH(x, z) + 1.65, jumped: true }); }
 const input = () => { const a = (p, q) => (keys[p] || keys[q] ? 1 : 0); return { up: clamp(a('KeyW', 'ArrowUp') - a('KeyS', 'ArrowDown') + stick.y, -1, 1), side: clamp(a('KeyD', 'ArrowRight') - a('KeyA', 'ArrowLeft') + stick.x, -1, 1), haul: !!keys.ShiftLeft || !!keys.ShiftRight || stick.y > 0.93 }; };
 function walk(dt, I) {
+  if (me.ride) { phOn(me.ride, 0.05, LC.floor + 1.68, -2.1, camera.position); me.x = camera.position.x; me.y = camera.position.y; me.z = camera.position.z; const r = me.ride.g.rotation; camera.rotation.set(me.pitch - r.x * 0.6, me.yaw, -r.z * 0.6); return; } // (you stand at the back of it)
   const m = Math.hypot(I.up, I.side); if (m > 0.08) {
     const v = (me.fly ? 24 : I.haul ? CONFIG.walk.run : CONFIG.walk.speed) / Math.max(1, m), sx = -Math.sin(me.yaw), sz = -Math.cos(me.yaw), dx = (I.up * sx - I.side * sz) * v * dt, dz = (I.up * sz + I.side * sx) * v * dt;
-    const ok = (x, z) => { if (me.fly) return true; const d = iwInland(x, z), was = iwInland(me.x, me.z); if (was > 0 ? d < 1.4 : d > -2.7) return was > 0 ? d > was : d < was; if (iwSolids.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] * 0.8 + 0.25)) return false; const h = iwH(x, z); return h > -1 && h - iwH(me.x, me.z) < 0.35 + 2 * Math.hypot(x - me.x, z - me.z); };
+    const ok = (x, z) => { if (me.fly) return true; const d = iwInland(x, z), was = iwInland(me.x, me.z); if (was > 0 ? d < 1.4 : d > -2.7) return was > 0 ? d > was : d < was; if (phBlocked(x, z) && !phBlocked(me.x, me.z)) return false; if (iwSolids.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] * 0.8 + 0.25)) return false; const h = iwH(x, z); return h > -1 && h - iwH(me.x, me.z) < 0.35 + 2 * Math.hypot(x - me.x, z - me.z); };
     if (ok(me.x + dx, me.z + dz)) { me.x += dx; me.z += dz; } else if (ok(me.x + dx, me.z)) me.x += dx; else if (ok(me.x, me.z + dz)) me.z += dz; me.bob = (me.bob || 0) + v * dt;
   }
   if (!me.fly) me.y += (Math.max(iwH(me.x, me.z), -1) + 1.65 - me.y) * Math.min(1, dt * 12); else me.y = Math.max(me.y + (keys.KeyE ? 14 * dt : keys.KeyQ ? -14 * dt : 0), iwH(me.x, me.z) + 1.5);
@@ -88,11 +89,11 @@ CL.done = () => { const t = CL.time, old = bestTimes[level]; if (!(old <= t)) { 
 function levels() { $('levels').replaceChildren(...['easy', 'normal', 'hard'].map(k => { const b = document.createElement('button'); b.textContent = k[0].toUpperCase() + k.slice(1); b.className = k === level ? 'on' : ''; b.onclick = () => { level = k; try { localStorage.setItem('ww2-pdh-level', k); } catch (e) {} levels(); }; return b; })); $('bestLine').textContent = bestTimes[level] ? `Best time on ${level}: ${time(bestTimes[level])}` : ''; $('how').textContent = touch ? 'Left thumb: up climbs, left and right swing you along the wall; push it all the way up to haul hard. JUMP takes you to the next rope. Drag on the right to look.' : 'W climbs, A and D swing you along the wall, Shift hauls hard, Space jumps to the next rope. Drag to look round.'; }
 function menu() { mode = 'menu'; levels(); clReset(); go(0); show('menu'); }
 function start() { sndOn(); CL.level = CF[level]; clReset(); mode = 'climb'; for (const k in keys) keys[k] = false; Object.assign(me, { x: 2.6, z: 19, yaw: 0.02, pitch: 0.2, fly: false, jumped: true }); me.y = iwH(me.x, me.z) + 1.65; show(''); CL.say('Get to the ropes!', 2.6); }
-function look() { sndOn(); mode = 'look'; clReset(); viewK = 0; go(0); show(''); $('hud').classList.add('hide'); hint((touch ? 'Left thumb moves, drag on the right to look.' : 'WASD moves, drag to look, number keys 1 to 7 for places.') + ' '); $('jump').style.display = touch ? 'block' : 'none'; $('jump').textContent = 'NEXT PLACE'; $('jump').style.fontSize = '14px'; }
+function look() { sndOn(); mode = 'look'; clReset(); viewK = 0; go(0); show(''); $('hud').classList.add('hide'); hint((touch ? 'Left thumb moves, drag on the right to look.' : 'WASD moves, drag to look, N or the number keys for places.') + ' '); $('jump').style.display = 'block'; $('jump').textContent = 'NEXT PLACE'; $('jump').style.fontSize = '14px'; }
 $('goBtn').onclick = $('againBtn').onclick = () => { $('jump').textContent = 'JUMP'; $('jump').style.fontSize = ''; start(); }; $('lookBtn').onclick = look; $('menuBtn').onclick = $('endMenu').onclick = menu; $('topBtn').onclick = () => { look(); go(4); viewK = 4; };
 function act() { if (mode === 'look') { viewK = (viewK + 1) % VIEWS.length; go(viewK); } else jumpAsk = true; }
 $('jump').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); act(); });
-addEventListener('keydown', e => { if (e.repeat) return; if (/^(Arrow|Space)/.test(e.code) && mode !== 'menu' && mode !== 'end') e.preventDefault(); keys[e.code] = true; if (e.code === 'Space') { if (mode === 'climb') jumpAsk = true; } if (e.code === 'KeyR' && mode === 'climb') start(); if (e.code === 'Escape' && mode !== 'menu') menu(); const n = '1234567'.indexOf(e.key); if (mode === 'look' && n >= 0) go(viewK = n); });
+addEventListener('keydown', e => { if (e.repeat) return; if (/^(Arrow|Space)/.test(e.code) && mode !== 'menu' && mode !== 'end') e.preventDefault(); keys[e.code] = true; if (e.code === 'Space') { if (mode === 'climb') jumpAsk = true; } if (e.code === 'KeyN' && mode === 'look') act(); if (e.code === 'KeyR' && mode === 'climb') start(); if (e.code === 'Escape' && mode !== 'menu') menu(); const n = '123456789'.indexOf(e.key); if (mode === 'look' && n >= 0) go(viewK = n); });
 addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 $('game').addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; if (touch && e.clientX < innerWidth / 2 && stick.id === null) { Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); $('stick').style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; $('stick').firstChild.style.transform = ''; } else { Object.assign(eye, { id: e.pointerId, x: e.clientX, y: e.clientY }); me.drag = true; } });
 addEventListener('pointermove', e => { if (e.pointerId === stick.id) { stick.x = clamp((e.clientX - stick.x0) / 55, -1, 1); stick.y = clamp((stick.y0 - e.clientY) / 55, -1, 1); $('stick').firstChild.style.transform = `translate(${stick.x * 40}px,${-stick.y * 40}px)`; } else if (e.pointerId === eye.id) { const dx = (e.clientX - eye.x) * 0.005; if (mode === 'climb' && CL.state !== 'foot' && CL.state !== 'top') CL.look = (CL.look || 0) - dx; else me.yaw -= dx; me.pitch = clamp(me.pitch - (e.clientY - eye.y) * 0.004, -1.35, 1.35); eye.x = e.clientX; eye.y = e.clientY; } });
@@ -108,11 +109,11 @@ function step(dt) {
     clUpdate(dt, I); if (CL.state === 'rope') { const c = CL.cutting && CL.cutting.R === CL.rope; hint(c ? `Rope going in ${Math.ceil(CL.cutting.t)}: swing and JUMP` : CL.rope.slip ? 'Hold still!' : CL.onLedge && CL.grip < 90 ? 'On a ledge: rest here' : CL.time < 30 && CL.y < 9 ? (touch ? 'Up: climb · left, right: swing · JUMP: next rope' : 'W climb · A D swing · Space jump to the next rope · Shift haul') : ''); } else if (CL.state !== 'foot') hint('');
     const R = CL.rope; $('high').textContent = R ? `${Math.max(0, Math.round((CL.y - R.low - 0.75) * 3.28))} of ${Math.round((R.top - R.low - 1.5) * 3.28)} ft` : 'On the beach'; $('clock').textContent = time(CL.time); $('hpBar').style.width = Math.max(0, CL.hp) + '%'; $('gripBar').style.width = CL.grip + '%'; $('gripBar').style.background = CL.grip < 25 ? '#e2632e' : '';
   } else { walk(dt, mode === 'end' ? { up: 0, side: 0 } : I); clUpdate(dt, { up: 0, side: 0 }); }
-  iwUpdate(dt, me.jumped); me.jumped = false; sndUpdate(dt);
+  phMenUpdate(dt); iwUpdate(dt, me.jumped); phSiteUpdate(); me.jumped = false; sndUpdate(dt);
 }
 let last = 0, slow = 0, ready = false;
 function loop(now) { requestAnimationFrame(loop); if (!ready) return; const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; step(dt); renderer.render(scene, camera); slow = slow * 0.97 + (raw > 0.027 && raw < 0.5 ? 0.03 : 0); if (slow > 0.6 && sharp > 1) { sharp = Math.max(1, sharp - 0.25); slow = 0; renderer.setPixelRatio(sharp); size(); } } // (a slower device gets a slightly softer picture)
-setTimeout(() => { try { iwBuild(scene); clBuild(scene); menu(); me.jumped = true; $('load').remove(); ready = true; last = performance.now(); } catch (e) { $('load').textContent = 'The cliff could not be made: ' + e.message; throw e; } }, 60);
+setTimeout(() => iwLoadShapes(['pointe.glb', 'ww2weapons.glb']).then(() => { try { iwBuild(scene); phSiteBuild(scene); clBuild(scene); phMenBuild(scene); menu(); me.jumped = true; $('load').remove(); ready = true; last = performance.now(); } catch (e) { $('load').textContent = 'The cliff could not be made: ' + e.message; throw e; } }, e => { $('load').textContent = 'Could not load: ' + e.message + '. Check your connection and reload the page.'; }), 60);
 requestAnimationFrame(loop);
 </script>
 </body>

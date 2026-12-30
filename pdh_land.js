@@ -51,17 +51,42 @@ function phLow(x, z, d) { // the beach: shingle, with banks of fallen cliff here
 }
 const phHigh = (x, z) => PH_TOP - 5 * iwStep(260, 700, Math.abs(x)) + (iwNoise(x / 55 + 9, z / 55) - 0.5) * 3 + (iwNoise(x / 17, z / 17) - 0.5) * 1.1 + 9 * iwStep(-250, -900, z) * iwNoise(x / 260, z / 260);
 
+/* ---------- Where the battery stands: [across, toward the sea, turned]. The ground is levelled and dug out to fit ---------- */
+const PH_SITE = {
+  casemate: [[52, -52, 0.1], [104, -30, 0.22]], pit: [[10, -66, 0], [-36, -48, -0.1], [150, -12, 0.3]], lookout: [[146, 69, 0]], shelter: [[26, -108, 0.2], [122, -100, -0.3]], wreck: [[84, -90, 0.5], [-66, -76, 1.2]],
+  gun: [[130, -268, 1.5], [152, -261, 1.62], [141, -287, 1.45], [168, -281, 1.6], [179, -302, 1.5]], // the hidden guns, turned toward Utah Beach
+  orchard: [102, 192, -318, -250], lane: [[44, -174], [56, -190], [80, -211], [91, -232], [112, -250], [117, -258]], // the lane down to them, sunk between hedges
+};
+const PH_SIZE = { casemate: [7.6, 9.2], pit: [6.4, 6.4], lookout: [5.2, 6.6], shelter: [5, 5.6], wreck: [4.5, 4.5], gun: [4.5, 5] }; // half width and half depth of the level ground
+const phRoad = x => -168 + 7 * Math.sin(x / 75); // the coast road runs across, behind the battery
+const phPads = []; for (const k in PH_SIZE) for (const [x, z, a] of PH_SITE[k]) phPads.push({ k, x, z, s: Math.sin(a), c: Math.cos(a), w: PH_SIZE[k][0], d: PH_SIZE[k][1], R: Math.hypot(...PH_SIZE[k]) + 5, y: phHigh(x, z) + 0.15 });
+const phLane = (x, z) => { let best = 99, L = PH_SITE.lane, n = L.length - 1; for (let i = 0; i < n; i++) { const [ax, az] = L[i], dx = L[i + 1][0] - ax, dz = L[i + 1][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t) + (i === 0 ? 4 * (1 - iwStep(0, 0.45, t)) : i === n - 1 ? 4 * iwStep(0.2, 1, t) : 0); if (d < best) best = d; } return best; };
+function phDig(h, x, z) {
+  for (const p of phPads) {
+    const dx = x - p.x, dz = z - p.z; if (dx > p.R || dx < -p.R || dz > p.R || dz < -p.R) continue; const a = dx * p.c - dz * p.s, b = dx * p.s + dz * p.c, k = 1 - iwStep(0.2, 5, Math.hypot(Math.max(Math.abs(a) - p.w, 0), Math.max(Math.abs(b) - p.d, 0))); let t = p.y - 0.06;
+    if (p.k === 'pit') { if (Math.hypot(a, b) < 6.05) t = p.y - 1.06; else if (Math.abs(a) < 1.6 && b < -4) t = p.y - 1.06 * iwStep(-10.5, -6.2, b); } else if (p.k === 'shelter' && Math.abs(a) < 1.2 && b > 2.3 && b < 5.8) t = p.y - 1.35 * iwStep(5.8, 3.4, b); else if (p.k === 'casemate' && Math.abs(a) < 6 && Math.abs(b) < 7) t = p.y - 0.16;
+    h += (t - h) * k;
+  }
+  if (z < -150 && z > -330) { const r = Math.abs(z - phRoad(x)); if (r < 9) h += (phHigh(x, phRoad(x)) + 0.12 - h) * (1 - iwStep(3, 9, r)); if (x > 30 && x < 130 && z > -265) { const l = phLane(x, z); if (l < 7) h += -1.4 * (1 - iwStep(1.3, 3, l)) + 0.8 * iwStep(2.4, 3.8, l) * (1 - iwStep(4.6, 7, l)); } }
+  return h;
+}
+const phWorn = (x, z) => { let w = z < -170 && x > 30 && x < 130 ? 0.95 * (1 - iwStep(1, 2.6, phLane(x, z))) : 0; for (const p of phPads) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.R) w = Math.max(w, (p.k === 'gun' ? 0.5 : 0.85) * (1 - iwStep(p.R - 7, p.R, d))); } return w; }; // bare earth
+const phFree = (x, z, s = 0) => z > 60 && phPads.every(p => p.z < 60 || Math.hypot(p.x - x, p.z - z) > p.R) || !(phPads.some(p => { const dx = x - p.x, dz = z - p.z; return p.k !== 'wreck' && Math.abs(dx * p.c - dz * p.s) < p.w && Math.abs(dx * p.s + dz * p.c) < p.d; }) || Math.abs(z - phRoad(x)) < 3 + s || (z < -170 && z > -262 && x > 30 && x < 130 && phLane(x, z) < 1.8 + s)); // no stones or grass indoors, on the road or in the lane
+const PH_TALL = { casemate: [6.7, 7.5, 5.2], lookout: [4.7, 5.4, 3.4], shelter: [4.4, 3.6, 1.2], wreck: [3.4, 3, 1.8] }; // (for the shadows they throw)
+const phTrees = []; { const [x0, x1, z0, z1] = PH_SITE.orchard; for (let i = 0; i < 11; i++) for (let j = 0; j < 9; j++) { const x = x0 + 5 + i * 8 + (iwHash(i, j) - 0.5) * 2, z = z0 + 4 + j * 7.6 + (iwHash(j, i + 40) - 0.5) * 2; if (x > x1 - 2 || z > z1 - 3 || iwHash(i + 9, j) < 0.1 || PH_SITE.gun.some(g => Math.hypot(g[0] - x, g[1] - z) < 6.2) || Math.hypot(x - 117, z + 256) < 6) continue; phTrees.push([x, z]); } }
+function phTall(x, z) { let t = 0; for (const p of phPads) { const T = PH_TALL[p.k]; if (!T) continue; const dx = x - p.x, dz = z - p.z; if (Math.abs(dx * p.c - dz * p.s) < T[0] && Math.abs(dx * p.s + dz * p.c) < T[1]) t = Math.max(t, T[2]); } if (z < -172 && z > -262 && x > 30 && x < 130) { const l = phLane(x, z); if (l > 3.6 && l < 5.6) t = 2; } if (z < -245 && z > -322 && x > 95) for (const [a, b] of phTrees) if (Math.abs(a - x) < 1.9 && Math.abs(b - z) < 1.9) t = 3.4; return t; }
+
 /* ---------- Bomb and shell craters (the same ones every time) ---------- */
 const iwCraters = new Map(), iwCraterList = [];
 {
   const add = (x, z, r) => { iwCraterList.push([x, z, r]); const R = r * 1.7; for (let i = Math.floor((x - R) / 16); i <= Math.floor((x + R) / 16); i++) for (let j = Math.floor((z - R) / 16); j <= Math.floor((z + R) / 16); j++) { const k = i * 1000 + j; if (!iwCraters.has(k)) iwCraters.set(k, []); iwCraters.get(k).push([x, z, r]); } };
   let n = 0; for (let k = 0; n < IW.craters && k < 9000; k++) {
-    const x = -150 + iwHash(k, 1) * 400, z = -170 + iwHash(k, 2) * 280, d = iwInland(x, z), r = d < 0 ? 1.2 + iwHash(k, 3) * 2 : 2 + Math.pow(iwHash(k, 3), 1.7) * 7.5; if (d < -17 || (d < 0 && (d > -r - 4 || k % 5)) || (d > 0 && d < 2) || (x > PH_WALL[0] - r * 1.8 && x < PH_WALL[1] + r * 1.8 && z > -r * 1.8 - 5)) continue;
+    const x = -150 + iwHash(k, 1) * 400, z = -170 + iwHash(k, 2) * 280, d = iwInland(x, z), r = d < 0 ? 1.2 + iwHash(k, 3) * 2 : 2 + Math.pow(iwHash(k, 3), 1.7) * 7.5; if (phPads.some(p => Math.hypot(p.x - x, p.z - z) < p.R - 3 + r * 1.3) || Math.abs(z - phRoad(x)) < 5 + r * 1.5) continue; if (d < -17 || (d < 0 && (d > -r - 4 || k % 5)) || (d > 0 && d < 2) || (x > PH_WALL[0] - r * 1.8 && x < PH_WALL[1] + r * 1.8 && z > -r * 1.8 - 5)) continue;
     if (iwHash(k, 4) > iwStep(-170, -70, z) * iwStep(-150, -40, x) + 0.12) continue; if (iwCraterList.some(c => Math.hypot(c[0] - x, c[1] - z) < (c[2] + r) * 0.82)) continue; add(x, z, r); n++;
   }
 }
 const phHole = (h, x, z, low) => { const list = iwCraters.get(Math.floor(x / 16) * 1000 + Math.floor(z / 16)); if (list) for (const [cx, cz, r] of list) { if (low !== r < 3.3 && low) continue; const q = Math.hypot(x - cx, z - cz) / r + (iwNoise(x / 2.1, z / 2.1) - 0.5) * 0.3 + (iwNoise(x / 0.8, z / 0.8) - 0.5) * 0.08; if (q < 1.7) h += q < 1 ? -Math.min(3.4, r * 0.42) * (1 - q * Math.abs(q)) + 0.13 * r * q * q : 0.13 * r * (1 - iwStep(1, 1.7, q)); } return h; };
-const phSheet = [(x, z) => phHole(phLow(x, z, iwInland(x, z)), x, z, true), (x, z) => phHole(phHigh(x, z), x, z, false)]; // 0 = the beach, 1 = the top
+const phSheet = [(x, z) => phHole(phLow(x, z, iwInland(x, z)), x, z, true), (x, z) => phDig(phHole(phHigh(x, z), x, z, false), x, z)]; // 0 = the beach, 1 = the top
 const iwH0 = (x, z) => phSheet[iwInland(x, z) > 0 ? 1 : 0](x, z);
 const iwCache = [new Map(), new Map()]; // corners of the 1 m squares near you, worked out once
 const phCorner = (k, i, j) => { const C = iwCache[k], n = (i + 4000) * 10000 + j + 4000; let h = C.get(n); if (h === undefined) { if (C.size > 60000) C.clear(); h = phSheet[k](i, j); C.set(n, h); } return h; };
@@ -111,7 +136,7 @@ const IW_SUN = V(...IW.sunFrom).normalize();
 const IW_MAP = { x0: -768, z0: -330, w: 1536, d: 540, nx: 768, nz: 270 }; // 2 m a dot
 function iwPicture() {
   const { x0, z0, w, nx, nz } = IW_MAP, cs = w / nx, H = new Float32Array(nx * nz), out = new Uint8Array(nx * nz * 4);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) H[j * nx + i] = iwH0(x0 + (i + 0.5) * cs, z0 + (j + 0.5) * cs);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + 0.5) * cs, z = z0 + (j + 0.5) * cs; H[j * nx + i] = iwH0(x, z) + (z < 90 && x > -80 && x < 200 ? phTall(x, z) : 0); }
   const at = (i, j) => i < 0 || j < 0 || i >= nx || j >= nz ? -9 : H[Math.floor(j) * nx + Math.floor(i)], flat = Math.hypot(IW_SUN.x, IW_SUN.z), ux = IW_SUN.x / flat, uz = IW_SUN.z / flat, up = IW_SUN.y / flat * cs;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, h = H[k], d = iwInland(x0 + (i + 0.5) * cs, z0 + (j + 0.5) * cs); let lit = 1, open = 0;
@@ -174,7 +199,7 @@ function iwLandMat() {
       vec3 grass = turfC(p, q, fine, mid.r, sm.r); grass = mix(grass, vec3(.33, .3, .17), smoothstep(.5, .7, big.r) * .5); float blade = (texture2D(grain, vec2(p.x * 1.3, p.y) / 1.1).g - .5) * near; grass *= 1. + blade * .7;
       float f = smoothstep(-150., -210., p.y); if (f > 0.) { vec2 w = q + (big.rg - .5) * 60., cell = floor(w / vec2(120., 85.)), e = abs(fract(w / vec2(120., 85.)) - .5) * vec2(120., 85.); float h = fract(sin(dot(cell, vec2(12.99, 78.23))) * 437.5); vec3 field = h < .4 ? vec3(.2, .235, .1) : h < .7 ? vec3(.36, .335, .175) : vec3(.27, .26, .13); field *= .8 + .4 * mid.r; field = mix(vec3(.07, .09, .045), field, smoothstep(1.6, 3.4, min(60. - e.x, 42.5 - e.y) + (sm.r - .5) * 3.)); grass = mix(grass, field, f); }
       vec3 clay = clayC(mid.r, sm.r, fine); clay += (tiny.b * .5 + peb.b * .5) * near * .06; clay *= .82 + .36 * smoothstep(-.4, .6, vW.y - 31.5);
-      c = mix(grass, clay, bare); g = bump(q / 7.3, 3.4) * (1. - smoothstep(60., 220., d)) + (vec2(tiny.g, texture2D(grain, p / 1.9 + .013).g) - .5) * mix(.5, .34, bare) * near;
+      c = mix(grass, clay, bare); float rd = abs(p.y + 168. - 7. * sin(p.x / 75.)), way = 1. - smoothstep(2.5, 3.2, rd + (sm.r - .5) * .9); if (way > 0.) { vec3 gravel = mix(vec3(.3, .285, .26), vec3(.47, .45, .41), clamp(mid.r * .5 + sm.r * .4 + fine * .5 - .2, 0., 1.)); gravel *= 1. - .22 * smoothstep(.5, 0., rd) + .12 * smoothstep(.5, .1, abs(rd - 1.1)); c = mix(c, gravel, way); } g = bump(q / 7.3, 3.4) * (1. - smoothstep(60., 220., d)) + (vec2(tiny.g, texture2D(grain, p / 1.9 + .013).g) - .5) * mix(.5, .34, bare) * near;
     } else { // the beach: shingle and flat stones, clay washed down near the foot, dark and shiny where the sea reaches
       float stone = peb.g * .5 + tiny.g * .5; vec4 P1 = texture2D(pebT, (p + (sm.rg - .5) * .4) / 1.9), P2 = texture2D(pebT, q / 5.3 + .4); float n2 = 1. - smoothstep(25., 120., d); vec3 sh = mix(vec3(.32, .298, .262), vec3(.68, .64, .57), clamp(stone * .6 + mid.r * .7 - .2, 0., 1.)); sh *= mix(1., (.5 + .95 * P1.a) * (.62 + .5 * P1.r), near) * mix(1., .66 + .75 * P2.a, n2 * .8);
       sh = mix(sh, vec3(.36, .3, .24), smoothstep(.55, .75, sm.g) * .4); sh = mix(sh, vec3(.17, .175, .165), smoothstep(.6, .8, tiny.r) * .5 * near);
@@ -209,6 +234,7 @@ function iwPatch(x0, z0, size, sheet) { // one square of land with a skirt round
     const dip = ((h[k - 1] + h[k + 1] + h[k - W] + h[k + W]) / 4 - h[k]) / Math.max(1, s * 0.7), x = P[o], z = P[o + 2]; let bare = 0;
     if (sheet && z > -170) bare = 0.62 * iwStep(0.38, 0.75, iwNoise(x / 31, z / 31)) * iwStep(-160, -60, z) * iwStep(-190, -60, x); // scorched, trampled earth between the craters
     const list = size <= 256 ? iwCraters.get(Math.floor(x / 16) * 1000 + Math.floor(z / 16)) : null; if (list) for (const [cx, cz, r] of list) bare = Math.max(bare, 0.9 * (1 - iwStep(0.8, 1.65, Math.hypot(x - cx, z - cz) / r)));
+    if (sheet && size <= 256 && x > -80 && x < 200) bare = Math.max(bare, phWorn(x, z));
     MK[o / 3 * 2] = clamp(1 - dip * 1.5, 0.55, 1.22); MK[o / 3 * 2 + 1] = bare + sheet * 2; o += 3; };
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) put(i, j, 0);
   const dy = -size * 0.06 - 0.4; for (let i = 0; i <= n; i++) put(i, 0, dy); for (let i = 0; i <= n; i++) put(i, n, dy); for (let i = 0; i <= n; i++) put(0, i, dy); for (let i = 0; i <= n; i++) put(n, i, dy);
@@ -244,7 +270,7 @@ function iwLandUpdate(all) { // which squares to show from here; a few new ones 
 /* ---------- The sea: grey-green and rough, surf running up the sand, the sun on the waves ---------- */
 function iwSea() {
   const g = new THREE.PlaneGeometry(2, 2, 1, 1).rotateX(-Math.PI / 2), mat = iwShader('vec4 w = vec4(position.x * 9000., 0., position.z * 9000., 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;', `
-    vec2 p = vW.xz, uv = (p - box.xy) * box.zw, dp = p - dry.xy, dl = vec2(dp.x * dry.w - dp.y * dry.z, dp.x * dry.z + dp.y * dry.w); if (abs(dl.x) < 1.05 && dl.y > -3.62 && dl.y < 1.3) discard; // (no water inside the landing vehicle)
+    vec2 p = vW.xz, uv = (p - box.xy) * box.zw, dp = p - dry.xy, dl = vec2(dp.x * dry.w - dp.y * dry.z, dp.x * dry.z + dp.y * dry.w); if (abs(dl.x) < 1.2 && dl.y > -5.6 && dl.y < 5.7) discard; // (no water inside the landing craft)
     float d = distance(vW, cameraPosition), on = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
     float deep = mix(8., 8. - texture2D(isle, uv).b * 16., on); vec3 V = normalize(cameraPosition - vW);
     float t = time; vec2 r1 = vec2(p.x * .82 - p.y * .57, p.x * .57 + p.y * .82), r2 = vec2(p.x * .34 + p.y * .94, p.x * -.94 + p.y * .34);
@@ -269,7 +295,7 @@ function iwSea() {
 function iwSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), iwShader('vD = position; vW = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww;', `
     vec3 D = normalize(vD); float up = max(D.y, 0.), s = max(dot(D, sun), 0.);
-    vec3 c = mix(hazeC, zenC, pow(up, .5)); c += sunC * (.05 * pow(s, 6.) + .16 * pow(s, 60.) + 6. * smoothstep(.99985, .99995, s));
+    vec3 c = mix(hazeC, zenC, pow(up, .5)); c += sunC * (.05 * pow(s, 6.) + .16 * pow(s, 60.) + 1.1 * pow(s, 1800.) + 1.6 * smoothstep(.99978, .99999, s));
     if (D.y > .02) { vec2 q = D.xz / (D.y + .12); float n = texture2D(grain, q * .11 + time * .0004).r * .6 + texture2D(grain, q * .31 + time * .0007).r * .3 + texture2D(grain, q * .9).r * .12;
       float n2 = texture2D(grain, q * .11 + sun.xz * .02 + time * .0004).r * .6 + texture2D(grain, q * .31 + sun.xz * .03 + time * .0007).r * .3 + .06;
       float cl = smoothstep(.52, .74, n) * smoothstep(.02, .16, D.y); c = mix(c, mix(vec3(.62, .66, .72), vec3(1., .985, .95), clamp(.55 + (n - n2) * 5., 0., 1.)), cl * .85); }
@@ -289,7 +315,7 @@ const iwLitMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors:
 const iwMats = {};
 function iwScatter(G, geo, n, place, far = 1, mat = iwMats.lit) { // many copies of one shape, in groups by area so the ones behind you aren't drawn
   const cell = new Map(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
-  for (let k = 0, made = 0; made < n && k < n * 12; k++) { const p = place(k); if (!p) continue; made++; if (p.solid) iwSolids.push([p.x, p.z, p.solid, p.stump]); const key = Math.floor(p.x / 170) + ',' + Math.floor(p.z / 170); if (!cell.has(key)) cell.set(key, []); cell.get(key).push(p); }
+  for (let k = 0, made = 0; made < n && k < n * 12; k++) { const p = place(k); if (!p || !phFree(p.x, p.z, p.s) || (mat === iwMats.lit && p.z < -175 && iwHash(k, 3) > 0.12)) continue; made++; if (p.solid) iwSolids.push([p.x, p.z, p.solid, p.stump]); const key = Math.floor(p.x / 170) + ',' + Math.floor(p.z / 170); if (!cell.has(key)) cell.set(key, []); cell.get(key).push(p); }
   for (const list of cell.values()) {
     const c = V(); list.forEach(p => c.add(V(p.x, p.y, p.z))); c.divideScalar(list.length); const g = geo.clone(), I = new THREE.InstancedMesh(g, mat, list.length); I.position.copy(c); let r = 0;
     list.forEach((p, i) => { I.setMatrixAt(i, M.compose(V(p.x - c.x, p.y - c.y, p.z - c.z), Q.setFromEuler(E.set(p.rx || 0, p.ry || 0, p.rz || 0)), V(p.s * (p.sx || 1), p.s * (p.sy || 1), p.s * (p.sz || 1)))); r = Math.max(r, Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) + p.s * 6); });
@@ -325,8 +351,8 @@ function iwSmokeUpdate(dt) { for (const m of iwSmoke.list) { const u = m.userDat
 /* ---------- Small stones and bits of shell in the sand round your feet ---------- */
 const iwBits = { m: null, x: 1e9, z: 1e9 };
 function iwBitsUpdate() {
-  const B = iwBits, x0 = camera.position.x, z0 = camera.position.z; if (!B.m || Math.hypot(x0 - B.x, z0 - B.z) < 3) return; B.x = x0; B.z = z0; let n = 0; const max = B.m.instanceMatrix.count, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), R = 20, c = 0.9, W = Math.ceil(R / c), i0 = Math.round(x0 / c), j0 = Math.round(z0 / c), P = V(), S = V();
-  if (camera.position.y - iwH(x0, z0) < 12) for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) { const a = i0 + i, b = j0 + j, h = iwHash(a, b); if (h > 0.55) continue; const x = (a + iwHash(b, a)) * c, z = (b + h * 1.8) * c, y = iwH(x, z); if (y < 0.35) continue; const s = (y < 9 ? 0.03 : 0.012) + Math.pow(iwHash(a + 5, b), 5) * (y < 9 ? 0.17 : 0.09); M.compose(P.set(x, y + s * 0.2, z), Q.setFromEuler(E.set(h * 9, h * 30, 0)), S.set(s * 1.4, s, s)); B.m.setMatrixAt(n++, M); }
+  const B = iwBits, x0 = camera.position.x, z0 = camera.position.z; if (!B.m || Math.hypot(x0 - B.x, z0 - B.z) < 3) return; B.x = x0; B.z = z0; let n = 0; const max = B.m.instanceMatrix.count, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), R = 20, c = 0.9, y0 = camera.position.y > PH_TOP - 5, W = Math.ceil(R / c), i0 = Math.round(x0 / c), j0 = Math.round(z0 / c), P = V(), S = V();
+  if (camera.position.y - iwH(x0, z0) < 12) for (let r = 0; r <= W && n < max; r++) for (let j = -r; j <= r && n < max; j++) for (let i = -r; i <= r && n < max; i += Math.abs(j) === r ? 1 : Math.max(1, 2 * r)) { const a = i0 + i, b = j0 + j, h = iwHash(a, b); if (h > 0.55 || (z0 < 6 && y0 && h > 0.1)) continue; const x = (a + iwHash(b, a)) * c, z = (b + h * 1.8) * c, y = iwH(x, z); if (y < 0.35) continue; const s = (y < 9 ? 0.03 : 0.012) + Math.pow(iwHash(a + 5, b), 5) * (y < 9 ? 0.17 : 0.09); M.compose(P.set(x, y + s * 0.2, z), Q.setFromEuler(E.set(h * 9, h * 30, 0)), S.set(s * 1.4, s, s)); B.m.setMatrixAt(n++, M); }
   B.m.count = n; B.m.instanceMatrix.needsUpdate = true;
 }
 
