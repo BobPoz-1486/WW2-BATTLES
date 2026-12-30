@@ -64,6 +64,21 @@ const CONFIG = {
     scoring: { zero: 600, spot: 1000, join: 400, health: 15, fuel: 8 },
     medals: { gold: 3 * 60 + 30, silver: 5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
   },
+  // Part 2: The Dive
+  strike: {
+    height: 3400,            // how high you arrive, in metres (3400 = about 11,000 feet)
+    closeEnough: { easy: 14, normal: 5, hard: 0 }, // a bomb this near the side of the carrier still counts, in metres
+    shipTurn: { easy: 0, normal: 0.01, hard: 0.022 }, // how hard the carrier turns to dodge your bomb
+    guns: { easy: 0.6, normal: 1, hard: 1.35 }, // how much the ships shoot at you
+    shellDamage: 6, tracerDamage: 3, // what a near shell burst, and a machine gun hit, take from your plane (you have 100)
+    lowHeight: 50,           // below this height the ships' guns can hardly hit you, in metres
+    breaks: 3,               // how many times the Zero behind you attacks
+    breakTime: { easy: 2.6, normal: 1.9, hard: 1.35 }, // seconds you have to bank away when Walt shouts
+    zeroDamage: 14,          // what it costs when you are too slow
+    away: 5200,              // how far you must get from the burning carrier, in metres
+    scoring: { hit: 3000, middle: 1500, dodge: 400, zero: 600, health: 15 }, // middle: extra points for a bomb in the middle of the deck
+    medals: { gold: 2 * 60 + 40, silver: 4 * 60, deathPenalty: 20 },
+  },
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
   sound: 0.8,                // 0 = silent, 1 = loud
 };

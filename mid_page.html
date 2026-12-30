@@ -90,6 +90,15 @@ body.rear .fly,body:not(.rear) .gun{display:none!important}
 #from{position:fixed;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .3s;pointer-events:none}#from::before{content:"";position:absolute;left:-22px;top:-24vmin;border:22px solid transparent;border-top-width:0;border-bottom:16px solid #dc1e1e}
 #glasses{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at calc(100% - 19vmin) 50%,transparent 36vmin,#000 37.5vmin),radial-gradient(circle at 19vmin 50%,transparent 36vmin,#000 37.5vmin);background-size:50% 100%;background-repeat:no-repeat;background-position:left,right}#glasses.on{opacity:1}
 body.glass #nose,body.glass #aim{display:none!important}
+#mark{width:46px;height:46px;margin:-23px 0 0 -23px;border:3px solid #ffd34d;border-radius:50%;box-shadow:0 0 4px #000a,inset 0 0 4px #000a}
+#mark:after{content:"";position:absolute;left:17px;top:17px;width:6px;height:6px;border-radius:50%;background:#ffd34d}
+#mark.good{border-color:#7dff8a}#mark.good:after{background:#7dff8a}
+#bomb{right:calc(22px + env(safe-area-inset-right));bottom:calc(52px + env(safe-area-inset-bottom));width:92px;height:92px;background:rgba(160,50,30,.7)}#bomb.off{opacity:.35}
+#dive{right:calc(30px + env(safe-area-inset-right));bottom:calc(156px + env(safe-area-inset-bottom));width:80px;height:80px;background:rgba(190,140,30,.6)}#dive.on{background:#e0a53a;color:#201400}
+#eye{right:calc(126px + env(safe-area-inset-right));bottom:calc(120px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:13px}#eye.on{background:#2f6d95}
+#sight{position:fixed;pointer-events:none;display:none;background:none}#sight.on{display:block}#mark{position:fixed;left:0;top:0;pointer-events:none}
+body.touch.play.bombing:not(.rear) #bomb,body.touch.play.bombing:not(.rear) #dive,body.touch.play.bombing:not(.rear) #eye{display:flex}body.bombing #thr{display:none!important}body.back .gun,body.back #fire,body:not(.play) #mark{display:none!important}
+@media (max-width:760px),(max-height:480px){#bomb{width:80px;height:80px;bottom:calc(40px + env(safe-area-inset-bottom))}#dive{width:68px;height:68px;bottom:calc(128px + env(safe-area-inset-bottom))}#eye{width:58px;height:58px;right:calc(108px + env(safe-area-inset-right));bottom:calc(98px + env(safe-area-inset-bottom))}}
 #title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 clamp(24px,5vw,44px) Oswald,sans-serif;opacity:0;transition:opacity .5s;pointer-events:none;z-index:3;text-align:center}
 @media (max-height:480px){body.touch #crew{left:calc(160px + env(safe-area-inset-left));right:calc(250px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;font-size:15px;line-height:1.25;bottom:calc(64px + env(safe-area-inset-bottom))}#msg{top:17%;font-size:20px}#panel b{font-size:16px}#panel .bar{width:56px}#fire{width:92px;height:92px}.tag{font-size:14px;padding:4px 9px}.tag b{font-size:18px}#obj{top:calc(64px + env(safe-area-inset-top));font-size:13px;max-width:40vw}#thr{right:calc(30px + env(safe-area-inset-right))!important;bottom:calc(56px + env(safe-area-inset-bottom))!important}}
 #thr{right:calc(40px + env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom))}
@@ -99,13 +108,13 @@ body.glass #nose,body.glass #aim{display:none!important}
 <body>
 <canvas id="game"></canvas>
 <div id="vignette"></div><div id="hurt"></div><div id="grey"></div>
-<div id="glasses"></div><div id="nose" class="fly"></div><div id="aim"><i></i><span></span></div><div id="lead" class="gun"></div><div id="from"></div>
+<div id="glasses"></div><div id="nose" class="fly"></div><canvas id="sight"></canvas><div id="mark" class="fly"></div><div id="aim"><i></i><span></span></div><div id="lead" class="gun"></div><div id="from"></div>
 <div id="hud" class="hide">
   <div class="top"><div class="tag"><span id="phaseName"></span><br><b id="clock"></b></div><div class="right"><button id="pauseBtn" aria-label="Pause">II</button></div></div>
   <div id="msg"></div><div id="crew"></div><div id="hint"></div><div id="obj"></div>
 </div>
 <div id="panel"><span class="fly"><b id="mph">0</b><small>mph</small></span><span class="fly"><b id="feet">0</b><small>feet</small></span><span class="fly"><small>Fuel</small><div class="bar" id="fuelBar"><i></i></div></span><span class="gun"><b id="kills">0</b><small>Zeros down</small></span><span class="gun"><small id="heatS">Guns ready</small><div class="bar" id="heatBar"><i></i></div></span><span><small>Plane</small><div class="bar" id="hull"><i></i></div></span></div>
-<div id="stick" class="pad"><i></i></div><div id="thr" class="pad"><span>POWER</span><i></i></div><button id="fire" class="pad">FIRE</button>
+<div id="stick" class="pad"><i></i></div><div id="thr" class="pad"><span>POWER</span><i></i></div><button id="fire" class="pad">FIRE</button><button id="eye" class="pad">SIGHT</button><button id="dive" class="pad">DIVE</button><button id="bomb" class="pad">BOMB</button>
 <div id="fade"></div><div id="title"></div>
 
 <div id="menu" class="screen">
@@ -114,15 +123,17 @@ body.glass #nose,body.glass #aim{display:none!important}
     <p class="date">4 June 1942 · The Pacific Ocean</p>
     <p>Six months after Pearl Harbor, four Japanese aircraft carriers are heading for the tiny island of Midway. The US Navy knows they are coming. You fly a <b>Dauntless dive bomber</b> from USS <i>Enterprise</i>, with Walt Kowalski facing backwards behind you, on the machine guns.</p>
     <p><b>Part 1: The Search.</b> Take off from a crowded deck and join your squadron. The enemy isn't where they should be, and your <b>fuel is running low</b>. Fly between the clouds, follow what Walt sees on the water, and find the fleet. When Zeros attack, you jump to the <b>rear guns</b>.</p>
-    <p class="small">Part 2: The Dive and Part 3: The Last Carrier are still being built.</p>
+    <p><b>Part 2: The Dive.</b> 10:20. Four carriers lie below you. Tip over, dive two miles straight down through bursting shells, drop your bomb and pull out just above the waves. Then <b>get away, low and fast</b>.</p>
+    <p class="small">Part 3: The Last Carrier is still being built.</p>
     <p><b>Medals:</b> finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
     <div class="keys">
       <b>Flying</b><span>Mouse or arrow keys fly · W and S: power · hold the right mouse button to look round. Touch: left thumb flies, slide POWER, drag on the right to look round</span>
+      <b>Diving</b><span>F: dive and brakes · Q: bomb sight · Space: drop the bomb. Touch: DIVE, SIGHT and BOMB</span>
       <b>Rear guns</b><span>Mouse aims · click or Space fires · short bursts keep the guns cool. Touch: drag on the right (or the left thumb) aims, hold FIRE</span>
       <b>Other</b><span>P or Esc: pause</span>
     </div>
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
-    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><a class="btn alt" href="midway_look.html" style="text-decoration:none">Flying tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
+    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><button class="btn" id="part2Btn" disabled>Part 2: The Dive</button><a class="btn alt" href="midway_look.html" style="text-decoration:none">Flying tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
@@ -165,10 +176,11 @@ body.glass #nose,body.glass #aim{display:none!important}
 //SHIPS
 //GAME
 //SEARCH
+//DIVE
 setTimeout(() => {
   const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
   try { mdBuild(scene); } catch (e) { no(e); return; }
-  midLoad(['midway.glb', 'midfleet.glb']).then(() => { flyBuild(); fleetBuild(); gameBuild(); searchBuild(); toMenu(); $('startBtn').textContent = 'Part 1: The Search'; $('startBtn').disabled = false; ready = true; last = performance.now(); }).catch(no);
+  midLoad(['midway.glb', 'midfleet.glb']).then(() => { flyBuild(); fleetBuild(); gameBuild(); searchBuild(); diveBuild(); toMenu(); $('startBtn').textContent = 'Part 1: The Search'; $('startBtn').disabled = $('part2Btn').disabled = false; ready = true; last = performance.now(); }).catch(no);
 }, 60);
 requestAnimationFrame(loop);
 }

@@ -862,6 +862,21 @@ const CONFIG = {
     scoring: { zero: 600, spot: 1000, join: 400, health: 15, fuel: 8 },
     medals: { gold: 3 * 60 + 30, silver: 5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
   },
+  // Part 2: The Dive
+  strike: {
+    height: 3400,            // how high you arrive, in metres (3400 = about 11,000 feet)
+    closeEnough: { easy: 14, normal: 5, hard: 0 }, // a bomb this near the side of the carrier still counts, in metres
+    shipTurn: { easy: 0, normal: 0.01, hard: 0.022 }, // how hard the carrier turns to dodge your bomb
+    guns: { easy: 0.6, normal: 1, hard: 1.35 }, // how much the ships shoot at you
+    shellDamage: 6, tracerDamage: 3, // what a near shell burst, and a machine gun hit, take from your plane (you have 100)
+    lowHeight: 50,           // below this height the ships' guns can hardly hit you, in metres
+    breaks: 3,               // how many times the Zero behind you attacks
+    breakTime: { easy: 2.6, normal: 1.9, hard: 1.35 }, // seconds you have to bank away when Walt shouts
+    zeroDamage: 14,          // what it costs when you are too slow
+    away: 5200,              // how far you must get from the burning carrier, in metres
+    scoring: { hit: 3000, middle: 1500, dodge: 400, zero: 600, health: 15 }, // middle: extra points for a bomb in the middle of the deck
+    medals: { gold: 2 * 60 + 40, silver: 4 * 60, deathPenalty: 20 },
+  },
   detail: 'auto',            // 'auto', or a number: 1 = full, 0.6 = faster
   sound: 0.8,                // 0 = silent, 1 = loud
 };
@@ -948,7 +963,7 @@ function mdMist(dt) { let m = 0; const C = camera.position; for (const p of mdC.
 /* ---------- Smoke, spray and fire: one lot of soft puffs drawn in one go ---------- */
 const mdP = { list: [], i: 0, m: null }, mdA = V(), mdB = V();
 function mdPuffMake() {
-  const n = Math.round(460 * clamp(DETAIL, 0.6, 1.2)), q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); for (const [k, s] of [['pa', 4], ['pb', 4], ['pc', 2]]) { mdP[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); mdP[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, mdP[k]); }
+  const n = Math.round(760 * clamp(DETAIL, 0.7, 1.2)), q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); for (const [k, s] of [['pa', 4], ['pb', 4], ['pc', 2]]) { mdP[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); mdP[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, mdP[k]); }
   mdP.m = new THREE.Mesh(g, mdShader('vC = pb; vA = pc.x; vS = pc.y; float s = sin(pc.y), c = cos(pc.y); vU = position.xy; vec2 r = vec2(position.x * c - position.y * s, position.x * s + position.y * c); vec4 e = viewMatrix * vec4(pa.xyz, 1.); vH = r.y; e.xy += r * pa.w; vW = pa.xyz; gl_Position = projectionMatrix * e;', `
     float d = length(vU) * 2., n = texture2D(grain, vU * .3 + vec2(vS * .37, vS * .61)).r, a = smoothstep(.0, .5, 1. - d + (n - .5) * 1.3) * smoothstep(1., .75, d) * vC.a; if (a < .004) discard; vec3 c = vA > .5 ? vC.rgb : hazed(vC.rgb * (skyC * .8 + sunC * (.5 + .35 * vH + .3 * (n - .5))), distance(vW, cameraPosition)); gl_FragColor = vec4(c * a, a * (1. - vA));`, { attr: 'attribute vec4 pa, pb; attribute vec2 pc;', vary: 'varying vec4 vC; varying vec2 vU; varying float vA, vS, vH;', more: { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } })); mdP.m.frustumCulled = false; mdP.m.renderOrder = 5; for (let i = 0; i < n; i++) mdP.list.push({ on: false }); return mdP.m;
 }
@@ -1128,7 +1143,7 @@ function parkPlanes(s, geo, list, mat) { // planes standing on a deck: [x, z, tu
 function shipsUpdate(dt) {
   lookNow(); for (const s of fleet.ships) { if (!s.g.visible) continue; s.vel.set(-Math.sin(s.turn), 0, -Math.cos(s.turn)).multiplyScalar(s.speed); s.pos.addScaledVector(s.vel, dt); const t = mdU.time.value * 0.5 + s.bob, big = s.cv ? 0.35 : 1; s.g.position.set(s.pos.x, Math.sin(t) * 0.35 * big, s.pos.z); s.g.rotation.set(Math.sin(t * 0.9 + 1) * 0.005 * big, s.turn, Math.sin(t * 0.7) * 0.018 * big); s.wake.position.y = 0.1 - s.g.position.y; s.wake.rotation.z = -s.g.rotation.z;
     const d = s.pos.distanceTo(camera.position) * camera.fov / 66, near = d < 520; if (s.near !== near) { s.near = near; for (const [m, a, b] of s.parts) m.geometry = near ? a : b; } if (s.dark.length) { const on = d < 1500; for (const m of s.dark) m.visible = on; if (s.parked) { const P = s.parked[Math.floor(s.parked.length / 2)]; flP.set(P[0], s.y, P[1]).applyAxisAngle(Y1, s.turn).add(s.pos); const v = inView(flP.x, flP.y, flP.z, 40); for (const I of s.standing) I.visible = v && (on || !s.dark.includes(I)); } if (on) flP.copy(mdU.sun.value).applyAxisAngle(Y1, -s.turn), fleet.mats[s.kind + '_dark'].uniforms.sunL.value.copy(flP); }
-    if (s.fires.length && (s.smokeT -= dt) <= 0) { s.smokeT = 0.16 / DETAIL; const f = pick(s.fires), far = d > 900 ? 1.5 : 1; fA.copy(f).applyAxisAngle(Y1, s.turn).add(s.pos); mdPuff(fA, { life: rand(9, 15), s0: rand(14, 22) * far, s1: rand(70, 120) * far, c: [0.075, 0.07, 0.068], a: 0.95, v: [rand(-3, 3) + s.vel.x * 0.3, rand(16, 30), rand(-3, 3) + s.vel.z * 0.3], drag: 0.2 }); if (Math.random() < 0.7) mdPuff(fA, { life: rand(0.5, 1), s0: 10, s1: rand(20, 32), c: [3, 1.25, 0.35], a: 0.9, v: [rand(-3, 3), rand(9, 18), rand(-3, 3)], add: 0.9 }); } }
+    if (s.fires.length && (s.smokeT -= dt) <= 0) { s.smokeT = 0.16 / DETAIL * Math.max(1, fleet.foe.filter(q => q.fires.length).length * 0.62); const f = pick(s.fires), far = d > 900 ? 1.5 : 1; fA.copy(f).applyAxisAngle(Y1, s.turn).add(s.pos); mdPuff(fA, { life: rand(9, 15) * (s.big ? 1.3 : 1), s0: rand(14, 22) * far, s1: rand(70, 120) * far * (s.big || 1), c: [0.075, 0.07, 0.068], a: 0.95, v: [rand(-3, 3) + s.vel.x * 0.3, rand(16, 30) * (s.big || 1), rand(-3, 3) + s.vel.z * 0.3], drag: 0.2 }); if (Math.random() < 0.7) mdPuff(fA, { life: rand(0.5, 1), s0: 10, s1: rand(20, 32), c: [3, 1.25, 0.35], a: 0.9, v: [rand(-3, 3), rand(9, 18), rand(-3, 3)], add: 0.9 }); } }
 }
 function shipBombed(s, p) { s.hits++; const q = shipLocal(s, p, V()); q.y = s.y + 1; s.fires.push(q); blast(p.x, p.z, s.y); }
 function flakUpdate(dt) { // black bursts round you when you come near the enemy ships
@@ -1244,7 +1259,7 @@ function fleetBuild() {
   for (const s of fleet.home) { s.x0 = s.pos.x; s.z0 = s.pos.z; } for (let i = 0; i < FL.zeros; i++) zeroMake(V(i * 90, 900, -600), i); fleetShow(null);
 }
 function fleetShow(which, x = 0, z = 0) { // which: 'home', 'foe' or null
-  for (const [k, L] of [['home', fleet.home], ['foe', fleet.foe]]) for (const s of L) { s.g.visible = k === which; s.pos.set(s.x0 + x, 0, s.z0 + z); s.turn = 0; s.fires.length = 0; s.hits = 0; } for (const q of fleet.zeros) { q.g.visible = which === 'foe'; q.p.set(x + q.seed * 90 - 200, 2600, z + 2600); }
+  for (const [k, L] of [['home', fleet.home], ['foe', fleet.foe]]) for (const s of L) { s.g.visible = k === which; s.pos.set(s.x0 + x, 0, s.z0 + z); s.turn = 0; s.fires.length = 0; s.hits = 0; s.big = 0; } for (const q of fleet.zeros) { q.g.visible = which === 'foe'; q.p.set(x + q.seed * 90 - 200, 2600, z + 2600); }
 }
 const DECK_Z = 24; // where your plane waits
 function crewBuild(E) {
