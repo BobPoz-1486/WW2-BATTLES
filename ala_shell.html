@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WW2: El Alamein (tank tryout)</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1611;color:#f6efdf;font:600 15px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.box{background:rgba(24,19,13,.62);border-radius:8px}
+#top{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));padding:7px 12px;pointer-events:none}
+#top small{display:block;font-weight:500;opacity:.9}
+#menu{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:56vw}
+#menu button{min-height:42px;padding:0 13px;border-radius:8px;border:1px solid #fff3;background:rgba(24,19,13,.66);color:inherit;font:inherit}
+#menu button.on{background:#9a5a22}
+#sight{position:fixed;inset:0;pointer-events:none;display:none}
+#sight.on{display:block}
+#aim{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #ffe2a0;border-radius:50%;pointer-events:none;box-shadow:0 0 0 1px #0007,inset 0 0 0 1px #0007}
+#aim:after{content:"";position:absolute;left:13px;top:13px;width:4px;height:4px;border-radius:50%;background:#ffe2a0}
+#aim.load{border-style:dashed;opacity:.6}
+#eye{position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fffc;box-shadow:0 0 2px #000;pointer-events:none}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:14px;align-items:center;padding:7px 14px;pointer-events:none;white-space:nowrap}
+#panel b{display:block;font-size:19px;line-height:1.1}
+#panel small{font-weight:500;opacity:.85}
+#bar{width:96px;height:9px;border-radius:5px;background:#0008;overflow:hidden;margin-top:5px}
+#bar i{display:block;height:100%;width:100%;background:#e0a54a}
+#say{position:fixed;left:50%;top:21%;transform:translateX(-50%);padding:8px 16px;font-size:18px;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center}
+.pad{position:fixed;display:none;border-radius:50%;border:2px solid #fff5;background:rgba(24,19,13,.5);color:inherit;font:700 16px system-ui,sans-serif;align-items:center;justify-content:center}
+.touch .pad{display:flex}
+#fire{right:calc(22px + env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom));width:96px;height:96px;background:rgba(150,54,24,.7)}
+#mg{right:calc(130px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:13px}
+#swap{right:calc(34px + env(safe-area-inset-right));bottom:calc(174px + env(safe-area-inset-bottom));width:72px;height:72px;font-size:13px}
+#stick{left:calc(30px + env(safe-area-inset-left));bottom:calc(40px + env(safe-area-inset-bottom));width:132px;height:132px;pointer-events:none}
+#stick i{width:54px;height:54px;border-radius:50%;background:#fff6}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1b1611;font-size:20px;text-align:center;padding:20px}
+@media (max-width:760px),(max-height:480px){body{font-size:13px}#menu button{min-height:38px;padding:0 9px}#menu{max-width:62vw}#help{display:none!important}#panel{gap:10px;padding:5px 10px}#bar{width:66px}#panel .less{display:none}#fire{width:82px;height:82px;bottom:calc(56px + env(safe-area-inset-bottom))}#swap{bottom:calc(146px + env(safe-area-inset-bottom));width:62px;height:62px}#mg{right:calc(112px + env(safe-area-inset-right));width:62px;height:62px}#stick{width:112px;height:112px}}
+@media (orientation:portrait) and (max-width:760px){#panel{bottom:calc(200px + env(safe-area-inset-bottom))}.touch #panel{bottom:calc(230px + env(safe-area-inset-bottom))}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="sight"></canvas>
+<div id="aim"></div><div id="eye"></div>
+<div id="top" class="box">El Alamein: tank tryout<small id="speed">...</small><small id="help"></small></div>
+<div id="menu"></div>
+<div id="say" class="box"></div>
+<div id="panel" class="box"><svg id="icon" width="44" height="44" viewBox="-22 -22 44 44"><g id="iHull"><rect x="-9" y="-14" width="18" height="28" rx="3" fill="#cdb68a"/><rect x="-11" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/><rect x="7" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/></g><g id="iTur"><rect x="-1.6" y="-21" width="3.2" height="19" fill="#e0a54a"/><circle r="6.5" fill="#e0a54a" stroke="#3a2d1a"/></g></svg><span><b id="kmh">0</b><small>km/h</small></span><span><small id="gunS">Gun ready</small><div id="bar"><i></i></div></span><span class="less"><b id="hits">0</b><small>targets</small></span></div>
+<div id="stick" class="pad"><i></i></div><button id="swap" class="pad">SIGHT</button><button id="mg" class="pad">MG</button><button id="fire" class="pad">FIRE</button>
+<div id="load">Shaping the desert...</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+//KIT
+</script>
+<script>
+//SETTINGS
+const $ = id => document.getElementById(id);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), pick = l => l[Math.floor(Math.random() * l.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DETAIL = CONFIG.detail === 'auto' ? (matchMedia('(pointer:coarse)').matches ? 0.75 : 1) : clamp(+CONFIG.detail || 1, 0.3, 1.5);
+const tf = (geo, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => geo.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz)));
+function mergeColored(list) { // many coloured shapes into one, so they draw in one go
+  const parts = list.map(([g, hex]) => [g.index ? g.toNonIndexed() : g, new THREE.Color(hex)]); let n = 0, o = 0; for (const [g] of parts) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  for (const [g, c] of parts) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); for (let k = 0; k < g.attributes.position.count; k++) col.set([c.r, c.g, c.b], (o + k) * 3); o += g.attributes.position.count; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true });
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(66, 1, 0.12, 9000); camera.rotation.order = 'YXZ'; scene.add(camera);
+//DESERT
+//TANK
+//RANGE
+/* ---------- Controls ---------- */
+const START = [9, 562, Math.PI], keys = {}, stick = { id: null, x: 0, y: 0, x0: 0, y0: 0 }, eye = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, held = { fire: false, mg: false }; let touch = matchMedia('(pointer:coarse)').matches, sayT = 0;
+const game = $('game'), locked = () => document.pointerLockElement === game;
+function useTouch(on) { touch = on; document.body.classList.toggle('touch', on); $('help').innerHTML = on ? 'Left thumb: drive · right side: aim' : 'WASD drive · mouse aim · click fire · right button or Space: machine gun<br>E or Q: gun sight · R: start again · Esc: free the mouse'; } useTouch(touch);
+function say(t, s = 1.8) { $('say').textContent = t; $('say').style.opacity = 1; sayT = s; }
+function restart() { rangeReset(); tkPlace(...START); iwUpdate(0, true); say('Follow the track. Shoot anything that looks German.', 3); }
+addEventListener('keydown', e => { if (e.repeat) return; sndStart(); keys[e.code] = true; if (e.code === 'KeyE' || e.code === 'KeyQ') tkSwitch(); if (e.code === 'KeyR') restart(); if (e.code === 'KeyF') held.fire = true; if (e.code === 'Space') e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') held.fire = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; held.fire = held.mg = false; });
+game.addEventListener('contextmenu', e => e.preventDefault());
+game.addEventListener('pointerdown', e => { sndStart(); if ((e.pointerType === 'touch') !== touch) useTouch(e.pointerType === 'touch');
+  if (touch) { if (e.clientX < innerWidth * 0.45 && stick.id === null) Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); else if (eye.id === null) Object.assign(eye, { id: e.pointerId, x: e.clientX, y: e.clientY }); return; }
+  if (!locked()) { if (e.button === 0) { try { const p = game.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* no mouse lock here: drag instead */ } } Object.assign(eye, { id: e.pointerId, x: e.clientX, y: e.clientY }); return; } if (e.button === 0) held.fire = true; if (e.button === 2) held.mg = true; });
+addEventListener('pointermove', e => { const k = 0.0021 * CONFIG.look.mouse; if (e.pointerId === stick.id) { stick.x = clamp((e.clientX - stick.x0) / 55, -1, 1); stick.y = clamp((stick.y0 - e.clientY) / 55, -1, 1); } else if (e.pointerType !== 'touch' && locked()) { eye.dx += e.movementX * k; eye.dy += e.movementY * k; } else if (e.pointerId === eye.id) { const t = (touch ? 0.0046 * CONFIG.look.touch : 0.003); eye.dx += (e.clientX - eye.x) * t; eye.dy += (e.clientY - eye.y) * t; eye.x = e.clientX; eye.y = e.clientY; } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; } if (e.pointerId === eye.id) eye.id = null; if (e.pointerType !== 'touch') { if (e.button === 0) held.fire = false; if (e.button === 2) held.mg = false; } });
+function padButton(id, down, up) { const b = $(id); let who = null, x = 0, y = 0; b.addEventListener('pointerdown', e => { e.preventDefault(); sndStart(); who = e.pointerId; x = e.clientX; y = e.clientY; b.setPointerCapture(who); down(); }); b.addEventListener('pointermove', e => { if (e.pointerId !== who) return; const t = 0.0046 * CONFIG.look.touch; eye.dx += (e.clientX - x) * t; eye.dy += (e.clientY - y) * t; x = e.clientX; y = e.clientY; }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { who = null; if (up) up(); }); } // (you can keep aiming with the thumb that fires)
+padButton('fire', () => { held.fire = true; }, () => { held.fire = false; }); padButton('mg', () => { held.mg = true; }, () => { held.mg = false; }); padButton('swap', () => tkSwitch());
+const menu = (name, fn) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { fn(b); b.blur(); }; $('menu').append(b); return b; }, times = [['Day', 'day'], ['Dawn', 'dawn'], ['Night', 'moon']].map(([n, k]) => menu(n, () => { alaTime(k); times.forEach((b, i) => b.classList.toggle('on', ['day', 'dawn', 'moon'][i] === k)); })); times[0].classList.add('on');
+menu('Sound on', b => { sndStart(); snd.on = !snd.on; b.textContent = snd.on ? 'Sound on' : 'Sound off'; }); menu('Dust test', () => { if (!test.left) { test.left = 8; test.n = 0; test.t = 0; say('Dust test: 8 seconds', 2); } }); menu('Start again', restart);
+const test = { left: 0, n: 0, t: 0 };
+function dustTest(dt, real) { if (!test.left) return; test.left = Math.max(0, test.left - dt); test.n++; test.t += real; for (let i = 0; i < 2; i++) { const a = tk.view.yaw + rand(-0.6, 0.6), d = rand(7, 30), x = tk.x - Math.sin(a) * d, z = tk.z - Math.cos(a) * d; alaPuff(tkA.set(x, iwH(x, z) + rand(0.4, 2), z), { life: 4, s0: 2, s1: 7, c: ALA_DUST, a: 0.3, v: [0, 0.8, 0] }); } if (!test.left) say(`Heavy dust: ${Math.round(test.n / test.t)} pictures a second`, 7); }
+function rangeTold(t, why) { say(range.down === range.list.length ? 'All twelve down! Tap Start again for more.' : why === 'run' ? pick(['Flattened it!', 'Straight over the top!']) : t.kind === 'dummy' ? pick(['Canvas and wood! A dummy.', 'Good shot! Only a dummy, though.']) : pick(['Good shot!', 'Hit!']), 1.8); }
+
+/* ---------- The sight picture and the panel ---------- */
+const sightC = $('sight'), sg = sightC.getContext('2d');
+function sightDraw() { // a round eyepiece with a cross, and lines for how far a shell drops
+  const w = sightC.width = Math.round(innerWidth), h = sightC.height = Math.round(innerHeight), r = Math.min(w * 0.49, h * 0.485), x = w / 2, y = h / 2, px = a => Math.tan(a) / Math.tan(TK.sightZoom * RAD / 2) * h / 2; sg.clearRect(0, 0, w, h);
+  const q = sg.createRadialGradient(x, y, r * 0.8, x, y, r); q.addColorStop(0, 'rgba(8,6,4,0)'); q.addColorStop(0.93, 'rgba(8,6,4,.35)'); q.addColorStop(1, 'rgba(8,6,4,1)'); sg.fillStyle = q; sg.fillRect(0, 0, w, h);
+  sg.strokeStyle = 'rgba(12,8,4,.9)'; sg.fillStyle = 'rgba(12,8,4,.9)'; sg.lineWidth = 1.6; const line = (a, b, c, d) => { sg.beginPath(); sg.moveTo(a, b); sg.lineTo(c, d); sg.stroke(); }; line(x - r * 0.62, y, x - 12, y); line(x + 12, y, x + r * 0.62, y); line(x, y - r * 0.3, x, y - 12); line(x, y + 12, x, y + px(0.075)); sg.beginPath(); sg.arc(x, y, 2, 0, 7); sg.fill(); for (const s of [-3, -2, -1, 1, 2, 3]) line(x + s * px(0.01), y - 6, x + s * px(0.01), y + 6);
+  sg.font = '600 12px system-ui'; if (TK.rangeHelp === false) for (const m of [400, 800, 1200, 1600]) { const d = px(4.905 * m / (TK.shellSpeed * TK.shellSpeed)); line(x - 14, y + d, x + 14, y + d); sg.fillText(m, x + 20, y + d + 4); }
+}
+let dist = 0, distT = 0;
+function panel(dt) {
+  if (touch) $('stick').firstChild.style.transform = `translate(${stick.x * 34}px,${-stick.y * 34}px)`;
+  $('kmh').textContent = Math.round(Math.abs(tk.speed) * 3.6); $('hits').textContent = `${range.down}/${range.list.length}`; const k = 1 - tk.load / TK.reload; $('bar').firstChild.style.width = k * 100 + '%'; $('gunS').textContent = tk.load ? 'Loading...' : 'Gun ready'; const v = tk.view.yaw - Math.PI; $('iHull').setAttribute('transform', `rotate(${-(tk.yaw - v) / RAD})`); $('iTur').setAttribute('transform', `rotate(${-(tk.yaw + tk.tur - v) / RAD})`);
+  const inSight = tk.zoom > 0.5; sightC.classList.toggle('on', inSight); $('swap').textContent = tk.sight ? 'HATCH' : 'SIGHT'; $('eye').style.display = inSight ? 'none' : ''; const a = $('aim'); a.classList.toggle('load', tk.load > 0);
+  if ((distT -= dt) < 0) { distT = 0.15; dist = tkReach(tkMuzzle(V()), tkGunWay(V())); } let show = !inSight; if (show) { const p = tkMuzzle(tkB).addScaledVector(tkGunWay(tkA), Math.min(dist, 600)).project(camera); show = p.z < 1 && Math.abs(p.x) < 1.1; if (show) a.style.transform = `translate(${(p.x + 1) * innerWidth / 2}px,${(1 - p.y) * innerHeight / 2}px)`; } a.style.display = show ? '' : 'none';
+  if (sayT > 0 && (sayT -= dt) <= 0) $('say').style.opacity = 0; if (tk.far && sayT <= 0) say('That is far enough. Turn back.', 1.5);
+}
+function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); sightDraw(); } addEventListener('resize', size); size();
+const quality = CozyKit.autoQuality({ renderer, saveAs: 'ww2-alamein-quality', onChange: () => renderer.setSize(innerWidth, innerHeight, false) });
+const go = { drive: 0, steer: 0, lookX: 0, lookY: 0, fire: false, mg: false };
+function step(dt) { // one moment of the game
+  const K = (a, b) => (keys[a] || keys[b] ? 1 : 0), bend = v => Math.sign(v) * Math.max(0, Math.abs(v) - 0.12) / 0.88; go.drive = clamp(K('KeyW') - K('KeyS') + bend(stick.y), -1, 1); go.steer = clamp(K('KeyD') - K('KeyA') + bend(stick.x), -1, 1);
+  go.lookX = eye.dx + (K('ArrowRight') - K('ArrowLeft')) * dt * 1.1; go.lookY = eye.dy + (K('ArrowDown') - K('ArrowUp')) * dt * 0.7; eye.dx = eye.dy = 0; go.fire = held.fire; go.mg = held.mg || !!keys.Space; tkUpdate(dt, go); rangeUpdate(dt); iwShadeDone(); panel(dt);
+}
+let last = 0, frames = 0, since = 0, ready = false;
+function loop(now) { requestAnimationFrame(loop); if (!ready) return; const real = (now - last) / 1000, dt = clamp(real, 0.001, 0.05); last = now; quality.update(real); step(dt); dustTest(dt, real); iwUpdate(dt, false); renderer.render(scene, camera); frames++; if (now - since > 1000) { $('speed').textContent = `${Math.round(frames * 1000 / (now - since))} pictures a second`; frames = 0; since = now; } }
+setTimeout(() => { try { iwBuild(scene); $('load').textContent = 'Starting the engine...'; iwLoadShapes(['alatank.glb']).then(() => { tkBuild(); rangeBuild(); restart(); $('load').remove(); ready = true; since = last = performance.now(); }).catch(e => { $('load').textContent = 'The tank could not be loaded: ' + e.message; throw e; }); } catch (e) { $('load').textContent = 'The desert could not be made: ' + e.message; throw e; } }, 60);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
