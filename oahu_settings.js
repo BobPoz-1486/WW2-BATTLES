@@ -40,6 +40,7 @@ const CONFIG = {
   enemy: {
     val: { speed: 74, turn: 0.4, tough: { easy: 9, normal: 14, hard: 20 } }, // the dive bomber: speed, how fast it turns, hits to bring it down
     zero: { speed: 98, turn: { easy: 0.36, normal: 0.46, hard: 0.58 }, tough: { easy: 8, normal: 12, hard: 16 } },
+    kate: { speed: 64, turn: 0.4, tough: { easy: 7, normal: 11, hard: 16 } }, // the torpedo bomber
     hit: { easy: 0.35, normal: 0.55, hard: 0.7 }, damage: 7, // chance that a burst from a Zero hits you, and what it takes from your plane (you have 100)
     gunner: 2.5,             // what the dive bomber's rear gunner takes
   },
@@ -49,6 +50,30 @@ const CONFIG = {
     rescue: { easy: 5, normal: 9, hard: 99 }, // seconds with a Zero on your tail before your friend chases it off
     scoring: { zero: 600, val: 1000, dash: 500, health: 15 },
     medals: { gold: 3 * 60 + 15, silver: 4 * 60 + 45, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
+  },
+  // Part 2: Battleship Row
+  row: {
+    flak: { easy: 2.1, normal: 1.6, hard: 1.2 }, flakDamage: 7, // seconds between shell bursts aimed at you by your own side, and what one takes
+    torpedo: [{ easy: 2, normal: 2, hard: 3 }, { easy: 2, normal: 3, hard: 4 }], // torpedo bombers in the two waves
+    dive: [{ easy: 1, normal: 2, hard: 3 }, { easy: 2, normal: 3, hard: 3 }],    // dive bombers in the two waves
+    zeros: { easy: 0, normal: 1, hard: 2 },  // Zeros that guard the dive bombers
+    away: 3500,              // how far out they start, in metres (more = more time for you)
+    drop: 430,               // how near a torpedo bomber comes before it drops
+    torpedoSpeed: 44,        // metres per second
+    ray: { easy: [1, 1, 1, 1], normal: [0, 1, 0, 1], hard: [0, 0, 0, 0] }, // attackers your friend Ray shoots down himself in each of the four waves
+    lose: { easy: 6, normal: 5, hard: 5 }, hitTime: 10, // this many ships hit and the part is lost; seconds added to your time for each hit
+    scoring: { zero: 600, val: 800, kate: 800, saved: 300, health: 15 },
+    medals: { gold: 4 * 60 + 30, silver: 6 * 60, deathPenalty: 20 },
+  },
+  // Part 3: Out of ammo
+  ammo: {
+    pair: 5.5,               // seconds the crew needs to load two of your six guns
+    strafeDamage: 16,        // what a Zero takes from your plane if you are still parked in its way
+    ace: { tough: { easy: 16, normal: 26, hard: 36 }, turn: { easy: 0.42, normal: 0.55, hard: 0.68 }, speed: 99 }, // the ace: hits to bring him down, how fast he turns and flies
+    limp: 0.45,              // how much power your damaged engine still gives (1 = all)
+    sink: 2.2,               // how fast the damaged plane sinks, metres per second
+    scoring: { zero: 600, ace: 2500, load: 500, land: 1000, health: 15 },
+    medals: { gold: 4 * 60 + 30, silver: 6 * 60 + 30, deathPenalty: 20 },
   },
   look: { mouse: 1, touch: 1, zoom: 34 }, // how fast looking around is, and how wide you see with ZOOM, in degrees
   sky: {

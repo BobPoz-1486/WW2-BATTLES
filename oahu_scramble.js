@@ -20,7 +20,7 @@ function parkedBurn(x, z, back) { // one of the parked fighters turns into a wre
 }
 const fireAt = (x, z, k, low) => { const p = at(x, z); fires.push({ x: p[0], y: landH(...p) + 0.6, z: p[1], k, low, t: rand(0, 0.2) }); };
 function fieldPeople(run) { // who is on the airfield
-  men.length = 0; const m = (look, f, x, z, yaw, pose, o = {}) => { if (o.walk) o.walk = o.walk.map(([a, b]) => at(a, b)); return man(look, f, ...at(x, z), yaw, pose, o); };
+  men.length = 0; shade.men.uniforms.low.value = HF.h; const m = (look, f, x, z, yaw, pose, o = {}) => { if (o.walk) o.walk = o.walk.map(([a, b]) => at(a, b)); return man(look, f, ...at(x, z), yaw, pose, o); };
   sc.chief = m('blue', 1, run ? 7 : -8.5, run ? -494 : -488, run ? 0.5 : 2.4, run ? 'wave' : 'come'); m('blue', 0, 2.6, -496.5, -1.2, 'kneel'); m('khaki', 0, 22.2, -461.6, 2.9, 'duck'); m('blue', 0, 49.2, -395.2, 0.8, 'duck');
   if (run) { sc.ray = m('khaki', 1, 83, -284, 3, 'hang', { speed: 7.2, wait: 0.5, walk: [[66, -310], [54, -350], [40, -386], [34, -430], [46, -452]], after: 'hang' }); m('blue', 0, 100, -330, 2, 'hang', { wait: 2, walk: [[87, -330], [83.3, -327.6]], after: 'duck' }); m('khaki', 0, 60, -330, 0, 'hang', { wait: 4, walk: [[96, -360], [104, -420]], after: 'kneel' }); m('blue', 2, 108, -440, 0, 'hang', { wait: 1, speed: 5, walk: [[84, -396], [60, -420], [30, -456], [22.5, -461]], after: 'duck' }); m('khaki', 0, 44, -345, 1, 'hang', { wait: 6, walk: [[58, -390], [50.4, -396.2]], after: 'duck' }); m('blue', 1, 118, -300, 4, 'hang', { wait: 0.5, walk: [[128, -360], [128, -430]], after: 'duck' }); } else { m('blue', 2, -14, -470, 1.6, 'wave'); }
 }
@@ -34,6 +34,7 @@ PARTS[1] = {
   menu() { men.length = 0; fieldPeople(true); for (const m of men) m.walk = null; sc.mine.visible = true; for (const p of sc.props) p.visible = true; parkedBurn(0, 0, true); fly.g3.visible = false; for (const m of fly.mates) m.visible = false; fires.length = 0; fireAt(-36, -330, 0.9); mdTime('morning'); camera.fov = ownCam.fov = 50; camera.updateProjectionMatrix(); mdC.t = 0; smokeWarm(); fly.p.set(PLANE[0], HF.h + 2, PLANE[1]); shade3.visible = false; streaks.m.visible = false; shots.m.geometry.instanceCount = 0; },
   idle(dt) { const t = Math.sin(G.menuT * 0.08) * 0.5 + 2.45; fly.clock += dt; camera.position.set(PLANE[0] + Math.sin(t) * 13, HF.h + 2.6, PLANE[1] + Math.cos(t) * -13); camera.lookAt(PLANE[0] - 1.5, HF.h + 2.7, PLANE[1]); camera.updateMatrixWorld(); firesUpdate(dt); landUpdate(dt); shadeUpdate(); menUpdate(dt); mdUpdate(dt); },
   place(cp) {
+    aloft(false);
     parkedBurn(0, 0, true); sc.val = null; sc.crank = 0; sc.ran = 0; sc.hitWreck = false; fly.power = 1; for (const p of sc.props) p.visible = true; sc.wreck.visible = true;
     if (cp === 'dash') { fieldPeople(true); sc.mine.visible = true; fly.p.set(...[START[0], HF.h, START[1]]); footPut(...START, 0.08); smokeWarm(); fireAt(-36, -330, 0.9); fireAt(48, -250, 0.7); goal('Run to your plane!', V(PLANE[0], HF.h + 3, PLANE[1])); hint(touch ? 'Left thumb runs, drag on the right to look round' : 'W A S D: run · mouse: look round', 7); later(0.4, () => talk('Ray0', 'There are our planes! Run for it!', 2.6)); later(2.2, () => { foot.look = { p: V(HF.x + 40, HF.h + 60, HF.z - 800), t: 1 }; strafeSend(Math.PI, spot(62, -344), { hit: () => { parkedBurn(62, -344); }, far: 640 }); talk('Man', 'Zeros! Get down!', 2.2); }); }
     if (cp === 'start') { fieldPeople(false); sc.mine.visible = false; parkedBurn(62, -344); parkedBurn(76, -446); for (const b of mdP.list) b.on = false; flyPark(HF, -500, Math.PI); engineStart(); }
@@ -52,6 +53,7 @@ PARTS[1] = {
     else if (G.stage === 'fight') { if (mine) { msg(pick(['Got him!', 'Splash one!']), 1.8); talk('Ray', pick(['That\'s a kill!', 'Beautiful shooting!']), 2); } if (!foesUp().length) { goal(''); stage('won'); G.clock = false; G.safe = true; later(2.4, () => { talk('Ray', 'Oh, no. Look south. The harbor.', 3.4); glance(V(-250, 330, 0), 4.2, 1.1); }); later(7, () => { if (G.phase === 'play') winPart(); }); } }
   },
 };
+const aloft = on => { if (on) { men.length = 0; sc.mine.visible = false; parkedBurn(0, 0, true); sc.crank = 0; } for (const p of sc.props) p.visible = !on; }; // Parts 2 and 3 don't need the things of the dash
 /* ---------- The dash ---------- */
 function dashUpdate(dt) {
   if (sc.ray && sc.ray.walk && sc.ray.wi > 0) sc.ray.speed = Math.hypot(sc.ray.x - foot.p.x, sc.ray.z - foot.p.z) > 16 && sc.ray.z < foot.p.z ? 3 : 7.6; // he waits for you a little
@@ -74,8 +76,10 @@ function huntStart() { fires.length = 0; for (const [x, z] of [[-3380, -5130], [
 function huntUpdate(dt) { const v = sc.val; if (!v || v.down) return; const d = v.p.distanceTo(fly.p); G.mark = d > 800 ? v.p : null; sc.shootT = (sc.shootT || 0) - dt; if (d > 500 && sc.shootT <= 0) { sc.shootT = rand(3, 5); const p = eA.copy(v.p).addScaledVector(v.f, 150); burst(p.x, topAt(p.x, p.z), p.z, 1.3); } if (d < 420) once('gunner', () => talk('Ray', 'Watch his rear gunner! Come at him from below!', 3)); if (G.stageT > 60) once('help', () => hint('Lower your power to stay behind it, and press ' + (touch ? 'ZOOM' : 'Q') + ' to see closer', 7)); v.speed = EN.val.speed * (d > 1400 ? 0.72 : 1); }
 /* ---------- Zeros ---------- */
 function fightStart() { fires.length = 0; fires.push({ x: -3380, y: topAt(-3380, -5130) + 1, z: -5130, k: 1, t: 0 }); sc.tailT = 0; const n = LV(SC.zeros), h = fly.head + Math.PI; for (let i = 0; i < n; i++) { const a = fly.head + 0.5 + i * 0.35, x = fly.p.x - Math.sin(a) * (1300 + i * 260), z = fly.p.z - Math.cos(a) * (1300 + i * 260); const q = foeSend('zero', x, Math.max(topAt(x, z) + 120, fly.p.y + 190 + i * 40), z, h, 'fight'); if (!i) sc.z0 = q; } goal(n > 1 ? `Shoot down the ${n === 2 ? 'two' : 'three'} Zeros` : 'Shoot down the Zero'); talk('Ray', n > 1 ? 'Zeros! High, on the left! Here they come!' : 'Zero! High, on the left! Here he comes!', 3); glance(sc.z0.p, 1.8, 0.8); }
-function dogUpdate(dt) {
+function tailWatch(dt) { // warns you, and after a while your friend helps
   if (G.tailed) { sc.tailT += dt; sc.warnT = (sc.warnT || 0) - dt; if (sc.warnT <= 0) { sc.warnT = 6; msg('Zero behind you! Turn hard!', 1.8); talk('Ray', pick(['He\'s on your tail! Break!', 'Behind you! Turn, turn!']), 2); } } else sc.tailT = Math.max(0, sc.tailT - dt * 0.4);
   if (sc.tailT > LV(SC.rescue)) { sc.tailT = 0; const z = foesUp().find(q => q.tail > 0); if (z) { z.off = 3.5; z.offY = z.p.y + 160; z.hits += 3; talk('Ray', 'I\'m on him! Go!', 2); if (z.hits >= z.tough) foeDown(z, false); else for (let i = 0; i < 5; i++) mdPuff(z.p, { wait: i * 0.1, life: 0.3, s0: 1, s1: 3.4, c: [3.6, 2.4, 1], a: 1, add: 1, v: [z.v.x, z.v.y, z.v.z] }); } }
-  let b = null, d = 9e9; for (const z of foesUp()) { const e = z.p.distanceTo(fly.p); if (e < d) { d = e; b = z; } } G.mark = b && d > 700 ? b.p : null;
+}
+function dogUpdate(dt) {
+  tailWatch(dt); let b = null, d = 9e9; for (const z of foesUp()) { const e = z.p.distanceTo(fly.p); if (e < d) { d = e; b = z; } } G.mark = b && d > 700 ? b.p : null;
 }
