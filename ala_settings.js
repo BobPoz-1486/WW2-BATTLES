@@ -54,6 +54,25 @@ const CONFIG = {
     scoring: { mine: 400, lane: 1000, foe: 100, nest: 2000, tank: 1500, health: 10 },
     medals: { gold: 4.5 * 60, silver: 6.5 * 60, deathPenalty: 20 }, // gold needs this time AND no deaths; each death adds 20 s
   },
+  // Part 2: The Gun Line, 2 November 1942
+  gunline: {
+    light: 1.5,              // how bright the shade is before and after sunrise
+    mates: 6,                // Shermans that charge with you
+    wall: 3.6,               // how fast the wall of shellfire moves ahead of you, metres per second
+    wallGap: 70,             // how far ahead of you it starts, in metres
+    guns: { easy: 4, normal: 5, hard: 7 }, // guns in the first line
+    guns2: { easy: 3, normal: 4, hard: 5 }, // guns in the second line (two of them are the big 88s)
+    panzers: { easy: 3, normal: 4, hard: 4 }, // tanks in the counter-attack
+    gunReload: 8, bigReload: 10, // seconds between an anti-tank gun's shots, and an 88's
+    hit: 0.62,               // chance a gun hits you when you stand still in the open close by
+    pak: 13, big: 26,        // damage on the front from an anti-tank gun, and from an 88 (the side takes 1.6 times as much)
+    fireChance: 0.4, fireDamage: 3.5, douse: 2.2, // chance a hit starts a fire, damage per second while it burns, seconds to put it out
+    mendTime: 5,             // seconds to mend the track
+    mateHits: 0.07,          // chance that a shot the others fire on their own hits
+    callEvery: 11, callHits: 0.7, // seconds before you can call another target, and the chance the others hit it
+    scoring: { foe: 50, gun: 600, big: 1200, tank: 1500, mend: 800, mate: 400, health: 10 },
+    medals: { gold: 5 * 60, silver: 7.5 * 60, deathPenalty: 20 },
+  },
   look: { mouse: 1, touch: 1 }, // how quickly you look round
   sound: 0.8,                // 0 = silent, 1 = loud
   dust: 1,                   // how much dust there is (0.5 = half; lower is faster on a slow device)

@@ -8,13 +8,15 @@
 const IW = CONFIG.island;
 //IWO helpers
 const ALA = { x0: -1024, x1: 1024, z0: -1536, z1: 1024, edge: 20 }; // the land that is shaped; beyond it the plain runs on flat
-const ALA_TRACKS = [[[14, 1000], [6, 860], [-10, 720], [8, 560], [30, 420], [10, 260], [-24, 90], [-6, -90], [20, -280], [4, -470], [-30, -680], [-10, -900], [10, -1200], [0, -1500]], [[-520, 560], [-260, 520], [8, 545], [300, 470], [640, 500]], [[-700, -330], [-330, -300], [18, -300], [420, -350], [900, -300]]]; // desert tracks worn by lorries
+const ALA_TRACKS = [[[14, 1000], [6, 860], [-10, 720], [8, 560], [30, 420], [10, 260], [-24, 90], [-6, -90], [20, -280], [4, -470], [-30, -680], [-10, -900], [10, -1200], [0, -1500]], [[-520, 560], [-260, 520], [8, 545], [300, 470], [640, 500]], [[-700, -330], [-330, -300], [18, -300], [420, -350], [900, -300]], [[-900, -730], [-260, -705], [0, -692], [380, -715], [900, -690]]]; // desert tracks worn by lorries
 function alaTrack(x, z) { let d = 1e9; for (const L of ALA_TRACKS) for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], [bx, bz] = L[i], dx = bx - ax, dz = bz - az, k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1), q = Math.hypot(x - ax - dx * k, z - az - dz * k); if (q < d) d = q; } return d + (iwNoise(x / 23, z / 23) - 0.5) * 5; }
 const alaSoft = (x, z) => iwStep(0.5, 0.68, iwNoise(x / 250 + 40, z / 250 + 3) * 0.75 + iwNoise(x / 70, z / 70 + 9) * 0.25);
+const ALA_DIPS = [[-152, 0.1], [-284, -0.08], [-446, 0.07], [-528, -0.06]]; // long hollows across your way that hide a tank: how far west, and how much they slant
 function iwBase(x, z) { // the land before the shells hit it
   let h = 24 + (iwNoise(x / 310 + 2, z / 310 + 7) - 0.5) * 25 + (iwNoise(x / 120 + 9, z / 120) - 0.5) * 10 + (iwNoise(x / 37, z / 37) - 0.5) * 2 + (iwNoise(x / 11, z / 11) - 0.5) * 0.45;
   const n = iwNoise(x / 175 + 5, z / 150 + 2) + (iwNoise(x / 24, z / 24) - 0.5) * 0.035; h += 2.6 * iwStep(0.56, 0.6, n) + 2.2 * iwStep(0.71, 0.745, n); // rocky ledges
   const t = alaTrack(x, z), s = alaSoft(x, z) * (0.12 + 0.88 * iwStep(5, 34, t)); if (s > 0) { const u = (z * 0.9 + x * 0.35 + (iwNoise(x / 60, z / 60) - 0.5) * 46) / 44, f = u - Math.floor(u); h += s * (0.5 + iwNoise(x / 50 + 8, z / 50)) * 2 * (f < 0.72 ? iwStep(0, 0.72, f) : 1 - iwStep(0.72, 1, f)); } // dunes: a long gentle side and a short steep one
+  if (z < -110 && z > -570 && Math.abs(x) < 330) for (const [dz, k] of ALA_DIPS) { const q = Math.abs(z - dz - x * k - (iwNoise(x / 60 + 3, dz) - 0.5) * 22); if (q < 21) h -= 3 * (1 - iwStep(3, 21, q)) * (1 - iwStep(210, 330, Math.abs(x))); }
   if (t < 14) h -= 0.22 * (1 - iwStep(2, 6, t));
   const e = Math.min(x - ALA.x0, ALA.x1 - x, z - ALA.z0, ALA.z1 - z); return iwMix(ALA.edge, h, iwStep(10, 230, e));
 }

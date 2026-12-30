@@ -133,6 +133,8 @@ body.foot #msg{top:30%}
 #crew{pointer-events:none}#hud{z-index:1}#crew b{color:#f0bd6a}
 .foot #panel,.foot #aim,.foot #eye,body:not(.play) #aim,body:not(.play) #eye,body:not(.play) #panel,body:not(.tank) #panel{display:none!important}
 .tank #ammo{display:none!important}.foot #ammo{display:block}
+#shell{right:calc(118px + env(safe-area-inset-right));bottom:calc(122px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:17px}#spot{right:calc(208px + env(safe-area-inset-right));bottom:calc(62px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:13px}.touch.play.tank.shells #shell,.touch.play.tank.shells #spot{display:flex}
+.foe{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}.foe i{position:absolute;left:-6px;top:-10px;border:6px solid transparent;border-top:9px solid #ff5a3c;border-bottom:0;filter:drop-shadow(0 1px 1px #000)}.foe.called i{border-top-color:#ffd85a;transform:scale(1.5)}
 .touch.play #stick{display:flex}.touch.play.tank #fire,.touch.play.tank #mg,.touch.play.tank #swap{display:flex}
 body.touch.foot #footBtns{display:none}body.touch.foot.play #footBtns{display:block}
 #fbJump{display:block;right:calc(196px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom))}
@@ -145,7 +147,7 @@ body.foot #prompt{top:27%;bottom:auto}
 #cross{--g:8px;position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;color:#fffd}#cross i{position:absolute;background:currentColor;box-shadow:0 0 2px #000}#cross i:nth-child(1){left:-1px;width:2px;height:8px;bottom:var(--g)}#cross i:nth-child(2){left:-1px;width:2px;height:8px;top:var(--g)}#cross i:nth-child(3){top:-1px;height:2px;width:8px;right:var(--g)}#cross i:nth-child(4){top:-1px;height:2px;width:8px;left:var(--g)}#cross.hit{color:#ff5a3c}
 #from{position:fixed;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .3s;pointer-events:none}#from::before{content:"";position:absolute;left:-22px;top:-24vmin;border:22px solid transparent;border-top-width:0;border-bottom:16px solid #dc1e1e}
 body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + env(safe-area-inset-top));bottom:auto;left:calc(14px + env(safe-area-inset-left));right:auto;max-width:42vw;text-align:left;font-size:14px;line-height:1.25;padding:0}
-@media(orientation:portrait){body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{max-width:86vw;top:calc(118px + env(safe-area-inset-top))}.touch.foot #stick{width:84px;height:84px}.touch #panel{bottom:calc(216px + env(safe-area-inset-bottom))}body.touch.tank #crew{bottom:calc(290px + env(safe-area-inset-bottom));max-width:92vw}#hull,#bar{width:60px}}
+@media(orientation:portrait){body.touch.tank #prompt{top:22%}body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{max-width:86vw;top:calc(118px + env(safe-area-inset-top))}.touch.foot #stick{width:84px;height:84px}.touch.tank.shells #stick{width:84px;height:84px;left:14px}.touch #panel{bottom:calc(216px + env(safe-area-inset-bottom))}body.touch.tank #crew{bottom:calc(290px + env(safe-area-inset-bottom));max-width:92vw}#hull,#bar{width:60px}}
 @media(orientation:landscape) and (max-height:480px){body.touch.tank #crew{bottom:auto;top:calc(26% + 40px);font-size:15px;left:27vw;right:37vw;transform:none;max-width:none}#panel{padding:4px 10px;gap:10px}}
 </style>
 </head>
@@ -162,7 +164,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
   <div id="ammo"><b id="ammoNum"></b> / <span id="ammoSpare"></span><br><span id="nades"></span><div class="bar"><i id="hpBar2"></i></div></div>
 </div>
 <div id="panel" class="box"><svg id="icon" width="44" height="44" viewBox="-22 -22 44 44"><g id="iHull"><rect x="-9" y="-14" width="18" height="28" rx="3" fill="#cdb68a"/><rect x="-11" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/><rect x="7" y="-15" width="4" height="30" rx="2" fill="#5c4c33"/></g><g id="iTur"><rect x="-1.6" y="-21" width="3.2" height="19" fill="#e0a54a"/><circle r="6.5" fill="#e0a54a" stroke="#3a2d1a"/></g></svg><span><b id="kmh">0</b><small>km/h</small></span><span><small id="gunS">Gun ready</small><div id="bar"><i></i></div></span><span><small>Armour</small><div id="hull"><i></i></div></span></div>
-<div id="stick" class="pad"><i></i></div><button id="swap" class="pad">SIGHT</button><button id="mg" class="pad">MG</button><button id="fire" class="pad">FIRE</button>
+<div id="stick" class="pad"><i></i></div><button id="shell" class="pad">HE</button><button id="spot" class="pad">CALL</button><button id="swap" class="pad">SIGHT</button><button id="mg" class="pad">MG</button><button id="fire" class="pad">FIRE</button>
 <div id="footBtns"><button class="fb" id="fbFire">FIRE</button><button class="fb" id="fbAim">AIM</button><button class="fb" id="fbReload">RELOAD</button><button class="fb" id="fbNade">GRENADE</button><button class="fb" id="fbCrouch">CROUCH</button><button class="fb" id="fbJump">JUMP</button><button class="fb" id="fbUse">USE</button></div>
 <div id="fade"></div>
 
@@ -172,16 +174,17 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
     <p class="date">October and November 1942 · Egypt</p>
     <p>For months the British army and Rommel's Germans and Italians have faced each other across the desert, near a small railway station called El Alamein. Now the British are going to break through. You command a <b>Sherman tank</b>, with Harris driving, Reid on the gun, Owens loading and Mercer on the radio.</p>
     <p><b>Part 1: The Devil's Garden.</b> The night of 23 October. Hundreds of guns light up the desert. Drive up to the minefield, climb down, and <b>lead your tank on foot</b> along a lane marked with white tape and small lamps. Lift the mines the engineers missed. When <b>flares</b> light you up, get behind sandbags and crouch; run while it is dark. Take the <b>machine gun nest</b>, climb back in, and fight your way out.</p>
-    <p class="small">Part 2: The Gun Line, and Part 3: Breakout, are still being built.</p>
+    <p><b>Part 2: The Gun Line.</b> 2 November, before dawn. Charge a line of dug-in guns behind a moving wall of shellfire. <b>Hollows</b> in the ground hide your tank. Load <b>high explosive</b> for guns and men, and <b>armour piercing</b> for tanks. <b>Call</b> a target and the other Shermans fire at it. If you are hit, put out the fire or climb down and mend the track.</p>
+    <p class="small">Part 3: Breakout is still being built.</p>
     <p><b>Medals:</b> finish fast with no deaths for <b>gold</b>. Each death adds time.</p>
     <div class="keys">
-      <b>Tank</b><span>WASD drive · mouse aims · click fires · right button or Space: machine gun · E or Q: gun sight. Touch: left thumb drives, right side aims</span>
+      <b>Tank</b><span>WASD drive · mouse aims · click fires · right button or Space: machine gun · E or Q: gun sight · X: change shell · T: call a target. Touch: left thumb drives, right side aims</span>
       <b>On foot</b><span>WASD walk · Shift run · C crouch · Space jump · click fires · right-click aims · R reload · G grenade. Touch: push the left thumb all the way to run</span>
       <b>Use</b><span>E (or USE) climbs in and out. Hold it to lift a mine</span>
       <b>Other</b><span>P or Esc: pause</span>
     </div>
     <div class="diff" role="group" aria-label="Difficulty"><span><b class="who"></b>, level:</span><button data-diff="easy">Easy</button><button data-diff="normal">Normal</button><button data-diff="hard">Hard</button></div>
-    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><a class="btn alt" href="alamein_look.html" style="text-decoration:none">Tank tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
+    <div class="btns"><button class="btn" id="startBtn" disabled>Loading...</button><button class="btn" id="part2Btn" disabled>Part 2: The Gun Line</button><a class="btn alt" href="alamein_look.html" style="text-decoration:none">Tank tryout</a><a class="btn alt" href="index.html" style="text-decoration:none">All battles</a></div>
     <button class="btn alt" id="qualityBtn" style="margin-top:10px">Picture: Auto</button>
     <p class="small" id="bestLine" style="margin-top:12px"></p>
   </div>
@@ -206,7 +209,7 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
     <p class="small" id="campLine"></p>
     <p class="history" id="endHistory"></p>
     <p class="small" id="endNext"></p>
-    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
+    <div class="btns"><button class="btn hide" id="retryBtn">Try again</button><button class="btn hide" id="nextBtn">Next part</button><button class="btn" id="againBtn">Play again</button><button class="btn alt" id="endMenuBtn">Mission menu</button></div>
   </div>
 </div>
 
@@ -223,10 +226,11 @@ body.touch #hint,body.touch.foot #hint,body.touch.tank #hint{top:calc(112px + en
 //PEOPLE
 //GAME
 //GARDEN
+//GUNLINE
 setTimeout(() => {
   const no = e => { $('startBtn').textContent = 'Something went wrong'; console.error(e); };
   try { iwBuild(scene); } catch (e) { no(e); return; }
-  iwLoadShapes(['alatank.glb', 'alamein.glb', 'ww2weapons.glb']).then(() => { tkBuild(); folkBuild(); crewBuild(); hands.L = IG.hand_l; hands.R = IG.hand_r; inHands(gunView, gunFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]); gardenBuild(); toMenu(); $('startBtn').textContent = 'Part 1: The Devil\'s Garden'; $('startBtn').disabled = false; ready = true; last = performance.now(); }).catch(no);
+  iwLoadShapes(['alatank.glb', 'alamein.glb', 'ww2weapons.glb']).then(() => { tkBuild(); folkBuild(); crewBuild(); hands.L = IG.hand_l; hands.R = IG.hand_r; inHands(gunView, gunFlash, IG.thompson, [0, -0.07, -0.25], [0, -0.115, 0.06]); gardenBuild(); toMenu(); $('startBtn').textContent = 'Part 1: The Devil\'s Garden'; $('startBtn').disabled = $('part2Btn').disabled = false; ready = true; last = performance.now(); }).catch(no);
 }, 60);
 requestAnimationFrame(loop);
 }

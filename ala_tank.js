@@ -80,7 +80,7 @@ function tkCamera(dt) {
 }
 
 /* ---------- Firing ---------- */
-const tkShells = [], tkTracers = [];
+const tkShells = [], tkTracers = []; // tk.kind = the shell in the gun: 'he' (for guns and men), 'ap' (for tanks), or nothing (does both)
 function tkReach(p, d, max = 1900) { // how far until this line meets the ground or a target
   let last = 0; for (let s = 2; s < max; s += clamp(s * 0.02, 1.2, 12)) { const y = p.y + d.y * s, x = p.x + d.x * s, z = p.z + d.z * s; if (y < iwH0(x, z) || rangeHit(x, y, z, 0.2) || folkSeen(p, d, last, s)) { if (folk.at > 0) return folk.at; let a = last, b = s; for (let i = 0; i < 6; i++) { const m = (a + b) / 2, X = p.x + d.x * m, Y = p.y + d.y * m, Z = p.z + d.z * m; if (Y < iwH0(X, Z) || rangeHit(X, Y, Z, 0.2)) b = m; else a = m; } return b; } last = s; if (y > 90) break; } return max;
 }
@@ -89,7 +89,7 @@ function tkLine(v) { // which way to send a shot so it lands where the gun point
 }
 function tkFire() {
   if (tk.load > 0) return false; const [m, d] = tkLine(TK.shellSpeed); tk.load = TK.reload; tk.shots++; tk.kick = 1; tk.shake = tk.sight ? 0.8 : 1; const c = Math.cos(tk.tur), s = Math.sin(tk.tur); tk.vp -= 0.62 * c; tk.vr += 0.45 * s; tk.speed -= 0.25 * c;
-  tkShells.push({ p: m.clone(), v: d.clone().multiplyScalar(TK.shellSpeed), t: 0 }); sndGun(); iwU.flashL.value.set(m.x, m.y, m.z, 0.9);
+  tkShells.push({ p: m.clone(), v: d.clone().multiplyScalar(TK.shellSpeed), t: 0, kind: tk.kind }); sndGun(); iwU.flashL.value.set(m.x, m.y, m.z, 0.9);
   for (let i = 0; i < 6; i++) alaPuff(tkA.copy(m).addScaledVector(d, i * 0.38), { life: rand(0.06, 0.1), s0: [0.6, 1.1, 1.2, 1, 0.7, 0.4][i], s1: [0.9, 1.7, 1.9, 1.6, 1.1, 0.7][i], c: [2.6, 1.5 + i * 0.07, 0.6], a: 0.8, v: [d.x * 9, d.y * 9, d.z * 9], add: 1 }); const N = Math.round(9 * DETAIL);
   for (let i = 0; i < N; i++) { const a = rand(1, 9), q = rand(-1.6, 1.6); alaPuff(tkA.copy(m).addScaledVector(d, i * 0.35), { life: rand(0.9, 2.2), s0: 0.5, s1: rand(2, 3.6), c: [0.62, 0.58, 0.52], a: 0.42, v: [d.x * a + d.z * q, d.y * a + rand(0, 1), d.z * a - d.x * q], drag: 2.4 }); }
   const gy = iwH(m.x, m.z); if (m.y - gy < 4) for (let i = 0; i < N * 1.6; i++) { const a = rand(0, 6.28), q = rand(0.5, 3.4); alaPuff(tkA.set(m.x + Math.sin(a) * q, gy + 0.2, m.z + Math.cos(a) * q), { life: rand(1.2, 3), s0: 0.9, s1: rand(2.6, 4.6), c: ALA_DUST, a: 0.34, v: [Math.sin(a) * 4 + d.x * 2, rand(0.3, 1.3), Math.cos(a) * 4 + d.z * 2], drag: 2 }); } // the blast lifts the sand
@@ -154,7 +154,7 @@ function tkTracerDraw() { // bright streaks for the machine gun and the shell's 
 }
 function tkUpdate(dt, go) {
   if (!tk.ready) return; tkDrive(dt, go); tkAim(dt, go); const was = tk.load; tk.load = Math.max(0, tk.load - dt); if (was > TK.reload * 0.35 && tk.load <= TK.reload * 0.35) sndClank(0.8); if (was > 0 && !tk.load) sndClank(1.2);
-  if (go.fire) tkFire(); if (go.mg) tkMg(dt); tkFly(tkShells, dt, (s, hit) => { alaBlast(s.p, 1); rangeBlast(s.p, TK.blast, hit && hit.up !== undefined ? hit : null); folkBlast(s.p, TK.blast, hit, s.v); }); tkFly(tkTracers, dt, (s, hit) => { alaPuff(s.p, { life: 0.5, s0: 0.2, s1: 1.1, c: ALA_DUST, a: 0.5, v: [0, 1.6, 0], drag: 2 }); if (hit) (hit.up !== undefined ? rangeShot : folkShot)(hit, s.p); });
+  if (go.fire) tkFire(); if (go.mg) tkMg(dt); tkFly(tkShells, dt, (s, hit) => { const ap = s.kind === 'ap', tank = hit && hit.tur; alaBlast(s.p, ap ? 0.4 : 1); rangeBlast(s.p, TK.blast, hit && hit.up !== undefined ? hit : null); if (s.kind === 'he' && tank && hit.alive && !hit.mate) { folkBlast(s.p, TK.blast, null, s.v); crewSay('Reid', 'High explosive won\'t go through him! Load armour piercing!', 3.5); } else folkBlast(s.p, ap ? 1.6 : TK.blast, hit, s.v); }); tkFly(tkTracers, dt, (s, hit) => { alaPuff(s.p, { life: 0.5, s0: 0.2, s1: 1.1, c: ALA_DUST, a: 0.5, v: [0, 1.6, 0], drag: 2 }); if (hit) (hit.up !== undefined ? rangeShot : folkShot)(hit, s.p); });
   tkDust(dt); tkTrailAdd(); tkCamera(dt); tkTracerDraw(); tk.g.updateMatrixWorld(true); tkShadow(); alaPuffs(dt); alaClodsMove(dt); sndEngine();
 }
 
