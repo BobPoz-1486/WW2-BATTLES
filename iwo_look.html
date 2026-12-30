@@ -171,6 +171,7 @@ function iwGrain(seed) { // a repeating picture: red = soft patches, green = gra
 }
 
 /* ---------- Colours shared by land, sea and sky ---------- */
+const iwEye = { value: camera.position };
 const iwU = { // one set of numbers for every shader, so the haze always matches the horizon
   time: { value: 0 }, sun: { value: IW_SUN }, sunC: { value: new THREE.Color(IW.sunColour).multiplyScalar(IW.sunPower) }, skyC: { value: new THREE.Color(IW.shadeColour).multiplyScalar(IW.shadePower) },
   hazeC: { value: new THREE.Color(IW.haze) }, haze: { value: IW.hazeThick }, zenC: { value: new THREE.Color(IW.zenith) }, dry: { value: new THREE.Vector4(1e6, 1e6, 0, 1) }, grey: { value: 0 }, caveOn: { value: 0 }, torchP: { value: V() }, torchD: { value: V(0, 0, -1) }, torchC: { value: new THREE.Color(0, 0, 0) }, lamps: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, flashL: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -287,11 +288,11 @@ function iwSky() {
 
 /* ---------- Things standing on the island ---------- */
 const iwLitMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = sh => { // plain things get the same sun, shade and haze as the land
-  Object.assign(sh.uniforms, iwU);
+  Object.assign(sh.uniforms, iwU, { eyeP: iwEye });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 iwP = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\niwP = instanceMatrix * iwP;\n#endif\nvW = (modelMatrix * iwP).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + IW_COMMON).replace('#include <fog_fragment>', `
-    vec3 fN = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(fN, cameraPosition - vW) < 0.) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b);
-    gl_FragColor.rgb = hazed(diffuseColor.rgb * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * max(dot(fN, sun), 0.) * mix(1., im.r, onLand)), distance(vW, cameraPosition), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * caveLight(fN);`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 eyeP;\n' + IW_COMMON.replace('cameraPosition', 'eyeP')).replace('#include <fog_fragment>', `
+    vec3 fN = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(fN, eyeP - vW) < 0.) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b);
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * max(dot(fN, sun), 0.) * mix(1., im.r, onLand)), distance(vW, eyeP), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * caveLight(fN);`);
 }; m.extensions = { derivatives: true }; return m; };
 const iwMats = {};
 function iwScatter(G, geo, n, place, far = 1) { // many copies of one shape, in groups by area so the ones behind you aren't drawn
@@ -396,12 +397,12 @@ function iwLoadShapes(files) { // resolves when all are in
   return new Promise((ok, no) => { const tag = document.createElement('script'); tag.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js'; tag.onerror = () => no(new Error('the model loader could not be reached')); tag.onload = () => Promise.all(files.map(f => new Promise((y, n) => new THREE.GLTFLoader().load(f, G => { iwShapes(G.scene); y(); }, null, () => n(new Error(f + ' could not be read')))))).then(ok, no); document.head.appendChild(tag); });
 }
 const iwSoftMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = sh => { // the island's sun, shade and haze on rounded things
-  Object.assign(sh.uniforms, iwU);
+  Object.assign(sh.uniforms, iwU, { eyeP: iwEye });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 iwP = vec4(transformed, 1.); vec3 iwN = objectNormal;\n#ifdef USE_INSTANCING\niwP = instanceMatrix * iwP; iwN = mat3(instanceMatrix) * iwN;\n#endif\nvW = (modelMatrix * iwP).xyz; vN = mat3(modelMatrix) * iwN;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN;\n' + IW_COMMON).replace('#include <fog_fragment>', `
-    vec3 fN = normalize(vN); if (!gl_FrontFacing) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b), sunny = mix(1., im.r, onLand), s = dot(fN, sun); vec3 E = normalize(cameraPosition - vW);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN;\nuniform vec3 eyeP;\n' + IW_COMMON.replace('cameraPosition', 'eyeP')).replace('#include <fog_fragment>', `
+    vec3 fN = normalize(vN); if (!gl_FrontFacing) fN = -fN; vec4 im = texture2D(isle, (vW.xz - box.xy) * box.zw); float onLand = step(.5, im.b), sunny = mix(1., im.r, onLand), s = dot(fN, sun); vec3 E = normalize(eyeP - vW);
     float edge = pow(1. - max(dot(fN, E), 0.), 3.) * (.35 + .65 * max(fN.y, 0.));                                  // sky light catching the edges
-    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, cameraPosition), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * .8 * caveLight(fN);`);
+    gl_FragColor.rgb = hazed(diffuseColor.rgb * .7 * (skyC * (.72 + .28 * fN.y) * mix(1., im.g, onLand) + sunC * smoothstep(-.12, 1., s) * 1.02 * sunny) + skyC * edge * .07, distance(vW, eyeP), vW.y); if (caveOn > .5) gl_FragColor.rgb = diffuseColor.rgb * .8 * caveLight(fN);`);
 }; return m; };
 
 /* ---------- Soft shadows on the ground, leaning away from the sun ---------- */
